@@ -23,8 +23,9 @@ try{
  const name='A7A8 QA';
  const make=(id,offset,summary=name,calendar_id='qa')=>({id,calendar_id,summary,etag:'"'+id+'-v1"',created:'2026-01-01T00:00:00Z',iCalUID:id+'@example.invalid',start:{dateTime:day(offset)+'T10:40:00+09:00'},end:{dateTime:day(offset)+'T12:00:00+09:00'},description:'',status:'confirmed'});
  const series=[0,3,6,9,12].map((n,i)=>make('winter-'+i,n));
- const other=make('other-calendar',1,name,'qa-tomas'),old=make('last-term',-3),conflict=make('separate',2,'合成重複');
- f.events.splice(0,f.events.length,...series,other,old,conflict);
+ const other=make('other-calendar',5,name,'qa-tomas'),old=make('last-term',-3),conflict=make('separate',2,'合成重複');
+ const placeholders=[0,1,3,5,9].map((n,i)=>make('availability-'+i,n,'冬○'));
+ f.events.splice(0,f.events.length,...series,other,old,conflict,...placeholders);
  await createLessonOwner(f.env,{request_id:crypto.randomUUID(),name:conflict.summary,kind:'student'});
  const target=lessonEventRef(series[0]);
  const previewArgs={target,term_id:2,new_owner:{name,kind:'class'},quick_start:true};
@@ -40,11 +41,13 @@ try{
  const context=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700});
  const loseResponse=width<700&&!automatic;
  let starts=0,lastStart=null,lastResponse=null;
+ const attempts=[];
  await context.route('**/api/**',async route=>{
   const req=route.request(),url=new URL(req.url()),method=req.method(),body=method==='GET'?null:req.postDataJSON();
   try{
    let value;
    if(url.pathname.startsWith('/api/lesson-history/')){
+    if(url.pathname.endsWith('/semester/preview'))attempts.push(body.target.id);
     value=await handleOwnerHistory(f.env,new Request(req.url(),{method,headers:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}),url,f.deps);
     if(url.pathname.endsWith('/semester/start')){starts++;lastStart=body;lastResponse=value;if(loseResponse)return route.abort('failed');}
    }else if(url.pathname==='/api/terms') value=[term];
@@ -88,6 +91,17 @@ try{
  const memo=page.getByRole('textbox',{name:'生徒メモ',exact:true});
  await expect(memo).toBeEnabled();await memo.fill('冬期クラスの共有メモ');await memo.press('Tab');
  await expect(page.locator('.owner-memo-status')).toHaveText('共有メモを保存しました');
+ if(automatic){
+  const extra=make('winter-late',1);
+  f.events.push(extra);
+  // Use the day button, not goto/reload: the first auto-link's retry state is still alive.
+  await page.getByRole('button',{name:'翌日',exact:true}).click();
+  await expect(page.getByRole('textbox',{name:'生徒メモ',exact:true})).toHaveValue('冬期クラスの共有メモ');
+  const linked=await f.DB.prepare("SELECT r.owner_id FROM lesson_event_links l JOIN lesson_history_records r ON r.id=l.record_id WHERE l.event_id='winter-late'").first();
+  assert.equal(linked.owner_id,rows[0].owner_id);
+  assert.equal(starts,2);
+ }
+
  await open(3);
  await expect(page.getByRole('textbox',{name:'生徒メモ',exact:true})).toHaveValue('冬期クラスの共有メモ');
  await open(2);
@@ -95,21 +109,17 @@ try{
  await page.getByRole('link',{name:'生徒・クラスの紐づけを確認'}).click();
  await expect(dialog.getByRole('link',{name:'詳しい紐づけ画面を開く'})).toBeVisible();
  await expect(dialog.getByRole('button',{name:'確定してメモを使う'})).toBeHidden();
- assert.equal(starts,1);assert.deepEqual(errors,[]);
+ assert.equal(starts,automatic?2:1);assert.deepEqual(errors,[]);
  if(automatic){
-  await open(1);
+  await open(5);
   await expect(page.getByRole('textbox',{name:'生徒メモ',exact:true})).toBeEnabled();
   await expect(page.getByRole('textbox',{name:'生徒メモ',exact:true})).toHaveValue('');
   const separate=(await f.DB.prepare("SELECT r.owner_id FROM lesson_event_links l JOIN lesson_history_records r ON r.id=l.record_id WHERE l.event_id='other-calendar'").first());
   assert.notEqual(separate.owner_id,rows[0].owner_id);
-  const extra=make('winter-late',15);
-  f.events.push(extra);
-  await open(15);
-  await expect(page.getByRole('textbox',{name:'生徒メモ',exact:true})).toHaveValue('冬期クラスの共有メモ');
-  const linked=(await f.DB.prepare("SELECT r.owner_id FROM lesson_event_links l JOIN lesson_history_records r ON r.id=l.record_id WHERE l.event_id='winter-late'").first());
-  assert.equal(linked.owner_id,rows[0].owner_id);
   assert.equal(starts,3);
  }
 
+ assert.ok(attempts.every(id=>!id.startsWith('availability-')));
+ assert.equal((await f.DB.prepare("SELECT COUNT(*) n FROM lesson_owners WHERE name='冬○'").first()).n,0);
  console.log('PASS quick winter linking: scoped preview, 5 standalone events, stale check, one save, audit recovery and shared memo at '+width+'px');
 }finally{await browser?.close();await f.close();}

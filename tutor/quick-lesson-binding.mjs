@@ -58,7 +58,8 @@ export function installQuickLessonBinding({root,dialog,request,getKind,isWinter,
     for(const link of links){
       if(autoBusy||saving||dialog.open||hasEdits()||pending()||!link.isConnected)break;
       const ref=JSON.parse(link.dataset.quickTarget),id=Number(link.dataset.quickTerm);
-      const key=JSON.stringify([id,ref.calendar_id,ref.title]);
+      // A later standalone event in the same class must still be attempted.
+      const key=JSON.stringify([id,ref.calendar_id,ref.id,ref.etag,ref.title]);
       if(!isWinter(id)||attempted.has(key))continue;
       attempted.add(key);autoBusy=true;
       const label=link.textContent;
