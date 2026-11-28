@@ -737,7 +737,7 @@ function termEditorsForRow(row) {
   if (!row.termPosition) return {current:'<small role="status">'+escapeHtml(row.termNotice || '')+'</small>'+previousEventPlan(row.record,row.ref),next:''};
   const {current,next,nextRef}=row.termPosition;
   return {current:termPlans.markup(current,`第${current.ordinal}回の授業予定`,row.record.attribution_status==='owner_unassigned' ? unassignedLessonDisplay(row.record,row.ref)?.lessonPlan : row.lessonPlan,{compact:true}),
-    next:termPlans.markup(next,`次回授業予定（第${next.ordinal}回${nextRef ? '・'+lessonPlanDate(nextRef) : '・日程未定'}）`)};
+    next:termPlans.markup(next,`第${next.ordinal}回の授業予定（${nextRef ? lessonPlanDate(nextRef) : '日程未定'}）`)};
 }
 
 function lessonPlanFeedback() {
