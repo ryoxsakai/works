@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="/shared/owner-memo.css?v=1"><link rel="stylesheet" href="/shared/card-loading.css?v=1" />
   <link rel="stylesheet" href="/shared/lesson-ui.css?v=tutor-bar-1" />
   <link rel="stylesheet" href="/tutor/student-todos.css?v=1">
-  <link rel="stylesheet" href="/tutor/dialogs.css?v=term-plan-mode">
+  <link rel="stylesheet" href="/tutor/dialogs.css?v=quick-winter-link-1">
     <link rel="stylesheet" href="/shared/works-dialogs.css?v=fb98327c" />
   <link rel="stylesheet" href="/tutor/refresh.css?v=2" />
   </head>
@@ -267,6 +267,26 @@
       </div>
     </section>
   </main>
+
+  <dialog id="quick-lesson-binding" class="app-modal" aria-labelledby="quick-lesson-binding-title">
+    <div class="modal-header">
+      <h2 id="quick-lesson-binding-title">生徒メモを使う</h2>
+      <button type="button" class="modal-close" aria-label="閉じる" data-quick-close autofocus>×</button>
+    </div>
+    <div class="modal-tab-panel">
+      <p class="quick-binding-summary" data-quick-summary></p>
+      <label data-quick-choice hidden>登録する種類
+        <select class="form-select" aria-label="登録する種類" data-quick-kind>
+          <option value="student">生徒</option><option value="class">クラス</option>
+        </select>
+      </label>
+      <p data-quick-dates hidden></p>
+      <p class="hint" data-quick-status role="status"></p>
+      <a data-quick-details hidden>詳しい紐づけ画面を開く</a>
+      <button class="btn-outline" type="button" data-quick-verify hidden>保存結果を確認</button>
+      <button class="btn-solid quick-binding-confirm" type="button" data-quick-confirm hidden>確定してメモを使う</button>
+    </div>
+  </dialog>
 
   <dialog id="settings-modal" class="app-modal" aria-labelledby="settings-modal-title">
     <div class="modal-header">
@@ -548,7 +568,7 @@
     </div>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=5" data-service-app="/tutor/app.js?v=next-lesson-label-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=5" data-service-app="/tutor/app.js?v=quick-winter-link-1"></script>
 </body>
 </html>
 

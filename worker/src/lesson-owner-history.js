@@ -176,7 +176,7 @@ export async function readEventOwnerRecord(env,target,event,deps){
  let record;try{record=await first(env,'SELECT r.*,EXISTS(SELECT 1 FROM lesson_owner_memos m WHERE m.owner_id=r.owner_id) AS fixed_memo FROM lesson_history_records r WHERE r.id=?',link.record_id);}catch(error){if(!String(error.message).includes('no such table'))throw error;record=await first(env,'SELECT * FROM lesson_history_records WHERE id=?',link.record_id);}const old=JSON.parse(link.target_json),source=JSON.parse(record.source_json||'{}');
  const changed=lessonTitleKey(old.title)!==lessonTitleKey(target.title);
  const recreated=event&&encode(eventIdentity(event))!==link.event_identity_json;
- return {...observation,record_exists:true,record_revision:record.revision,record_id:record.id,owner_id:record.owner_id,record_calendar_id:target.calendar_id,record_title:old.title,attribution_status:recreated?'event_recreated':changed?'title_changed':'confirmed',...(changed||recreated?{...calendarRecordValues({}),attribution_notice:'予定名または予定の生成情報が変わりました。同じ生徒か、別の生徒かを確認してください'}:{...calendarRecordValues(record),completed:record.completed,...(source.automatic_empty===true&&!lessonRecordHasContent(record)?{automatic_empty_source:true}:{})}),link_revision:link.revision,...((record.fixed_memo||source.series_rule_id||['new','different_owner','next_confirmed'].includes(source.binding_decision))?{owner_memo_storage:'owner_id'}:{})};
+ return {...observation,record_exists:true,record_revision:record.revision,record_id:record.id,owner_id:record.owner_id,record_calendar_id:target.calendar_id,record_title:old.title,attribution_status:recreated?'event_recreated':changed?'title_changed':'confirmed',...(changed||recreated?{...calendarRecordValues({}),attribution_notice:'予定名または予定の生成情報が変わりました。同じ生徒か、別の生徒かを確認してください'}:{...calendarRecordValues(record),completed:record.completed,...(source.automatic_empty===true&&!lessonRecordHasContent(record)?{automatic_empty_source:true}:{})}),link_revision:link.revision,...((record.fixed_memo||source.series_rule_id||['new','different_owner','next_confirmed','quick_semester_start'].includes(source.binding_decision))?{owner_memo_storage:'owner_id'}:{})};
 }
 function currentSeriesGuard(env,shown,target){return guard(env,'EXISTS(SELECT 1 FROM lesson_series_owners WHERE id=? AND revision=?) AND NOT EXISTS(SELECT 1 FROM lesson_series_owners WHERE calendar_id=? AND series_id=? AND julianday(anchor_original)>julianday(?) AND julianday(anchor_original)<=julianday(?))',[shown.series_rule_id,shown.series_rule_revision,target.calendar_id,shown.series_id,shown.series_anchor_original,shown.series_original_time]);}
 export async function writeEventOwnerRecord(env,body,deps,nextPlanIntent=null){
@@ -513,7 +513,52 @@ export async function previewSemesterStart(env,body,deps){
   else {const shown=await resolveSeriesOwner(env,lessonEventRef(event,ref.calendar_id),event,deps);if(shown){status=shown.attribution_status;owner_id=shown.owner_id;}}
   observations.push({event_id:event.id,link_exists:!!link,status,owner_id,record_id,legacy:legacyIds.has(event.id)});
  }
- let candidates;try{candidates=semesterCandidates({events,target:ref,term,excludedTitles:settings.excluded_titles||[],excludedIds:excluded.map(e=>e.event_id),observations,ownerId:body.owner_id||null});}catch(e){throw fail(e.message);}
+ const automatic=body.quick_start===true&&body.winter_auto===true;
+ if(automatic&&(!/冬期|冬季/.test(term.name)||!settings.selected_term_ids?.some(id=>Number(id)===Number(term.id))||settings.term_plan_modes?.[term.id]===false))throw fail('自動の紐づけは選択中の冬期だけです');
+ const scope=automatic?encode([term.id,ref.calendar_id,ref.title]):null;
+ let knownOwner=null;
+ if(scope){
+  const owners=await rows(env,`SELECT DISTINCT o.id,o.name,o.kind,o.revision FROM lesson_owners o
+    JOIN lesson_history_records r ON r.owner_id=o.id WHERE json_extract(r.source_json,'$.winter_auto_scope')=?`,scope);
+  if(owners.length>1||owners[0]&&owners[0].name!==ref.title)throw fail('この冬期の所属を詳しい画面で確認してください');
+  knownOwner=owners[0]||null;
+ }
+ let candidates;try{candidates=semesterCandidates({events,target:ref,term,excludedTitles:settings.excluded_titles||[],excludedIds:excluded.map(e=>e.event_id),observations,ownerId:knownOwner?.id||body.owner_id||null});}catch(e){throw fail(e.message);}
+ const quick=body.quick_start===true;
+ let directory=null;
+ if(quick){
+  const name=text(body.new_owner?.name,'名前');
+  const kind=body.new_owner?.kind;
+  if(body.owner_id||name!==ref.title||!['student','class'].includes(kind)||knownOwner&&knownOwner.kind!==kind)throw fail('新しい生徒・クラスの名前と種類を確認してください');
+  directory=(await first(env,bindingDirectorySQL)).names;
+  const namesakes=[...new Set(JSON.parse(directory).filter(([id,title])=>id!==knownOwner?.id&&lessonTitleKey(title)===lessonTitleKey(name)).map(([id])=>id))];
+  if(namesakes.length>12)throw fail('同名の所属が複数あります。詳しい画面で確認してください');
+  for(const id of namesakes){
+   // A prior automatically created scope is not a match for this calendar/term.
+   // Unscoped owners are never chosen or duplicated without manual review.
+   const facts=automatic?await first(env,`SELECT COUNT(*) AS n,SUM(CASE WHEN json_extract(source_json,'$.winter_auto_scope') IS NULL OR json_extract(source_json,'$.winter_auto_scope')=? THEN 1 ELSE 0 END) AS unresolved
+     FROM lesson_history_records WHERE owner_id=?`,scope,id):null;
+   if(!facts?.n||facts.unresolved)throw fail('同名の生徒・クラスがあります。詳しい画面で所属を確認してください');
+  }
+  const identities=new Map(matching.map(event=>[event.id,event]));
+  const groups=new Set(candidates.items.map(i=>i.series_id));
+  if(candidates.items.length>12||!automatic&&groups.size!==1)throw fail('予定のまとまりを詳しい画面で確認してください');
+  for(const item of candidates.items){
+   const event=identities.get(item.target.id), t=item.target;
+   if(automatic&&item.reason==='excluded'&&t.id!==ref.id)continue;
+   if(automatic&&knownOwner?.id&&item.existing_owner_id===knownOwner.id&&!item.reason&&t.title===ref.title)continue;
+   if(item.reason||item.existing_owner_id||t.title!==ref.title||!t.etag||!validBindingIdentity(event)||event?.originalStartTime&&!event?.recurringEventId||String(event?.description||'').trim()
+    ||(await first(env,`SELECT CASE WHEN (${bindingTargetClearSQL} AND ${otherPendingSQL}) THEN 1 ELSE 0 END AS ok`,...bindingTargetClearArgs(t),t.calendar_id,t.id,'')).ok!==1){
+    throw fail('旧記録・下書きや所属があるため、詳しい画面で確認してください');
+   }
+  }
+  if(automatic||groups.has(null)){
+   if(!candidates.items.some(i=>i.target.id===ref.id&&!i.reason&&!i.existing_owner_id))throw fail('この予定はすでに紐づいています');
+   const result={target:ref,term,candidates,starts:[],owner_id:knownOwner?.id||null,owner_revision:knownOwner?.revision||0,new_owner:knownOwner?null:{name,kind},quick_start:true,directory_digest:await historyDigest(directory),
+    ...(automatic?{winter_auto:true,winter_scope:scope,requested_owner:{name,kind}}:{})};
+   return {...result,fingerprint:await historyDigest(result),captured_at:new Date().toISOString()};
+  }
+ }
  const starts=[],grouped=new Map();for(const item of candidates.items.filter(i=>!i.reason&&!i.existing_owner_id)){
   if(!item.series_id){item.reason='single_requires_confirmation';continue;}
   if(!Number.isFinite(Date.parse(item.original_time)))throw fail('繰返しの個別回を確認できません');
@@ -529,16 +574,41 @@ export async function previewSemesterStart(env,body,deps){
  let ordinal=0;const count=candidates.items.filter(i=>!i.reason).length;for(const item of candidates.items){delete item.ordinal;delete item.total;if(!item.reason){item.ordinal=++ordinal;item.total=count;}}
  candidates.eligible_count=count;candidates.first_date=candidates.items.find(i=>!i.reason)?.target.start||null;candidates.selected_ordinal=candidates.items.find(i=>i.target.id===ref.id)?.ordinal||null;
  if(!candidates.selected_ordinal)throw fail('選択予定は個別確認が必要です');
- const result={target:ref,term,candidates,starts,owner_id:body.owner_id||null,owner_revision:body.owner_revision||0,new_owner:starts[0].new_owner};
+ const result={target:ref,term,candidates,starts,owner_id:body.owner_id||null,owner_revision:body.owner_revision||0,new_owner:starts[0].new_owner,...(quick?{quick_start:true,directory_digest:await historyDigest(directory)}:{})};
  return {...result,fingerprint:await historyDigest(result),captured_at:new Date().toISOString()};
 }
 export async function startSemesterSeries(env,body,deps){
  await policy(env,true);return transaction(env,body,'start_semester_series',async()=>{
   const old=body.preview,age=Date.now()-Date.parse(old?.captured_at);if(!body.confirm_new_history||!Number.isFinite(age)||age< -60000||age>900000)throw fail('学期内の候補と開始先の確認が必要です');
-  const fresh=await previewSemesterStart(env,{target:old.target,term_id:old.term.id,owner_id:old.owner_id,owner_revision:old.owner_revision,new_owner:old.new_owner},deps);
+  const fresh=await previewSemesterStart(env,{target:old.target,term_id:old.term.id,owner_id:old.winter_auto?null:old.owner_id,owner_revision:old.owner_revision,new_owner:old.winter_auto?old.requested_owner:old.new_owner,quick_start:old.quick_start,winter_auto:old.winter_auto},deps);
   if(fresh.fingerprint!==old.fingerprint)throw fail('学期・予定・所属が変更されました。一括確認を読み直してください');
   const createdOwner=fresh.new_owner?{id:crypto.randomUUID(),name:fresh.new_owner.name,kind:fresh.new_owner.kind,revision:1,created_at:new Date().toISOString()}:null,ownerId=createdOwner?.id||fresh.owner_id,statements=[],results=[];
-  for(const item of fresh.candidates.items.filter(i=>!i.reason&&!i.existing_owner_id))statements.push(guard(env,'NOT EXISTS(SELECT 1 FROM lesson_event_links WHERE calendar_id=? AND event_id=?)',[item.target.calendar_id,item.target.id]));
+  if(fresh.quick_start){
+   const directory=(await first(env,bindingDirectorySQL)).names;
+   if(fresh.directory_digest!==await historyDigest(directory))throw fail('生徒・クラスの一覧が更新されました。確認し直してください');
+   statements.push(guard(env,`(SELECT names FROM (${bindingDirectorySQL}))=?`,[directory]));
+   const additions=fresh.candidates.items.filter(i=>!i.reason&&!i.existing_owner_id);
+   if(fresh.winter_auto&&fresh.owner_id)for(const item of fresh.candidates.items.filter(i=>!i.reason&&i.existing_owner_id===ownerId)){
+    statements.push(guard(env,`EXISTS(SELECT 1 FROM lesson_event_links l JOIN lesson_history_records r ON r.id=l.record_id WHERE l.calendar_id=? AND l.event_id=? AND l.record_id=? AND r.owner_id=?)`,[item.target.calendar_id,item.target.id,item.record_id,ownerId]));
+   }
+   for(const {target:t} of additions){
+    statements.push(guard(env,`${bindingTargetClearSQL} AND ${otherPendingSQL}`,[...bindingTargetClearArgs(t),t.calendar_id,t.id,'']));
+   }
+   if(!fresh.starts.length){
+    if(createdOwner)statements.push(statement(env,'INSERT INTO lesson_owners VALUES (?,?,?,?,?)',createdOwner.id,createdOwner.kind,createdOwner.name,1,createdOwner.created_at),statement(env,'INSERT INTO lesson_owner_aliases VALUES (?,?)',ownerId,createdOwner.name));
+    else statements.push(guard(env,'EXISTS(SELECT 1 FROM lesson_owners WHERE id=? AND revision=?)',[ownerId,fresh.owner_revision]));
+    for(const item of additions){
+     const {ref,event}=await liveHistoryTarget(env,item.target,deps);
+     const identity=eventIdentity(event);
+     if(identity.recurringEventId!==item.series_id||identity.originalStartTime!==item.original_time||String(event.description||'').trim()||identity.created!==item.event_identity.created||identity.iCalUID!==item.event_identity.iCalUID)
+      throw fail('予定が変更されました。確認し直してください');
+     const record=newRecord(ownerId,{lesson_date:ref.start,title_snapshot:ref.title},{binding_decision:'quick_semester_start',term_id:fresh.term.id,
+      ...(fresh.winter_scope?{winter_auto_scope:fresh.winter_scope}:{})});
+     statements.push(recordInsert(env,record),statement(env,'INSERT INTO lesson_event_links VALUES (?,?,?,?,?,?)',ref.calendar_id,ref.id,record.id,1,encode(ref),encode(identity)));
+    }
+   }
+  }
+  if(!fresh.quick_start)for(const item of fresh.candidates.items.filter(i=>!i.reason&&!i.existing_owner_id))statements.push(guard(env,'NOT EXISTS(SELECT 1 FROM lesson_event_links WHERE calendar_id=? AND event_id=?)',[item.target.calendar_id,item.target.id]));
   for(const [i,preview]of fresh.starts.entries()){
    const part=await buildSeriesStart(env,{...preview,owner_id:ownerId,owner_revision:createdOwner?1:preview.owner_revision},deps,createdOwner,i===0);statements.push(...part.statements);results.push(part.after);
   }

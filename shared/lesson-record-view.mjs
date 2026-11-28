@@ -41,7 +41,7 @@ export function lessonRecordRows(rows, { escapeHtml, formatTimeOrPeriod, lessonR
             <div class="record-next-plan">${term.next || unavailable('次回授業予定')}</div>
             <div class="record-student-memo">
               <label>生徒メモ<textarea rows="1" disabled placeholder="紐づけ後に編集できます"></textarea></label>
-              <a class="pending-bind-link record-memo-lookup" href="${binding}">生徒・クラスの紐づけを確認</a>
+              <a class="pending-bind-link record-memo-lookup" href="${binding}"${r.termPosition ? ` data-quick-term="${escapeHtml(String(r.termId))}" data-quick-target="${escapeHtml(JSON.stringify(r.ref))}"` : ''}>生徒・クラスの紐づけを確認</a>
             </div>
           </td>
         </tr>`,r);

@@ -42,6 +42,11 @@ jobs:
       - name: Verify next lesson binding and draft recovery on mobile
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node worker/test/next-lesson-binding.browser.mjs
+      - name: Verify quick winter linking and shared memo
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: |
+          node worker/test/quick-winter-link.browser.mjs
+          TEST_WINTER_AUTO=1 node worker/test/quick-winter-link.browser.mjs
       - name: Check school period settings and compatibility
         run: node --test tutor/test/period-display.test.mjs worker/test/tutor-period-profiles.test.mjs
       - name: Check school period settings in Chromium
