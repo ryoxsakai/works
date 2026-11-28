@@ -48,7 +48,10 @@ try{
  await expect(card).toContainText('1/2回');
  await expect(card.getByRole('textbox',{name:/生徒メモ/})).toBeVisible();
  assert.equal(await card.getByRole('textbox').filter({visible:true}).count(),3);
- const next=card.getByRole('textbox',{name:/次回授業予定（第2回/});
+ const startDate=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',weekday:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(b.start.dateTime));
+ const nextLabel=`第2回の授業予定（${startDate}–11:00）`;
+ await expect(card.locator('.record-next-plan label')).toHaveText(nextLabel);
+ const next=card.getByRole('textbox',{name:nextLabel,exact:true});
  await expect(next).toBeEnabled();
  await next.fill('回数と一緒に残る次回計画');
  await next.press('Tab');
@@ -62,7 +65,7 @@ try{
  const current=card.getByRole('textbox',{name:'第2回の授業予定'});
  await expect(current).toHaveValue('回数と一緒に残る次回計画');
  await expect(card).toContainText('2/2回');
- await expect(card.getByRole('textbox',{name:'次回授業予定（第3回・日程未定）'})).toBeEnabled();
+ await expect(card.getByRole('textbox',{name:'第3回の授業予定（日程未定）'})).toBeEnabled();
  f.events.push(x);
  await open(5);
  await expect(card).toContainText('3/3回');
