@@ -251,3 +251,25 @@ body.tutor-bootstrap #settings-modal :is(#period-common-fields, #period-school-f
   margin: 0;
   font-size: .75rem;
 }
+
+/* A short, in-card confirmation; the panel scrolls independently on small screens. */
+body.tutor-bootstrap #quick-lesson-binding {
+  width: min(420px, calc(100vw - 32px));
+}
+#quick-lesson-binding .modal-tab-panel {
+  display: grid;
+  gap: 12px;
+  overflow: auto;
+  padding: 16px;
+}
+#quick-lesson-binding p { margin: 0; }
+#quick-lesson-binding .quick-binding-summary { font-weight: 700; }
+#quick-lesson-binding label:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 8px;
+}
+#quick-lesson-binding :is(button,select) { min-height: 44px; }
+#quick-lesson-binding .quick-binding-confirm { width: 100%; }
+#quick-lesson-binding [hidden] { display: none; }

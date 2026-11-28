@@ -12,7 +12,8 @@ import {readPendingRecovery,persistPendingRecovery,clearPendingRecovery,pendingR
 import {createOwnerMemoEditors} from '../shared/owner-memo.mjs?v=2-autosave';
 import {boundedRead,precedingLegacyEvents,precedingOwnerEvents,recordTermScope,studentNavigationEvent} from './record-read.mjs?v=3-navigation';
 import {readNextLessonWithTemplate} from "../shared/next-lesson-read.mjs?v=1";
-import { lessonRecordRows, renderPlanEditors, renderMemoEditors, previousOwnerRecord } from "../shared/lesson-record-view.mjs?v=term-plan-3";
+import { lessonRecordRows, renderPlanEditors, renderMemoEditors, previousOwnerRecord } from "../shared/lesson-record-view.mjs?v=quick-winter-link-1";
+import { installQuickLessonBinding } from "./quick-lesson-binding.mjs?v=1";
 import { setUserAvatar } from "../shared/avatar.mjs?v=1";
 import { attachRecordCarousel } from "./record-carousel.mjs?v=4";
 import { attachRecordToasts } from "./record-toasts.mjs?v=3-name";
@@ -724,6 +725,7 @@ function renderRecordTable(rows) {
   const names = new Set([...els.recordTbody.querySelectorAll(".student-memo-editor")].map((editor) => editor.dataset.studentName));
   names.forEach((name) => studentMemos.load(name).catch(() => {}));
   requestAnimationFrame(resizeRecordInputs);
+  queueMicrotask(()=>quickLessonBinding.resumeWinter());
 }
 
 function canUseTermPlan(record) {
@@ -754,6 +756,7 @@ function lessonPlanDate(ref) {
 }
 function refreshVisibleNextLessons(){
   if(window.frameElement?.inert||document.visibilityState!=='visible'||!getSessionToken()||els.recordTbody.closest('[hidden]'))return;
+  void quickLessonBinding.resumeWinter();
   if(els.recordTbody.querySelector('[data-term-record]') && !termPlans.hasEdits()
     && recordDrafts.size===0
     && !els.recordTbody.contains(document.activeElement) && els.recordTbody.getAttribute('aria-busy')!=='true'){
@@ -769,6 +772,17 @@ window.addEventListener('beforeunload',event=>{
 });
 document.addEventListener('visibilitychange',refreshVisibleNextLessons);
 window.addEventListener('focus',refreshVisibleNextLessons);
+
+const quickLessonBinding=installQuickLessonBinding({
+  root:els.recordTbody,
+  dialog:document.querySelector('#quick-lesson-binding'),
+  request:(path,options={})=>apiFetch('/lesson-history'+path,options,null),
+  getKind:target=>curriculumGroupForCalendar(target.title,target.calendar_id).includes('集団') ? 'class' : 'student',
+  isWinter:termId=>terms.some(t=>Number(t.id)===termId&&/冬期|冬季/.test(t.label||t.name||'')),
+  hasEdits:()=>termPlans.hasEdits()||recordDrafts.size>0||ownerMemos.hasEdits(),
+  refresh:loadRecordTable,
+  onRefreshError:()=>showActionError('紐づけは保存済みです。授業記録を再読み込みしてください。'),
+});
 
 function renderLessonPlans() {
   renderPlanEditors(document, lessonPlans, { lessonPlanDate, resizeRecordInput, allowNextBinding: true });
