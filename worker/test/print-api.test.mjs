@@ -183,19 +183,31 @@ test('fixed Grammar II sheets use private, size-limited keys and are not readabl
 test('fixed Grammar II reads ordered DB text with owner-only access; incomplete editions stay hidden', async () => {
   const {db,request} = fixture();
   const target = 'grammar2/random-review-basic/text/01';
+  const advanced = 'grammar2/random-review-advanced/text/01';
   assert.equal((await request(target,{auth:null})).status,401);
+  assert.equal((await request(advanced,{auth:null})).status,401);
+  assert.equal((await request(advanced,{auth:{email:'other@example.invalid'}})).status,401);
+  assert.equal((await request('grammar2/random-review-unknown/text/01')).status,404);
+  assert.equal((await request('grammar2/random-review-advanced/01')).status,404);
   assert.equal((await request(target,{auth:{aud:'mcp'}})).status,401);
   assert.equal((await request(target,{method:'POST'})).status,405);
   assert.equal((await request(target)).status,503);
   db.exec(fixedSql);
   db.exec(fixedSql);
   db.exec(`INSERT INTO fixed_grammar_tests(id,series_key,series_title,test_no,expected_questions,ready)
-    VALUES(1,'random-review-basic','固定テスト',1,3,1),(2,'random-review-basic','未校正テスト',2,40,0);
-    INSERT INTO fixed_grammar_sections(id,test_id,position,directions) VALUES(21,1,2,'下線部'),(11,1,1,'空所');
+    VALUES(1,'random-review-basic','固定テスト',1,3,1),(2,'random-review-basic','未校正テスト',2,40,0),
+      (3,'random-review-advanced','難関固定テスト',1,2,1),(4,'random-review-advanced','不足テスト',2,3,1),
+      (5,'random-review-advanced','難関固定テスト',10,1,1);
+    INSERT INTO fixed_grammar_sections(id,test_id,position,directions) VALUES(21,1,2,'下線部'),(11,1,1,'空所'),(31,3,1,'難関'),(41,4,1,'不足'),(51,5,1,'最終回');
     INSERT INTO fixed_grammar_questions(test_id,section_id,position,source_no,kind,stem,options,answer_label,answer_text,explanation)
     VALUES(1,21,1,3,'error_choice','[u]an[/u] answer',NULL,1,'a','訂正の解説'),
      (1,11,2,2,'order','( ) ( )', '["second","first"]',NULL,'first second','語順の解説'),
-     (1,11,1,1,'choice','( ) book', '["a","an","these","one"]',1,'a','冠詞の解説');
+     (1,11,1,1,'choice','( ) book', '["a","an","these","one"]',1,'a','冠詞の解説'),
+     (3,31,1,5,'fill','Advanced ( ) first',NULL,NULL,'a','難関問題の解説'),
+     (3,31,2,8,'fill','Advanced ( ) second',NULL,NULL,'b','難関問題の解説'),
+     (4,41,1,1,'fill','Incomplete',NULL,NULL,'a','不足の解説'),
+     (5,51,1,100,'fill','Advanced ( ) final',NULL,NULL,'a','最終回の解説');
+    UPDATE fixed_grammar_questions SET attribution='共有しない大学名';
   `);
   const result=await request(target);
   assert.equal(result.status,200);
@@ -208,7 +220,21 @@ test('fixed Grammar II reads ordered DB text with owner-only access; incomplete 
   assert.deepEqual(questions.map(x=>x.options),[['a','an','these','one'],['second','first'],[]]);
   assert.deepEqual(questions.map(x=>x.answer),['a','first second','a']);
   assert.ok(questions.every(x=>x.explanation));
+  assert.ok(questions.every(x=>!Object.hasOwn(x,'attribution')));
+  assert.equal(db.prepare("SELECT attribution FROM fixed_grammar_questions WHERE test_id=1 LIMIT 1").get().attribution,
+    '共有しない大学名');
+  const advancedResult=await request(advanced);
+  assert.equal(advancedResult.status,200);
+  const advancedData=await advancedResult.json();
+  assert.deepEqual([advancedData.title,advancedData.test,advancedData.count],['難関固定テスト','01',2]);
+  assert.deepEqual(advancedData.sections.flatMap(s=>s.questions.map(q=>q.no)),[5,8]);
+  assert.doesNotMatch(JSON.stringify(advancedData),/attribution|共有しない大学名/);
+  assert.equal((await request('grammar2/random-review-advanced/text/02')).status,503);
+  assert.equal((await request('grammar2/random-review-advanced/text/10')).status,200);
+  assert.equal((await request('grammar2/random-review-advanced/text/11')).status,404);
   assert.equal((await request('grammar2/random-review-basic/text/02')).status,503);
+  db.exec('UPDATE fixed_grammar_questions SET source_no=9 WHERE source_no=5 AND test_id=3');
+  assert.equal((await request(advanced)).status,503);
   db.exec('UPDATE fixed_grammar_questions SET source_no=6 WHERE source_no=3');
   assert.equal((await request(target)).status,503);
   db.close();

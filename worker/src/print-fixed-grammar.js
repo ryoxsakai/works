@@ -1,7 +1,8 @@
 // Browser session gating is applied by the parent /api/print router.
-const seriesKey = "random-review-basic";
+const seriesKeys = new Set(["random-review-basic", "random-review-advanced"]);
 
-export async function readTextGrammarTest(env, number) {
+export async function readTextGrammarTest(env, seriesKey, number) {
+  if (!seriesKeys.has(seriesKey)) return null;
   const test = await env.DB.prepare(`
     SELECT id, series_title, test_no, expected_questions
       FROM fixed_grammar_tests
@@ -10,7 +11,7 @@ export async function readTextGrammarTest(env, number) {
   if (!test) return null;
   const { results } = await env.DB.prepare(`
     SELECT s.position AS section_position, s.directions,
-           q.position, q.source_no, q.kind, q.stem, q.options, q.attribution,
+           q.position, q.source_no, q.kind, q.stem, q.options,
            q.answer_label, q.answer_text, q.explanation
       FROM fixed_grammar_sections s
       LEFT JOIN fixed_grammar_questions q ON q.section_id = s.id AND q.test_id = s.test_id
@@ -21,7 +22,9 @@ export async function readTextGrammarTest(env, number) {
   const sections = [];
   let prevNo = null;
   for (const row of results) {
-    if (row.source_no == null || (prevNo !== null && row.source_no !== prevNo + 1)) return null;
+    if (row.source_no == null || (prevNo !== null && row.source_no <= prevNo)) return null;
+    // The basic catalog's original numbering is contiguous. Other series may skip labels.
+    if (seriesKey === "random-review-basic" && prevNo !== null && row.source_no !== prevNo + 1) return null;
     prevNo = row.source_no;
     let section = sections.at(-1);
     if (!section || section.position !== row.section_position) {
@@ -35,7 +38,7 @@ export async function readTextGrammarTest(env, number) {
     if (row.kind === "choice" && (!row.answer_label || !options[row.answer_label - 1])) return null;
     if (row.kind === "order" && options.length < 2) return null;
     section.questions.push({
-      no:row.source_no, kind:row.kind, stem:row.stem, options, attribution:row.attribution,
+      no:row.source_no, kind:row.kind, stem:row.stem, options,
       answerLabel:row.answer_label, answer:row.answer_text, explanation:row.explanation,
     });
   }

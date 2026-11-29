@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&amp;display=swap" />
   <link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-9396673" />
   <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
-  <link rel="stylesheet" href="/print/print.css?v=test-settings-1" />
+  <link rel="stylesheet" href="/print/print.css?v=grammar2-series-1" />
   <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
   <style id="page-size-style">@page { size: A4 portrait; margin: 0; }</style>
 </head>
@@ -130,8 +130,12 @@
       <form class="print-form" data-mode-panel="grammar2" autocomplete="off" hidden>
         <div class="form-grid">
           <label class="field field-wide">
-            <span id="grammar2-test-label">テスト</span>
-            <select name="test" aria-labelledby="grammar2-test-label" aria-describedby="grammar2-series"></select>
+            <span>教材</span>
+            <select name="series" aria-describedby="grammar2-series-hint"></select>
+          </label>
+          <label class="field">
+            <span>テスト</span>
+            <select name="test"></select>
           </label>
           <label class="field">
             <span id="grammar2-paper-label">用紙</span>
@@ -144,7 +148,7 @@
             <label><input type="checkbox" name="withAnswer" checked /> 解答・解説も印刷</label>
           </div>
         </div>
-        <p id="grammar2-series" class="hint form-summary">ランダム総点検 基礎編。大問の構成・順番は原本どおりです。</p>
+        <p id="grammar2-series-hint" class="hint form-summary">選んだ教材の大問構成・順番で印刷します。</p>
       </form>
 
       <!-- 印刷プレビュー -->
@@ -158,6 +162,6 @@
     </section>
   </main>
 
-  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=resident-print-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=grammar2-series-1"></script>
 </body>
 </html>
