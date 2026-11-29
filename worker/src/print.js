@@ -166,7 +166,7 @@ export async function handlePrintRoutes(url, request, env, json, headers) {
     return json(test ?? { error: "この範囲の確認テストはまだ利用できません。" }, headers, test ? 200 : 503);
   }
 
-  const textTest = url.pathname.match(/^\/api\/print\/grammar2\/([a-z-]+)\/text\/(0[1-9]|1[0-7])$/);
+  const textTest = url.pathname.match(/^\/api\/print\/grammar2\/([a-z0-9-]+)\/text\/(0[1-9]|1[0-9]|20)$/);
   if (textTest && isTextGrammarSeries(textTest[1], Number(textTest[2]))) {
     const test = await readTextGrammarTest(env, textTest[1], Number(textTest[2]));
     if (test) return json(test, headers);
