@@ -19,7 +19,7 @@ export async function readTextGrammarTest(env, seriesKey, number) {
     SELECT s.position AS section_position, s.directions,
            q.position, q.source_no, q.kind, q.stem, q.options,
            q.answer_label, q.answer_text, q.explanation
-           ${withContext ? ", c.label AS section_label, c.context AS section_context" : ""}
+           ${withContext ? ", c.label AS section_label, c.context AS section_context, c.options AS shared_options" : ""}
       FROM fixed_grammar_sections s
       LEFT JOIN fixed_grammar_questions q ON q.section_id = s.id AND q.test_id = s.test_id
       ${withContext ? "LEFT JOIN fixed_grammar_section_context c ON c.section_id = s.id" : ""}
@@ -40,15 +40,24 @@ export async function readTextGrammarTest(env, seriesKey, number) {
       section = {position:row.section_position, directions:row.directions, questions:[]};
       if (row.section_context) section.context = row.section_context;
       if (row.section_label) section.label = row.section_label;
+      if (row.shared_options != null) {
+        const sharedOptions = JSON.parse(row.shared_options);
+        if (!Array.isArray(sharedOptions) || !sharedOptions.length ||
+            !sharedOptions.every(value => typeof value === "string" && value.trim())) return null;
+        section.sharedOptions = sharedOptions;
+      }
       sections.push(section);
     }
     if (row.position !== section.questions.length + 1) return null;
     const options = row.options == null ? [] : JSON.parse(row.options);
     if (!Array.isArray(options) || !options.every(value => typeof value === "string")) return null;
-    if (row.kind === "choice" && (!row.answer_label || !options[row.answer_label - 1])) return null;
-    if (row.kind === "order" && options.length < 2) return null;
+    if (row.kind === "choice" && (!row.answer_label || !(options.length ? options : section.sharedOptions)?.[row.answer_label - 1])) return null;
+    if (row.kind === "order" && options.length < 2 &&
+        !(options.length === 0 && contextualSeries.has(seriesKey) && /\([^()]+ +\/ +[^()]+\)/.test(row.stem))) return null;
+    const optionsOnly = row.stem === "[[options-only]]";
+    if (optionsOnly && (!contextualSeries.has(seriesKey) || row.kind !== "choice" || options.length < 2)) return null;
     section.questions.push({
-      no:row.source_no, kind:row.kind, stem:row.stem, options,
+      no:row.source_no, kind:row.kind, stem:optionsOnly ? "" : row.stem, options,
       answerLabel:row.answer_label, answer:row.answer_text, explanation:row.explanation,
     });
   }

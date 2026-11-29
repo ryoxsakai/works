@@ -24,11 +24,12 @@ function sample(test, series = basicKey) {
   if (Object.hasOwn(finals,series)) {
     return finals[series].find(x=>x.test===test) ?? {
       version:2, title:series===finalStandardKey?'英文法ファイナル 標準編':'英文法ファイナル 難関大編',
-      test, count:2, sections:[{position:1,label:'会話 A',directions:'共通の指示',
-        context:'A: <i>Keep</i> this literal. ( )\nB: Shared context.',
+      test, count:3, sections:[{position:1,label:'会話 A',directions:'共通の指示',
+        context:'A: <i>Keep</i> this literal. [451]\nB: Shared context.',sharedOptions:['a','b'],
         questions:[
-          {no:451,kind:'choice',stem:'Read [[u:two words]].',options:['a','b'],answerLabel:2,answer:'b',explanation:'語句の解説。'},
+          {no:451,kind:'choice',stem:'Read [[u:two words]].',options:[],answerLabel:2,answer:'b',explanation:'語句の解説。'},
           {no:452,kind:'error_choice',stem:'Find [[u2:one]] and [[u4:error]].',options:[],answerLabel:4,answer:'error',explanation:'下線部の解説。'},
+          {no:453,kind:'order',stem:'Turn ( page / the ).',options:[],answerLabel:null,answer:'Turn the page.',explanation:'語順の解説。'},
         ]}],
     };
   }
@@ -217,14 +218,15 @@ try {
     }
     for (const series of Object.keys(finals)) {
       await seriesSelect.selectOption(series);
-      const ninthOption=select.locator('option[value="09"]');
-      assert.equal(await ninthOption.evaluate(o=>o.disabled),series===finalStandardKey);
       await verify('01',true,series);
       if (!finals[series].length) {
         const preview=page.locator('#preview');
         await expect(preview.locator('.fixed-section-context')).toHaveCount(1);
         await expect(preview.locator('.fixed-section-context')).toContainText('<i>Keep</i>');
         await expect(preview.locator('.fixed-section-context i')).toHaveCount(0);
+        await expect(preview.locator('.fixed-shared-options span')).toHaveText(['① a','② b']);
+        await expect(preview.locator('.fixed-numbered-blank')).toHaveText(['[451]']);
+        await expect(preview.locator('.fixed-question').last().locator('.g-line')).toHaveCount(1);
         await expect(preview.locator('.fixed-question u')).toHaveText(['two words','one','error']);
         await expect(preview.locator('.fixed-question .u-no')).toHaveText(['②','④']);
       } else if (width===1280) {
@@ -232,6 +234,13 @@ try {
         for (const bundle of finals[series]) {
           await select.selectOption(bundle.test);
           await verify(bundle.test,true,series);
+          if (paperOut) {
+            await page.emulateMedia({media:'print'});
+            const count=await page.locator('.sheet-frame').count();
+            const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path:`${paperOut}/${series}-${bundle.test}.pdf`})).toString('latin1');
+            assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,count);
+            await page.emulateMedia({media:'screen'});
+          }
         }
         await select.selectOption('01');
       }

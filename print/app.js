@@ -21,8 +21,6 @@ const FIXED_GRAMMAR_SERIES = new Map([
 ]);
 const DEFAULT_GRAMMAR_SERIES = FIXED_GRAMMAR_SERIES.keys().next().value;
 const FIXED_TESTS = Array.from({ length: 10 }, (_, i) => String(i + 1).padStart(2, "0"));
-// Standard 09's available source drops pp.48–49; never offer the incomplete test.
-const UNAVAILABLE_FIXED_TEST = new Map([["grammar-final-standard", new Set(["09"])]]);
 const CIRCLED = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
 
 const els = {
@@ -624,41 +622,29 @@ function initGrammar2Form() {
   els.grammar2Form.elements.series.replaceChildren(
     ...Array.from(FIXED_GRAMMAR_SERIES, ([id, name]) => new Option(name, id)),
   );
-  refreshFixedTestOptions();
+  els.grammar2Form.elements.test.replaceChildren(...FIXED_TESTS.map((no) => new Option(`Test ${no}`, no)));
   writeForm(els.grammar2Form, s);
 }
 
-function refreshFixedTestOptions() {
-  const s = state.grammar2;
-  const unavailable = UNAVAILABLE_FIXED_TEST.get(s.series);
-  if (unavailable?.has(s.test)) s.test = FIXED_TESTS.find(no => !unavailable.has(no));
-  const select = els.grammar2Form.elements.test;
-  select.replaceChildren(...FIXED_TESTS.map(no => {
-    const isMissing = unavailable?.has(no);
-    const option = new Option(`Test ${no}${isMissing ? "（原本の一部が未確認）" : ""}`, no);
-    option.disabled = Boolean(isMissing);
-    return option;
-  }));
-  select.value = s.test;
+function fixedChoices(options) {
+  const choices = h("div", "g-choices");
+  if (options.some(choice => choice.length > 14)) choices.classList.add("is-long");
+  else if (options.length >= 5) choices.classList.add("has-many");
+  options.forEach((choice, i) => choices.append(h("span", null, `${choiceLabel(i)} ${formatQuestionText(choice, false)}`)));
+  return choices;
 }
-
 function fixedQuestion(q) {
   const plainKind = q.kind === "order" ? "order" : q.kind === "choice" ? "choice" : "fill";
   const item = h("div", `g-item g-${plainKind} fixed-question`);
   item.append(h("div", "g-no", String(q.no).padStart(3, "0")));
   const col = h("div", "g-content");
-  col.append(h("div", "g-question", formatQuestionText(q.stem, q.kind.startsWith("error_"))));
+  if (q.stem) col.append(h("div", "g-question", formatQuestionText(q.stem, q.kind.startsWith("error_"))));
   if (q.kind === "choice") {
-    const longChoices = q.options.some(choice => choice.length > 14);
-    const choices = h("div", "g-choices");
-    if (longChoices) choices.classList.add("is-long");
-    else if (q.options.length >= 5) choices.classList.add("has-many");
-    q.options.forEach((choice, i) => choices.append(h("span", null, `${choiceLabel(i)} ${formatQuestionText(choice, false)}`)));
-    col.append(choices);
+    if (q.options.length) col.append(fixedChoices(q.options));
   } else if (q.kind === "order") {
-    col.append(h("div", "g-words", `［ ${q.options.map(escapeHtml).join(" ／ ")} ］`));
+    if (q.options.length) col.append(h("div", "g-words", `［ ${q.options.map(escapeHtml).join(" ／ ")} ］`));
   }
-  if (["fill", "error_correction"].includes(q.kind))
+  if (["fill", "error_correction"].includes(q.kind) || (q.kind === "order" && !q.options.length))
     col.append(h("div", "g-line", q.kind === "error_correction" ? "記号（　　）　訂正" : ""));
   item.append(col);
   item.append(h("div", ["choice", "error_choice"].includes(q.kind) ? "g-box" : "g-spacer"));
@@ -704,7 +690,13 @@ function paginateFixed(bundle, paper, isAnswer) {
     heading.append(h("strong", null, escapeHtml(section.label || `大問 ${section.position}`)));
     if (!isAnswer) heading.append(h("p", null, escapeHtml(section.directions)));
     if (!isAnswer && section.context)
-      heading.append(h("div", "fixed-section-context", formatQuestionText(section.context, false)));
+      heading.append(h("div", "fixed-section-context", formatQuestionText(section.context, false)
+        .replace(/\[(\d{3})\]/g, '<span class="fixed-numbered-blank">[$1]</span>')));
+    if (!isAnswer && section.sharedOptions?.length) {
+      const choices = fixedChoices(section.sharedOptions);
+      choices.classList.add("fixed-shared-options");
+      heading.append(choices);
+    }
     return heading;
   };
   for (const sec of bundle.sections) {
@@ -873,9 +865,8 @@ els.grammarForm.querySelector("[data-units-toggle]").addEventListener("click", (
   render();
 });
 
-els.grammar2Form.addEventListener("input", (e) => {
+els.grammar2Form.addEventListener("input", () => {
   readForm(els.grammar2Form, state.grammar2);
-  if (e.target === els.grammar2Form.elements.series) refreshFixedTestOptions();
   saveState();
   scheduleRender();
 });
