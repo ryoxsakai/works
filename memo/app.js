@@ -1,4 +1,4 @@
-import { startMemoPresentation } from "../shared/ui/memo-presentation.mjs?v=shared-controls-1";
+import { startMemoPresentation } from "../shared/ui/memo-presentation.mjs?v=shared-controls-9396673";
 startMemoPresentation();
 import { watchAuth, signIn, signOutUser as worksSignOut, getSessionToken } from '../shared/auth.js?v=15';
     import { categoryDialog } from '../shared/category-dialog.js?v=1';
