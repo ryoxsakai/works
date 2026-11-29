@@ -51,7 +51,7 @@ function loadState() {
   const defaults = {
     mode: "word1",
     word1: { seed: newSeed(), book: "", scopes: {}, scope: "range", sections: null, from: "", to: "", count: 50, target: "all", direction: "spell", order: "seq", withAnswer: true },
-    grammar1: { seed: newSeed(), book: "", units: null, count: 20, order: "seq", withAnswer: true },
+    grammar1: { seed: newSeed(), book: "", units: null, count: 20, order: "seq", paper: "A4", withAnswer: true },
     grammar2: { series: DEFAULT_GRAMMAR_SERIES, test: "01", paper: "A4", withAnswer: true },
   };
   try {
@@ -173,7 +173,7 @@ function setPageOrientation(orientation, size = "A4") {
 }
 
 // 1枚目のヘッダー: 左上に教材名、右上に実施日・クラス・氏名・得点の記入欄
-function sheetHeader({ title, subtitle, total, isAnswer, continued, page }) {
+function sheetHeader({ title, subtitle, total, isAnswer, continued }) {
   const head = h("header", "sheet-head");
   const titleBox = h("div", "sheet-title");
   titleBox.append(h("h1", null, escapeHtml(title) + (isAnswer ? ' <span class="answer-badge">解答</span>' : "")));
@@ -181,7 +181,6 @@ function sheetHeader({ title, subtitle, total, isAnswer, continued, page }) {
   head.append(titleBox);
 
   if (continued) {
-    head.append(h("div", "sheet-page", `${page}`));
     head.classList.add("is-continued");
     return head;
   }
@@ -200,8 +199,8 @@ function sheetHeader({ title, subtitle, total, isAnswer, continued, page }) {
   return head;
 }
 
-function makeSheet(orientation) {
-  const sheet = h("section", `sheet sheet-${orientation}`);
+function makeSheet(orientation, paper = "A4") {
+  const sheet = h("section", `sheet sheet-${orientation}${paper === "A3" ? " sheet-a3" : ""}`);
   const body = h("div", "sheet-body");
   return { sheet, body };
 }
@@ -209,6 +208,7 @@ function makeSheet(orientation) {
 // プレビューでは用紙を実寸で組んだうえで、画面幅に合わせて縮小表示する。
 // transformはレイアウト(高さの計測)に影響しないので、ページ送りの判定は実寸で行える。
 function mountSheet(sheet) {
+  sheet.append(h("footer", "sheet-footer", "担当：酒井"));
   const frame = h("div", "sheet-frame");
   frame.append(sheet);
   els.preview.append(frame);
@@ -438,7 +438,7 @@ async function renderWord(isCurrent) {
     });
   }
   fitPreview();
-  els.previewMeta.textContent = `A4${orientation === "portrait" ? "縦" : "横"}・${sheets.length}枚`;
+  els.previewMeta.textContent = `A4${orientation === "portrait" ? "縦" : "横"}・${questions.length}問（${s.withAnswer ? "問題＋解答" : "問題のみ"}）`;
   els.printBtn.disabled = false;
 }
 
@@ -508,13 +508,13 @@ function buildGrammarAnswerItem(q, number) {
 }
 
 // 問題を1問ずつ流し込み、用紙からはみ出したら次の用紙へ送る
-function paginate(items, headerOptions, { compactAnswers = false } = {}) {
+function paginate(items, headerOptions, { paper, compactAnswers = false } = {}) {
   const sheets = [];
   let current = null;
   const startSheet = () => {
-    const { sheet, body } = makeSheet("portrait");
+    const { sheet, body } = makeSheet("portrait", paper);
     if (compactAnswers) body.classList.add("g-answers-compact");
-    sheet.append(sheetHeader({ ...headerOptions, continued: sheets.length > 0, page: sheets.length + 1 }));
+    sheet.append(sheetHeader({ ...headerOptions, continued: sheets.length > 0 }));
     sheet.append(body);
     mountSheet(sheet);
     sheets.push(sheet);
@@ -537,6 +537,7 @@ async function initGrammarForm() {
   const select = els.grammarForm.elements.book;
   select.innerHTML = grammarBooks.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join("");
   const s = state.grammar1;
+  if (s.paper !== "A3") s.paper = "A4";
   if (!grammarBooks.some((b) => String(b.id) === String(s.book))) {
     s.book = grammarBooks[0] ? String(grammarBooks[0].id) : "";
     s.units = null;
@@ -581,33 +582,34 @@ async function renderGrammar(isCurrent) {
 
   const unitNames = book.units.filter((u) => s.units.includes(String(u.id))).map((u) => u.name);
   const subtitle = `${unitNames.join("・")}　${questions.length}題`;
-  setPageOrientation("portrait");
+  const { paper } = s;
+  setPageOrientation("portrait", paper);
   els.preview.innerHTML = "";
   const header = { title: book.name, subtitle, total: questions.length };
-  const sheets = paginate(
+  paginate(
     questions.map((q, i) => buildGrammarItem(q, i + 1)),
-    { ...header, isAnswer: false }
+    { ...header, isAnswer: false },
+    { paper },
   );
   if (s.withAnswer) {
     const answerItems = questions.map((q, i) => buildGrammarAnswerItem(q, i + 1));
     const answerHeader = { ...header, isAnswer: true };
-    let answers = paginate(answerItems, answerHeader);
+    let answers = paginate(answerItems, answerHeader, { paper });
     // 通常は標準間隔。20問以下で少しはみ出すときだけ余白を詰める。
     // それでも1枚に入らない長い解説は、読みやすい標準間隔で改ページする。
     if (answerItems.length <= 20 && answers.length === 2
       && answers[1].querySelector(".sheet-body").childElementCount <= 2) {
       const remove = (pages) => pages.forEach((sheet) => sheet.parentElement.remove());
       remove(answers);
-      answers = paginate(answerItems, answerHeader, { compactAnswers: true });
+      answers = paginate(answerItems, answerHeader, { paper, compactAnswers: true });
       if (answers.length > 1) {
         remove(answers);
-        answers = paginate(answerItems, answerHeader);
+        answers = paginate(answerItems, answerHeader, { paper });
       }
     }
-    sheets.push(...answers);
   }
   fitPreview();
-  els.previewMeta.textContent = `A4縦・${sheets.length}枚`;
+  els.previewMeta.textContent = `${paper}縦・${questions.length}題（${s.withAnswer ? "問題＋解答" : "問題のみ"}）`;
   els.printBtn.disabled = false;
 }
 
@@ -669,15 +671,14 @@ function paginateFixed(bundle, paper, isAnswer) {
   let idx = 0;
   const nextColumn = () => {
     if (idx >= cols.length) {
-      const {sheet, body} = makeSheet("landscape");
-      if (paper === "A3") sheet.classList.add("fixed-sheet-a3");
+      const {sheet, body} = makeSheet("landscape", paper);
       body.classList.add("fixed-columns");
       cols = [h("div", "fixed-column"), h("div", "fixed-column")];
       body.append(...cols);
       sheet.append(sheetHeader({
         title: `${bundle.title}  Test ${bundle.test}`,
         subtitle: isAnswer ? "解答・解説" : `${bundle.count}題`,
-        total: bundle.count, isAnswer, continued: count > 0, page: count + 1,
+        total: bundle.count, isAnswer, continued: count > 0,
       }), body);
       mountSheet(sheet);
       idx = 0;
@@ -718,7 +719,6 @@ function paginateFixed(bundle, paper, isAnswer) {
       if (col.scrollHeight > col.clientHeight + 1) throw new Error(`No.${question.no} が用紙に収まりません。`);
     }
   }
-  return count;
 }
 
 async function renderGrammar2(isCurrent) {
@@ -738,9 +738,10 @@ async function renderGrammar2(isCurrent) {
   currentFixedBundle = { path, bundle };
   setPageOrientation("landscape", paper);
   els.preview.replaceChildren();
-  const pages = paginateFixed(bundle, paper, false) + (withAnswer ? paginateFixed(bundle, paper, true) : 0);
+  paginateFixed(bundle, paper, false);
+  if (withAnswer) paginateFixed(bundle, paper, true);
   fitPreview();
-  els.previewMeta.textContent = `${paper}横・${pages}枚（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
+  els.previewMeta.textContent = `${paper}横・${bundle.count}題（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
   els.printBtn.disabled = false;
 }
 

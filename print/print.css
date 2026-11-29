@@ -192,18 +192,21 @@
   font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif;
   overflow: hidden;
   color-scheme: light;
+  position: relative;
 }
 
 .sheet-portrait {
   width: 210mm;
   height: 296.5mm;
-  padding: 11mm 12mm;
+  --sheet-side-padding: 12mm;
+  padding: 11mm var(--sheet-side-padding);
 }
 
 .sheet-landscape {
   width: 297mm;
   height: 209.5mm;
-  padding: 8mm 10mm;
+  --sheet-side-padding: 10mm;
+  padding: 8mm var(--sheet-side-padding);
 }
 
 .sheet-head {
@@ -291,9 +294,13 @@
   align-items: center;
 }
 
-.sheet-page {
-  font-size: 9pt;
-  color: #444444;
+.sheet-footer {
+  position: absolute;
+  inset-inline-end: var(--sheet-side-padding);
+  inset-block-end: 3mm;
+  font-size: 8pt;
+  line-height: 1.2;
+  color: var(--ink);
 }
 
 .sheet-body {
@@ -479,10 +486,18 @@
   color: #333333;
 }
 
-.fixed-sheet-a3 {
+.sheet-portrait.sheet-a3 {
+  width: 297mm;
+  height: 419.5mm;
+  --sheet-side-padding: 16mm;
+  padding: 14mm var(--sheet-side-padding);
+}
+
+.sheet-landscape.sheet-a3 {
   width: 420mm;
   height: 296.5mm;
-  padding: 11mm 14mm;
+  --sheet-side-padding: 14mm;
+  padding: 11mm var(--sheet-side-padding);
 }
 
 .fixed-columns {
@@ -560,7 +575,7 @@
   }
 
   .sheet-frame > .sheet {
-    position: static;
+    position: relative;
     transform: none !important;
   }
 

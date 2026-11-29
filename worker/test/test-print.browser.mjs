@@ -20,6 +20,20 @@ const out = new URL('../test-artifacts/test-print/', import.meta.url);
 await mkdir(out,{recursive:true});
 
 const top = page => page.locator('html');
+const signature = '担当：酒井';
+async function checkSheetFooters(frames) {
+  const n = await frames.count();
+  assert.ok(n > 0);
+  await expect(frames.locator('.sheet-footer')).toHaveText(Array(n).fill(signature));
+  await expect(frames.locator('.sheet-page')).toHaveCount(0);
+  assert.ok(await frames.evaluateAll(elements => elements.every(frame => {
+    const sheet=frame.querySelector('.sheet'), footer=sheet.querySelector('.sheet-footer');
+    const paper=sheet.getBoundingClientRect(), mark=footer.getBoundingClientRect();
+    const body=sheet.querySelector('.sheet-body').getBoundingClientRect();
+    return mark.bottom < paper.bottom && mark.top > body.bottom &&
+      mark.left > paper.left + paper.width / 2 && mark.right < paper.right;
+  })), 'small footer must fit on the lower right without entering the question body');
+}
 async function checkMeaning(page, answer = false) {
   const pageCells=page.locator('.sheet-frame').nth(answer ? 1 : 0).locator(answer ? '.wr-a' : '.wr-q');
   const check=pageCells.filter({hasText:longMeaning});
@@ -131,8 +145,9 @@ try {
     assert.ok((await print.boundingBox()).height>=(width<640?44:40));
     assert.equal(await print.evaluate(el=>getComputedStyle(el).borderRadius),'8px');
     await expect(service.locator('.works-service-bar a[href="/print/"]')).toHaveAttribute('aria-current','page');
-    await expect(service.locator('.preview-meta')).toHaveText('A4縦・2枚');
+    await expect(service.locator('.preview-meta')).toHaveText('A4縦・50問（問題＋解答）');
     await expect(frames.first().locator('.word-col')).toHaveCount(2);
+    await checkSheetFooters(frames);
     if(width===390) {
       let release;
       holdRange=new Promise(resolve=>{release=resolve;});
@@ -253,6 +268,19 @@ try {
       await expect(print).toBeEnabled();
       const portraitFromAdmission=await page.pdf({preferCSSPageSize:true});
       assert.match(Buffer.from(portraitFromAdmission).toString('latin1'),/\/MediaBox \[0 0 59[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
+      await service.getByRole('button',{name:'文法Ⅰ',exact:true}).click();
+      const mobileGrammar1=service.locator('[data-mode-panel="grammar1"]');
+      await mobileGrammar1.locator('[name="count"]').fill('50');
+      await mobileGrammar1.getByRole('combobox',{name:'用紙'}).selectOption('A3');
+      await expect(service.locator('.preview-meta')).toHaveText('A3縦・50題（問題＋解答）');
+      await expect(print).toBeEnabled();
+      await checkSheetFooters(frames);
+      const mobileGrammarPages=await frames.count();
+      await print.click();
+      await expect(printOutput.locator('.sheet-footer')).toHaveText(Array(mobileGrammarPages).fill(signature));
+      const grammarPortraitA3=Buffer.from(await page.pdf({preferCSSPageSize:true,path:new URL('resident-grammar-a3.pdf',out).pathname})).toString('latin1');
+      assert.equal([...grammarPortraitA3.matchAll(/\/Type \/Page\b/g)].length,mobileGrammarPages);
+      assert.match(grammarPortraitA3,/\/MediaBox \[0 0 84[0-9](?:\.\d+)? 119[0-9](?:\.\d+)?\]/);
       await service.getByRole('button',{name:'文法Ⅱ',exact:true}).click();
       await expect(print).toBeEnabled();
       await service.locator('[data-mode-panel="grammar2"] [name="paper"]').selectOption('A3');
@@ -261,6 +289,8 @@ try {
       await print.click();
       await expect(printOutput.locator('.fixed-question')).toHaveCount(3);
       await expect(printOutput.locator('.fixed-columns .g-answer-item')).toHaveCount(3);
+      await expect(printOutput.locator('.sheet-footer')).toHaveText([signature,signature]);
+      await expect(service.locator('.preview-meta')).toHaveText('A3横・3題（問題＋解答・解説）');
       const a3=Buffer.from(await page.pdf({preferCSSPageSize:true,path:new URL('resident-fixed-a3.pdf',out).pathname})).toString('latin1');
       assert.equal([...a3.matchAll(/\/Type \/Page\b/g)].length,2);
       assert.match(a3,/\/MediaBox \[0 0 119[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
@@ -276,9 +306,10 @@ try {
     }
     if(width===1280) {
       await count.fill('100');
-      await expect(page.locator('.preview-meta')).toHaveText('A4横・2枚');
+      await expect(page.locator('.preview-meta')).toHaveText('A4横・100問（問題＋解答）');
       await expect(frames.first().locator('.word-col')).toHaveCount(4);
       await checkMeaning(page);
+      await checkSheetFooters(frames);
       const words=await page.pdf({preferCSSPageSize:true,path:new URL('word100.pdf',out).pathname});
       assert.equal([...Buffer.from(words).toString('latin1').matchAll(/\/Type \/Page\b/g)].length,2);
       assert.match(Buffer.from(words).toString('latin1'),/\/MediaBox \[0 0 (84[0-9](\.\d+)?) (59[0-9](\.\d+)?)\]/);
@@ -286,11 +317,28 @@ try {
       await page.locator('[data-mode-panel="grammar1"] [name="count"]').fill('50');
       await expect(page.locator('#preview')).toContainText('50題');
       await expect(print).toBeEnabled();
+      await expect(page.locator('.preview-meta')).toHaveText('A4縦・50題（問題＋解答）');
+      const grammar1=page.locator('[data-mode-panel="grammar1"]');
+      const grammarPaper=grammar1.getByRole('combobox',{name:'用紙'});
+      await expect(grammarPaper).toHaveValue('A4');
+      await checkSheetFooters(frames);
       const pages=await frames.count();
       assert.ok(pages>=4);
       const pdf=await page.pdf({preferCSSPageSize:true,path:new URL('grammar50.pdf',out).pathname});
       assert.equal([...Buffer.from(pdf).toString('latin1').matchAll(/\/Type \/Page\b/g)].length,pages);
       assert.match(Buffer.from(pdf).toString('latin1'),/\/MediaBox \[0 0 (59[0-9](\.\d+)?) (84[0-9](\.\d+)?)\]/);
+      await grammarPaper.selectOption('A3');
+      await expect(page.locator('.preview-meta')).toHaveText('A3縦・50題（問題＋解答）');
+      await expect(print).toBeEnabled();
+      await checkSheetFooters(frames);
+      const a3Pages=await frames.count();
+      const a3Portrait=Buffer.from(await page.pdf({preferCSSPageSize:true,path:new URL('grammar50-a3.pdf',out).pathname})).toString('latin1');
+      assert.equal([...a3Portrait.matchAll(/\/Type \/Page\b/g)].length,a3Pages);
+      assert.match(a3Portrait,/\/MediaBox \[0 0 84[0-9](?:\.\d+)? 119[0-9](?:\.\d+)?\]/);
+      assert.ok(a3Pages<pages);
+      await page.reload();
+      await expect(grammarPaper).toHaveValue('A3');
+      await expect(page.locator('.preview-meta')).toHaveText('A3縦・50題（問題＋解答）');
       await page.getByRole('button',{name:'すべて選択／解除'}).click();
       await expect(print).toBeDisabled();
       await expect(page.locator('#preview')).toContainText('単元を1つ以上');
@@ -308,7 +356,7 @@ try {
       await page.locator('[name="to"]').fill('100');
       await page.getByRole('radio',{name:'意味出題（英語→意味）'}).check();
       await expect(frames.first().locator('.sheet-title')).toContainText('意味出題');
-      await expect(page.locator('.preview-meta')).toHaveText('A4横・2枚');
+      await expect(page.locator('.preview-meta')).toHaveText('A4横・100問（問題＋解答）');
       await page.emulateMedia({media:'print'});
       await checkMeaning(page,true);
       const landscape=await page.pdf({preferCSSPageSize:true,path:new URL('meaning100.pdf',out).pathname});
@@ -323,4 +371,4 @@ try {
   await browser.close();
   await fixture.close();
 }
-console.log('Test print: shared mobile masthead, root restore, stale print prevention, A4 orientation and grammar pagination passed.');
+console.log('Test print: shared mobile masthead, root restore, stale print prevention, A3/A4 portrait/landscape, signatures and grammar pagination passed.');
