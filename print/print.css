@@ -507,7 +507,6 @@
   color: var(--ink);
 }
 .fixed-section-title p { font-size: inherit; margin: 0.5mm 0 0; }
-.fixed-attribution { color: #555; text-align: right; font-size: 7.5pt; }
 .fixed-explanation { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ===== 印刷時: 紙面だけを実寸で出す ===== */

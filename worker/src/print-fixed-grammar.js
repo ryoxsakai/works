@@ -10,7 +10,7 @@ export async function readTextGrammarTest(env, number) {
   if (!test) return null;
   const { results } = await env.DB.prepare(`
     SELECT s.position AS section_position, s.directions,
-           q.position, q.source_no, q.kind, q.stem, q.options, q.attribution,
+           q.position, q.source_no, q.kind, q.stem, q.options,
            q.answer_label, q.answer_text, q.explanation
       FROM fixed_grammar_sections s
       LEFT JOIN fixed_grammar_questions q ON q.section_id = s.id AND q.test_id = s.test_id
@@ -35,7 +35,7 @@ export async function readTextGrammarTest(env, number) {
     if (row.kind === "choice" && (!row.answer_label || !options[row.answer_label - 1])) return null;
     if (row.kind === "order" && options.length < 2) return null;
     section.questions.push({
-      no:row.source_no, kind:row.kind, stem:row.stem, options, attribution:row.attribution,
+      no:row.source_no, kind:row.kind, stem:row.stem, options,
       answerLabel:row.answer_label, answer:row.answer_text, explanation:row.explanation,
     });
   }

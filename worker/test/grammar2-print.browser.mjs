@@ -6,13 +6,14 @@ import { createFixture } from './next-lesson-fixture.mjs';
 const real = process.env.GRAMMAR2_FIXTURES
   ? JSON.parse(await readFile(process.env.GRAMMAR2_FIXTURES,'utf8')) : [];
 const paperOut = process.env.GRAMMAR2_RENDER_DIR;
+const hiddenAttribution = "SAMPLE UNIVERSITY SOURCE";
 function sample(test) {
   return real.find(x=>x.test===test) ?? {
     version: 2, title: '固定テスト', test, count: 40,
-    sections: Array.from({length:4},(_,s)=>({
-      position:s+1,directions:'問題を解いてください。',questions:Array.from({length:10},(_,i)=>({
+    sections: Array.from({length:test==='01' ? 1 : 4},(_,s)=>({
+      position:s+1,directions:'問題を解いてください。',questions:Array.from({length:test==='01' ? 40 : 10},(_,i)=>({
         no:(Number(test)-1)*40+s*10+i+1,kind:s===2?'error_choice':s===1?'order':'choice',
-        stem:s===2?'This is [u]a[/u] short [u]sentence[/u] [u]with[/u] an [u]underlined phrase[/u].':'English ( ) test.',
+        stem:test==='01'?'A section long enough to cross pages.\nSecond line of the same item.\nThird line ending with ( ).':s===2?'This is [u]a[/u] short [u]sentence[/u] [u]with[/u] an [u]underlined phrase[/u].':'English ( ) test.',
         options:s===1?['first','second']:s===2?[]:['One','Two','Three','Four'],
         answerLabel:s===1?null:1, answer:s===1?'first second':s===2?'訂正':'One',
         explanation:'これは解答の根拠です。\n誤った選択肢との違いも確認してください。',
@@ -29,7 +30,10 @@ try {
     const errors=[];
     let fail08=false, hold09=true, unblock09;
     page.on('pageerror',err=>errors.push(err.message));
-    await page.addInitScript(()=>{window.print=()=>window.printed=Array.from(document.querySelectorAll('.fixed-question .g-no')).map(e=>e.textContent);});
+    await page.addInitScript(()=>{window.print=()=>{
+      window.printed=Array.from(document.querySelectorAll('.fixed-question .g-no')).map(e=>e.textContent);
+      window.printedSheet=document.querySelector('#preview').textContent;
+    };});
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url());
       if (url.origin!==f.base) return route.abort();
@@ -48,7 +52,10 @@ try {
       seen.push(no);
       if(no==='09'&&hold09) await new Promise(resolve=>{unblock09=resolve;});
       if(no==='08'&&fail08) return route.fulfill({status:503,json:{error:'問題データが未登録です。'}});
-      return route.fulfill({json:sample(no)});
+      const bundle=sample(no);
+      // Exercise old/cached payloads too: the renderer must not expose stored attribution.
+      const sections=bundle.sections.map(sec=>({...sec, questions:sec.questions.map(q=>({...q, attribution:hiddenAttribution}))}));
+      return route.fulfill({json:{...bundle,sections}});
     });
     await page.goto(f.base+'/print/');
     const mode=page.locator('[data-mode="grammar2"]');
@@ -63,12 +70,17 @@ try {
     const ids=no=>sample(no).sections.flatMap(s=>s.questions).map(q=>String(q.no).padStart(3,'0'));
     async function verify(no, withAnswer) {
       await expect(print).toBeEnabled();
+      await expect(page.locator('#preview')).not.toContainText(hiddenAttribution);
+      await expect(page.locator('.fixed-attribution')).toHaveCount(0);
       await expect(numbers).toHaveText(ids(no));
       await expect(page.locator('.fixed-column .g-answer-item .g-no')).toHaveText(withAnswer ? ids(no) : []);
       assert.equal(await page.locator('.fixed-columns img').count(),0);
       assert.ok(await page.locator('.fixed-column').evaluateAll(cols=>cols.every(el=>el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1)));
       assert.ok((await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth))<=1);
       const test=sample(no);
+      const headings=test.sections.map(sec=>`大問 ${sec.position}`);
+      await expect(page.locator('.fixed-section-title strong')).toHaveText(withAnswer ? headings.concat(headings) : headings);
+      await expect(page.locator('.fixed-section-title').filter({hasText:'続き'})).toHaveCount(0);
       await expect(page.locator('.fixed-section-title p')).toHaveText(test.sections.map(x=>x.directions));
       if(withAnswer) {
         const all=test.sections.flatMap(sec=>sec.questions);
@@ -77,6 +89,11 @@ try {
       }
     }
     await verify('01',true);
+    if (!real.length) {
+      const questionColumns = page.locator('.fixed-column').filter({has:page.locator('.fixed-question')});
+      assert.ok(await questionColumns.count()>2, 'one section must span more than one A4 question page');
+      await expect(questionColumns.nth(1).locator('.fixed-section-title')).toHaveCount(0);
+    }
     if(width===1280) {
       const count=await page.locator('.sheet-frame').count();
       const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path:paperOut && paperOut+'/text-a4.pdf'})).toString('latin1');
@@ -100,6 +117,11 @@ try {
     await verify('10',false);
     await print.click();
     assert.deepEqual(await page.evaluate(()=>window.printed),ids('10'));
+    assert.doesNotMatch(await page.evaluate(()=>window.printedSheet),new RegExp(hiddenAttribution));
+    await expect(page.locator('.fixed-section-title').filter({hasText:'続き'})).toHaveCount(0);
+    await page.emulateMedia({media:'print'});
+    await expect(page.locator('#preview')).not.toContainText(hiddenAttribution);
+    await page.emulateMedia({media:'screen'});
     if(width===1280) {
       const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path:paperOut && paperOut+'/text-a3.pdf'})).toString('latin1');
       assert.match(pdf,/\/MediaBox \[0 0 119[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);

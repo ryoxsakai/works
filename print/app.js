@@ -627,7 +627,6 @@ function fixedQuestion(q) {
   } else if (q.kind === "order") {
     col.append(h("div", "g-words", `［ ${q.options.map(escapeHtml).join(" ／ ")} ］`));
   }
-  if (q.attribution) col.append(h("div", "fixed-attribution", escapeHtml(q.attribution)));
   if (["fill", "error_correction"].includes(q.kind))
     col.append(h("div", "g-line", q.kind === "error_correction" ? "記号（　　）　訂正" : ""));
   item.append(col);
@@ -669,10 +668,10 @@ function paginateFixed(bundle, paper, isAnswer) {
     }
     col = cols[idx++];
   };
-  const sectionHeading = (section, continued) => {
+  const sectionHeading = (section) => {
     const heading = h("div", "fixed-section-title");
-    heading.append(h("strong", null, `大問 ${section.position}${continued ? "（続き）" : ""}`));
-    if (!isAnswer && !continued) heading.append(h("p", null, escapeHtml(section.directions)));
+    heading.append(h("strong", null, `大問 ${section.position}`));
+    if (!isAnswer) heading.append(h("p", null, escapeHtml(section.directions)));
     return heading;
   };
   for (const sec of bundle.sections) {
@@ -680,14 +679,15 @@ function paginateFixed(bundle, paper, isAnswer) {
       const row = isAnswer ? fixedAnswer(question) : fixedQuestion(question);
       if (!col) nextColumn();
       const hadContent = col.childElementCount > 0;
-      const heading = (i === 0 || !hadContent) ? sectionHeading(sec, i > 0) : null;
+      const heading = i === 0 ? sectionHeading(sec) : null;
       if (heading) col.append(heading);
       col.append(row);
       if (col.scrollHeight > col.clientHeight + 1 && hadContent) {
         row.remove();
         heading?.remove();
         nextColumn();
-        col.append(sectionHeading(sec, i > 0), row);
+        if (heading) col.append(heading);
+        col.append(row);
       }
       // Never offer a print job with a silently clipped item.
       if (col.scrollHeight > col.clientHeight + 1) throw new Error(`No.${question.no} が用紙に収まりません。`);

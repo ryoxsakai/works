@@ -196,6 +196,7 @@ test('fixed Grammar II reads ordered DB text with owner-only access; incomplete 
     VALUES(1,21,1,3,'error_choice','[u]an[/u] answer',NULL,1,'a','訂正の解説'),
      (1,11,2,2,'order','( ) ( )', '["second","first"]',NULL,'first second','語順の解説'),
      (1,11,1,1,'choice','( ) book', '["a","an","these","one"]',1,'a','冠詞の解説');
+    UPDATE fixed_grammar_questions SET attribution='共有しない大学名';
   `);
   const result=await request(target);
   assert.equal(result.status,200);
@@ -208,6 +209,9 @@ test('fixed Grammar II reads ordered DB text with owner-only access; incomplete 
   assert.deepEqual(questions.map(x=>x.options),[['a','an','these','one'],['second','first'],[]]);
   assert.deepEqual(questions.map(x=>x.answer),['a','first second','a']);
   assert.ok(questions.every(x=>x.explanation));
+  assert.doesNotMatch(JSON.stringify(data),/attribution|共有しない大学名/);
+  assert.equal(db.prepare("SELECT attribution FROM fixed_grammar_questions WHERE test_id=1 LIMIT 1").get().attribution,
+    '共有しない大学名');
   assert.equal((await request('grammar2/random-review-basic/text/02')).status,503);
   db.exec('UPDATE fixed_grammar_questions SET source_no=6 WHERE source_no=3');
   assert.equal((await request(target)).status,503);
