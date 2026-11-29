@@ -1,0 +1,84 @@
+# テスト印刷（/print/）のデータ投入ガイド
+
+テスト印刷が読むテーブルと、本番データを入れるときの書式です。
+データはD1 `tutor-db` に入っています。画面からの編集機能はないため、SQLファイルを作成し、`wrangler d1 execute` で投入してください。
+
+## 0. 初回セットアップ（テーブル作成）
+
+```bash
+cd worker
+npm run db:migrate:print   # テーブル作成(何度実行しても安全)
+npm run db:seed:print      # ダミーデータ(単語50件・文法50題)を投入(任意)
+```
+
+ダミーデータは「ダミー英単語帳」と「ダミー英文法問題集」という名前で入ります。
+不要になったら、`print_dummy.sql` の先頭にある `DELETE` 文だけを実行すれば消せます。
+
+## 1. 単語
+
+### word_books（単語帳）
+
+| 列 | 型 | 必須 | 内容 |
+|---|---|---|---|
+| id | INTEGER | 自動 | |
+| name | TEXT | ○ | 単語帳名。印刷時に左上のタイトルとして表示されます |
+| sort_order | INTEGER | | 選択肢に並べる順番（小さい順） |
+
+### word_entries（項目）
+
+| 列 | 型 | 必須 | 内容 |
+|---|---|---|---|
+| book_id | INTEGER | ○ | word_books.id |
+| no | INTEGER | ○ | 単語帳のNo（範囲指定に使う） |
+| sub_no | INTEGER | ○ | 見出し語は `0`。派生語は `1, 2, …`（No.120の派生語1なら `no=120, sub_no=1`） |
+| kind | TEXT | ○ | `'word'`（単語）または `'idiom'`（熟語） |
+| headword | TEXT | ○ | 見出し語（英語）。熟語は `look forward to ~ing` のように書く |
+| meaning | TEXT | ○ | 意味（印刷にそのまま出るので、テストに出したい形で書く） |
+| example | TEXT | | 例文 |
+| example_meaning | TEXT | | 例文の意味 |
+
+- 同じ単語帳の中で `(no, sub_no)` が重複するとエラーになります（UNIQUE制約）。
+- 1つの単語の派生語の数に上限はありません。派生語にも例文を入れられます。
+
+## 2. 文法
+
+### grammar_books（問題集） / grammar_units（単元）
+
+| テーブル | 列 | 内容 |
+|---|---|---|
+| grammar_books | name, sort_order | 問題集名、並び順 |
+| grammar_units | book_id, name, sort_order | 所属する問題集、単元名（例：「時制」）、並び順 |
+
+### grammar_questions（問題）
+
+| 列 | 型 | 必須 | 内容 |
+|---|---|---|---|
+| unit_id | INTEGER | ○ | grammar_units.id |
+| no | INTEGER | ○ | 問題番号（同じ単元の中で重複不可。「出題順」はこの順番） |
+| type | TEXT | ○ | `'choice'` 4択 / `'order'` 整序 / `'error'` 正誤 / `'fill'` 空所補充・記述 |
+| question | TEXT | ○ | 問題文（下の記法を参照） |
+| choices | TEXT | choice・orderでは○ | JSON配列の文字列。4択は選択肢、整序は語群（印刷したい順で並べる） |
+| answer | TEXT | ○ | choiceは正解の選択肢番号（1始まり。例：`'3'`）。それ以外は解答の文字列 |
+| explanation | TEXT | | 解説（解答用紙に表示） |
+
+#### 問題文の記法
+
+- 改行は、そのまま改行として印刷されます（和訳の行と英文の行を分けるときなど）。
+- 空所は全角で `（　　）`、または半角カッコと全角スペースで `(　　)` と書きます。
+- 下線は `[u]下線部[/u]` と書きます。`type='error'` のときは、下線部に ①②③④ が自動で振られます。
+
+#### 例
+
+```sql
+INSERT INTO grammar_questions (unit_id, no, type, question, choices, answer, explanation) VALUES
+  (1, 1, 'choice', 'I (　　) to the library every Sunday.', '["go","went","am going","have gone"]', '1', '習慣は現在形。'),
+  (1, 2, 'order',  '私は3年間ずっと英語を勉強している。
+I (　　)(　　)(　　)(　　) three years.', '["have","English","for","studied"]', 'I have studied English for three years.', NULL),
+  (1, 3, 'error',  'He [u]has visited[/u] Kyoto [u]last[/u] year.', NULL, '① has visited → visited', NULL);
+```
+
+## 3. 投入時の注意
+
+- SQLの文字列中の `'` は `''` と2つ重ねてください（例：`don''t`）。
+- `book_id` や `unit_id` は、`(SELECT id FROM word_books WHERE name = '…')` のようにサブクエリで指定すると、IDに依存しません（`print_dummy.sql` を参照）。
+- 投入するには：`npx wrangler d1 execute tutor-db --remote --file=./seed/<ファイル名>.sql`

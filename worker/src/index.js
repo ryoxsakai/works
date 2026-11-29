@@ -1,3 +1,5 @@
+import { handlePrintRoutes } from "./print.js";
+
 function corsHeaders(origin) {
   return {
     "Access-Control-Allow-Origin": origin,
@@ -738,6 +740,9 @@ export default {
         await clearRefreshToken(env);
         return json({ ok: true }, headers);
       }
+
+      const printResponse = await handlePrintRoutes(url, request, env, json, headers);
+      if (printResponse) return printResponse;
 
       if (url.pathname === "/api/google-token" && request.method === "GET") {
         const tokens = await mintGoogleAccessToken(env);

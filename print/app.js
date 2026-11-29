@@ -1,0 +1,664 @@
+import {
+  watchAuth,
+  signIn,
+  signOutUser,
+  getSessionToken,
+  isStandaloneHomeScreenApp,
+} from "../shared/auth.js?v=11";
+
+const API_BASE = "/api";
+const STATE_KEY = "works_print_state";
+const ROWS_PER_COLUMN = 25;
+const WORD_MAX = 100;
+const GRAMMAR_MAX = 100;
+const CIRCLED = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
+
+const els = {
+  signedOut: document.querySelector("#signed-out"),
+  signedIn: document.querySelector("#signed-in"),
+  userBar: document.querySelector(".user-bar"),
+  signInBtn: document.querySelector("#sign-in"),
+  signOutBtn: document.querySelector("#sign-out"),
+  userAvatar: document.querySelector("#user-avatar"),
+  userAvatarFallback: document.querySelector("#user-avatar-fallback"),
+  authError: document.querySelector("#auth-error"),
+  actionError: document.querySelector("#action-error"),
+  modeTabs: document.querySelectorAll("[data-mode]"),
+  wordForm: document.querySelector('[data-mode-panel="word1"]'),
+  grammarForm: document.querySelector('[data-mode-panel="grammar1"]'),
+  preview: document.querySelector("#preview"),
+  previewMeta: document.querySelector("#preview-meta"),
+  printBtn: document.querySelector("#print-btn"),
+  pageSizeStyle: document.querySelector("#page-size-style"),
+};
+
+// --- 状態(フォームの選択内容はブラウザに覚えておき、次回も同じ条件から始める) ---
+
+const state = loadState();
+
+function loadState() {
+  const defaults = {
+    mode: "word1",
+    seed: newSeed(),
+    word1: { book: "", from: "", to: "", count: 50, target: "all", direction: "spell", order: "seq", withAnswer: true },
+    grammar1: { book: "", units: [], count: 20, order: "seq", withAnswer: true },
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
+    if (!saved) return defaults;
+    return {
+      ...defaults,
+      ...saved,
+      word1: { ...defaults.word1, ...saved.word1 },
+      grammar1: { ...defaults.grammar1, ...saved.grammar1 },
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(STATE_KEY, JSON.stringify(state));
+  } catch {
+    // 保存できなくても動作には影響しない
+  }
+}
+
+function newSeed() {
+  return Math.floor(Math.random() * 2 ** 31);
+}
+
+// --- シード付き乱数。同じシードなら、プレビュー・印刷・問題と解答で同じ並びになる ---
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffled(items, seed) {
+  const rng = mulberry32(seed);
+  const arr = items.slice();
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+// 母集団からn問を選ぶ。全件より少ないときは無作為に抜き出し、
+// 「出題順」ならそれを元の順番(No順)に並べ直す。
+function pickQuestions(pool, n, order, seed) {
+  const count = Math.min(n, pool.length);
+  if (order === "seq" && count === pool.length) return pool.slice();
+  const indexed = pool.map((item, index) => ({ item, index }));
+  const picked = shuffled(indexed, seed).slice(0, count);
+  if (order === "seq") picked.sort((a, b) => a.index - b.index);
+  return picked.map((p) => p.item);
+}
+
+// --- API ---
+
+const apiCache = new Map();
+
+async function apiGet(path) {
+  if (apiCache.has(path)) return apiCache.get(path);
+  const token = getSessionToken();
+  if (!token) throw new Error("not signed in");
+  const res = await fetch(API_BASE + path, { headers: { Authorization: `Bearer ${token}` } });
+  if (res.status === 401) {
+    await signOutUser();
+    window.location.reload();
+    throw new Error("セッションが切れました。再度ログインしてください。");
+  }
+  if (!res.ok) throw new Error(`API error ${res.status}: ${await res.text()}`);
+  const data = await res.json();
+  apiCache.set(path, data);
+  return data;
+}
+
+// --- ユーティリティ ---
+
+function escapeHtml(text) {
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function h(tag, className, html) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (html != null) el.innerHTML = html;
+  return el;
+}
+
+function showError(err) {
+  els.actionError.classList.remove("info");
+  els.actionError.textContent = err ? err.message || String(err) : "";
+}
+
+function clampInt(value, min, max, fallback) {
+  const n = Number.parseInt(value, 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+// --- 紙面の共通部品 ---
+
+function setPageOrientation(orientation) {
+  els.pageSizeStyle.textContent = `@page { size: A4 ${orientation}; margin: 0; }`;
+}
+
+// 1枚目のヘッダー: 左上に教材名、右上に実施日・クラス・氏名・得点の記入欄
+function sheetHeader({ title, subtitle, total, isAnswer, continued, page }) {
+  const head = h("header", "sheet-head");
+  const titleBox = h("div", "sheet-title");
+  titleBox.append(h("h1", null, escapeHtml(title) + (isAnswer ? ' <span class="answer-badge">解答</span>' : "")));
+  if (subtitle) titleBox.append(h("p", null, escapeHtml(subtitle)));
+  head.append(titleBox);
+
+  if (continued) {
+    head.append(h("div", "sheet-page", `${page}`));
+    head.classList.add("is-continued");
+    return head;
+  }
+  if (!isAnswer) {
+    head.append(
+      h(
+        "div",
+        "sheet-fields",
+        `<div class="sf sf-date"><span>実施日</span><b>　　月　　日</b></div>
+         <div class="sf sf-class"><span>クラス</span><b></b></div>
+         <div class="sf sf-name"><span>氏名</span><b></b></div>
+         <div class="sf sf-score"><span>得点</span><b><i></i>/ ${total}</b></div>`
+      )
+    );
+  }
+  return head;
+}
+
+function makeSheet(orientation) {
+  const sheet = h("section", `sheet sheet-${orientation}`);
+  const body = h("div", "sheet-body");
+  return { sheet, body };
+}
+
+// プレビューでは用紙を実寸で組んだうえで、画面幅に合わせて縮小表示する。
+// transformはレイアウト(高さの計測)に影響しないので、ページ送りの判定は実寸で行える。
+function mountSheet(sheet) {
+  const frame = h("div", "sheet-frame");
+  frame.append(sheet);
+  els.preview.append(frame);
+  return frame;
+}
+
+function fitPreview() {
+  const frames = els.preview.querySelectorAll(".sheet-frame");
+  const available = els.preview.clientWidth;
+  frames.forEach((frame) => {
+    const sheet = frame.firstElementChild;
+    const scale = Math.min(1, available / sheet.offsetWidth);
+    sheet.style.transform = `scale(${scale})`;
+    frame.style.width = `${sheet.offsetWidth * scale}px`;
+    frame.style.height = `${sheet.offsetHeight * scale}px`;
+  });
+}
+
+// 枠からはみ出す文字は、収まるまで少しずつ小さくする(熟語・長い訳語対策)
+function shrinkToFit(root) {
+  root.querySelectorAll(".fit").forEach((el) => {
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    const min = 6;
+    let guard = 20;
+    while (guard-- > 0 && size > min && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)) {
+      size -= 0.5;
+      el.style.fontSize = `${size}px`;
+    }
+  });
+}
+
+function renderEmpty(message) {
+  els.preview.innerHTML = "";
+  els.preview.append(h("p", "preview-empty", escapeHtml(message)));
+  els.previewMeta.textContent = "";
+  els.printBtn.disabled = true;
+}
+
+// --- 単語Ⅰ ---
+
+let wordBooks = [];
+
+function wordLayout(n) {
+  const cols = Math.max(1, Math.ceil(n / ROWS_PER_COLUMN));
+  return { cols, orientation: n > 50 ? "landscape" : "portrait" };
+}
+
+function entryLabel(e) {
+  return e.sub_no > 0 ? `${e.no}-${e.sub_no}` : String(e.no);
+}
+
+function buildWordSheet({ book, questions, s, isAnswer, rangeLabel }) {
+  const { cols, orientation } = wordLayout(questions.length);
+  const { sheet, body } = makeSheet(orientation);
+  const directionLabel = s.direction === "spell" ? "スペル出題" : "意味出題";
+  sheet.append(
+    sheetHeader({
+      title: book.name,
+      subtitle: `${rangeLabel}　${directionLabel}　${questions.length}問`,
+      total: questions.length,
+      isAnswer,
+    })
+  );
+  body.classList.add("word-grid");
+  body.style.setProperty("--cols", cols);
+  for (let c = 0; c < cols; c++) {
+    const col = h("div", "word-col");
+    col.style.setProperty("--rows", ROWS_PER_COLUMN);
+    for (let r = 0; r < ROWS_PER_COLUMN; r++) {
+      const i = c * ROWS_PER_COLUMN + r;
+      const q = questions[i];
+      if (!q) {
+        col.append(h("div", "word-row is-empty"));
+        continue;
+      }
+      const prompt = s.direction === "spell" ? q.meaning : q.headword;
+      const answer = s.direction === "spell" ? q.headword : q.meaning;
+      const row = h("div", "word-row");
+      row.append(h("div", "wr-no", String(i + 1)));
+      row.append(h("div", "wr-q fit", escapeHtml(prompt)));
+      row.append(h("div", "wr-a fit", isAnswer ? escapeHtml(answer) : ""));
+      col.append(row);
+    }
+    body.append(col);
+  }
+  sheet.append(body);
+  return sheet;
+}
+
+async function initWordForm() {
+  wordBooks = await apiGet("/print/word-books");
+  const select = els.wordForm.elements.book;
+  select.innerHTML = wordBooks
+    .map((b) => `<option value="${b.id}">${escapeHtml(b.name)}（No.${b.min_no ?? "-"}〜${b.max_no ?? "-"}）</option>`)
+    .join("");
+  const s = state.word1;
+  if (!wordBooks.some((b) => String(b.id) === String(s.book))) {
+    s.book = wordBooks[0] ? String(wordBooks[0].id) : "";
+    s.from = "";
+    s.to = "";
+  }
+  const book = wordBooks.find((b) => String(b.id) === String(s.book));
+  if (book && s.from === "") s.from = book.min_no ?? "";
+  if (book && s.to === "") s.to = book.max_no ?? "";
+  writeForm(els.wordForm, s);
+}
+
+async function renderWord() {
+  const s = state.word1;
+  const book = wordBooks.find((b) => String(b.id) === String(s.book));
+  if (!book) return renderEmpty("単語帳が登録されていません。");
+
+  const from = clampInt(s.from, 1, 999999, book.min_no ?? 1);
+  const to = clampInt(s.to, 1, 999999, book.max_no ?? from);
+  const params = new URLSearchParams({ from, to, target: s.target });
+  const pool = await apiGet(`/print/word-books/${book.id}/entries?${params}`);
+  const n = clampInt(s.count, 1, WORD_MAX, 50);
+  const questions = pickQuestions(pool, n, s.order, state.seed);
+
+  els.wordForm.querySelector(".form-summary").textContent =
+    `範囲内の該当 ${pool.length} 件から ${questions.length} 問を出題します。` +
+    (questions.length < n ? "（範囲内の件数が出題数より少ないため、全件を出題）" : "");
+  if (questions.length === 0) return renderEmpty("指定の範囲に該当する単語がありません。");
+
+  const rangeLabel = `No.${from}〜${to}`;
+  const { orientation } = wordLayout(questions.length);
+  setPageOrientation(orientation);
+  els.preview.innerHTML = "";
+  const sheets = [buildWordSheet({ book, questions, s, isAnswer: false, rangeLabel })];
+  if (s.withAnswer) sheets.push(buildWordSheet({ book, questions, s, isAnswer: true, rangeLabel }));
+  sheets.forEach(mountSheet);
+  sheets.forEach(shrinkToFit);
+  fitPreview();
+  els.previewMeta.textContent = `A4${orientation === "portrait" ? "縦" : "横"}・${sheets.length}枚`;
+  els.printBtn.disabled = false;
+}
+
+// --- 文法Ⅰ ---
+
+let grammarBooks = [];
+
+// 問題文の記法: 改行はそのまま改行、[u]…[/u] は下線。
+// 正誤問題では下線部に①②③…の番号を自動で振る。
+function formatQuestionText(text, numberUnderlines) {
+  let k = 0;
+  return escapeHtml(text)
+    .replace(/\[u\]([\s\S]*?)\[\/u\]/g, (_, inner) => {
+      const label = numberUnderlines ? `<span class="u-no">${CIRCLED[k] || k + 1}</span>` : "";
+      k++;
+      return `<span class="u-seg">${label}<u>${inner}</u></span>`;
+    })
+    .replace(/\n/g, "<br>");
+}
+
+function choiceLabel(index) {
+  return CIRCLED[index] || `(${index + 1})`;
+}
+
+function grammarAnswerText(q) {
+  if (q.type === "choice" && Array.isArray(q.choices)) {
+    const idx = Number.parseInt(q.answer, 10) - 1;
+    if (q.choices[idx] != null) return `${choiceLabel(idx)} ${q.choices[idx]}`;
+  }
+  return q.answer;
+}
+
+function buildGrammarItem(q, number) {
+  const item = h("div", `g-item g-${q.type}`);
+  item.append(h("div", "g-no", String(number)));
+  const content = h("div", "g-content");
+  content.append(h("div", "g-question", formatQuestionText(q.question, q.type === "error")));
+  if (q.type === "choice" && Array.isArray(q.choices)) {
+    const longest = Math.max(...q.choices.map((c) => String(c).length));
+    const list = h("div", `g-choices ${longest > 16 ? "is-long" : ""}`);
+    q.choices.forEach((c, i) => list.append(h("span", null, `${choiceLabel(i)} ${escapeHtml(c)}`)));
+    content.append(list);
+  }
+  if (q.type === "order" && Array.isArray(q.choices)) {
+    content.append(h("div", "g-words", `［ ${q.choices.map(escapeHtml).join(" ／ ")} ］`));
+  }
+  if (q.type !== "choice") {
+    content.append(h("div", "g-line", q.type === "error" ? "記号（　　）　訂正" : ""));
+  }
+  item.append(content);
+  // 4択は右端の解答枠に記号を書く。それ以外は問題の下の解答線に書く
+  item.append(h("div", q.type === "choice" ? "g-box" : "g-spacer", ""));
+  return item;
+}
+
+function buildGrammarAnswerItem(q, number) {
+  const item = h("div", "g-item g-answer-item");
+  item.append(h("div", "g-no", String(number)));
+  const content = h("div", "g-content");
+  content.append(h("div", "g-answer", escapeHtml(grammarAnswerText(q))));
+  if (q.explanation) content.append(h("div", "g-expl", escapeHtml(q.explanation)));
+  item.append(content);
+  return item;
+}
+
+// 問題を1問ずつ流し込み、用紙からはみ出したら次の用紙へ送る
+function paginate(items, headerOptions) {
+  const sheets = [];
+  let current = null;
+  const startSheet = () => {
+    const { sheet, body } = makeSheet("portrait");
+    sheet.append(sheetHeader({ ...headerOptions, continued: sheets.length > 0, page: sheets.length + 1 }));
+    sheet.append(body);
+    mountSheet(sheet);
+    sheets.push(sheet);
+    current = body;
+  };
+  startSheet();
+  for (const item of items) {
+    current.append(item);
+    if (current.scrollHeight > current.clientHeight + 1 && current.children.length > 1) {
+      item.remove();
+      startSheet();
+      current.append(item);
+    }
+  }
+  return sheets;
+}
+
+async function initGrammarForm() {
+  grammarBooks = await apiGet("/print/grammar-books");
+  const select = els.grammarForm.elements.book;
+  select.innerHTML = grammarBooks.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join("");
+  const s = state.grammar1;
+  if (!grammarBooks.some((b) => String(b.id) === String(s.book))) {
+    s.book = grammarBooks[0] ? String(grammarBooks[0].id) : "";
+    s.units = [];
+  }
+  writeForm(els.grammarForm, s);
+  renderUnitChecklist();
+}
+
+function renderUnitChecklist() {
+  const s = state.grammar1;
+  const book = grammarBooks.find((b) => String(b.id) === String(s.book));
+  const list = els.grammarForm.querySelector(".unit-checklist");
+  const units = book ? book.units : [];
+  const valid = new Set(units.map((u) => String(u.id)));
+  s.units = s.units.map(String).filter((id) => valid.has(id));
+  // 未選択(初回・問題集を切り替えた直後)は全単元を選んだ状態から始める
+  if (s.units.length === 0) s.units = units.map((u) => String(u.id));
+  list.innerHTML = units
+    .map(
+      (u) => `<label><input type="checkbox" name="units" value="${u.id}" ${s.units.includes(String(u.id)) ? "checked" : ""} />
+        ${escapeHtml(u.name)} <small>(${u.question_count})</small></label>`
+    )
+    .join("");
+}
+
+async function renderGrammar() {
+  const s = state.grammar1;
+  const book = grammarBooks.find((b) => String(b.id) === String(s.book));
+  if (!book) return renderEmpty("文法問題集が登録されていません。");
+  if (s.units.length === 0) {
+    els.grammarForm.querySelector(".form-summary").textContent = "";
+    return renderEmpty("単元を1つ以上選んでください。");
+  }
+
+  const pool = await apiGet(`/print/grammar-questions?unit_ids=${s.units.join(",")}`);
+  const n = clampInt(s.count, 1, GRAMMAR_MAX, 20);
+  const questions = pickQuestions(pool, n, s.order, state.seed);
+  els.grammarForm.querySelector(".form-summary").textContent =
+    `選択した単元の ${pool.length} 題から ${questions.length} 題を出題します。` +
+    (questions.length < n ? "（題数が出題数より少ないため、全題を出題）" : "");
+  if (questions.length === 0) return renderEmpty("選択した単元に問題がありません。");
+
+  const unitNames = book.units.filter((u) => s.units.includes(String(u.id))).map((u) => u.name);
+  const subtitle = `${unitNames.join("・")}　${questions.length}題`;
+  setPageOrientation("portrait");
+  els.preview.innerHTML = "";
+  const header = { title: book.name, subtitle, total: questions.length };
+  const sheets = paginate(
+    questions.map((q, i) => buildGrammarItem(q, i + 1)),
+    { ...header, isAnswer: false }
+  );
+  if (s.withAnswer) {
+    sheets.push(
+      ...paginate(
+        questions.map((q, i) => buildGrammarAnswerItem(q, i + 1)),
+        { ...header, isAnswer: true }
+      )
+    );
+  }
+  fitPreview();
+  els.previewMeta.textContent = `A4縦・${sheets.length}枚`;
+  els.printBtn.disabled = false;
+}
+
+// --- フォームと状態の同期 ---
+
+function writeForm(form, s) {
+  for (const el of form.elements) {
+    if (!el.name || !(el.name in s)) continue;
+    if (el.type === "radio") el.checked = String(s[el.name]) === el.value;
+    else if (el.type === "checkbox") el.checked = Boolean(s[el.name]);
+    else el.value = s[el.name] ?? "";
+  }
+}
+
+function readForm(form, s) {
+  for (const el of form.elements) {
+    if (!el.name || el.name === "units") continue;
+    if (el.type === "radio") {
+      if (el.checked) s[el.name] = el.value;
+    } else if (el.type === "checkbox") {
+      s[el.name] = el.checked;
+    } else if (el.tagName !== "BUTTON") {
+      s[el.name] = el.value;
+    }
+  }
+}
+
+let renderToken = 0;
+async function render() {
+  const token = ++renderToken;
+  try {
+    showError(null);
+    if (state.mode === "word1") await renderWord();
+    else if (state.mode === "grammar1") await renderGrammar();
+  } catch (err) {
+    if (token === renderToken) {
+      showError(err);
+      renderEmpty("プレビューを作成できませんでした。");
+    }
+  }
+}
+
+let renderTimer = null;
+function scheduleRender() {
+  clearTimeout(renderTimer);
+  renderTimer = setTimeout(render, 250);
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  els.modeTabs.forEach((btn) => btn.setAttribute("aria-selected", String(btn.dataset.mode === mode)));
+  document.querySelectorAll("[data-mode-panel]").forEach((panel) => {
+    panel.hidden = panel.dataset.modePanel !== mode;
+  });
+  saveState();
+  render();
+}
+
+els.modeTabs.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (!btn.disabled) setMode(btn.dataset.mode);
+  });
+});
+
+els.wordForm.addEventListener("input", (e) => {
+  const s = state.word1;
+  if (e.target.name === "book") {
+    // 単語帳を変えたら範囲はその単語帳の最初〜最後に戻す
+    s.book = e.target.value;
+    const book = wordBooks.find((b) => String(b.id) === s.book);
+    s.from = book?.min_no ?? "";
+    s.to = book?.max_no ?? "";
+    writeForm(els.wordForm, s);
+  }
+  readForm(els.wordForm, s);
+  saveState();
+  scheduleRender();
+});
+
+els.grammarForm.addEventListener("input", (e) => {
+  const s = state.grammar1;
+  if (e.target.name === "book") {
+    s.book = e.target.value;
+    s.units = [];
+    renderUnitChecklist();
+  }
+  if (e.target.name === "units") {
+    s.units = [...els.grammarForm.querySelectorAll('input[name="units"]:checked')].map((el) => el.value);
+  }
+  readForm(els.grammarForm, s);
+  saveState();
+  scheduleRender();
+});
+
+els.grammarForm.querySelector("[data-units-toggle]").addEventListener("click", () => {
+  const boxes = [...els.grammarForm.querySelectorAll('input[name="units"]')];
+  const allChecked = boxes.every((b) => b.checked);
+  boxes.forEach((b) => (b.checked = !allChecked));
+  state.grammar1.units = boxes.filter((b) => b.checked).map((b) => b.value);
+  saveState();
+  render();
+});
+
+document.querySelectorAll(".print-form").forEach((form) => form.addEventListener("submit", (e) => e.preventDefault()));
+
+document.querySelectorAll(".reshuffle-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.seed = newSeed();
+    saveState();
+    render();
+  });
+});
+
+// iOS Safari等では、クリックから非同期に切り離すとwindow.print()が無反応になることがあるため、
+// クリックハンドラ内で同期的に呼ぶ(tutorと同じ方針)。
+els.printBtn.addEventListener("click", () => {
+  if (typeof window.print !== "function") {
+    showError(new Error("この環境では印刷機能(window.print)がサポートされていません"));
+    return;
+  }
+  try {
+    window.print();
+  } catch (err) {
+    showError(err);
+  }
+});
+
+let resizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(fitPreview, 100);
+});
+
+// --- ログイン ---
+
+els.signInBtn.addEventListener("click", () => {
+  els.authError.textContent = "";
+  try {
+    signIn();
+  } catch (err) {
+    els.authError.textContent = err.message;
+  }
+});
+
+els.signOutBtn.addEventListener("click", async () => {
+  if (!confirm("ログアウトしますか？")) return;
+  await signOutUser();
+  window.location.reload();
+});
+
+watchAuth({
+  onSignedIn: async (user) => {
+    els.signedOut.hidden = true;
+    els.signedIn.hidden = false;
+    els.userBar.hidden = false;
+    els.signOutBtn.title = `${user.email} (クリックでログアウト)`;
+    if (user.picture) {
+      els.userAvatar.src = user.picture;
+      els.userAvatar.hidden = false;
+      els.userAvatarFallback.hidden = true;
+    }
+    try {
+      await Promise.all([initWordForm(), initGrammarForm()]);
+    } catch (err) {
+      showError(err);
+    }
+    setMode(state.mode === "grammar1" ? "grammar1" : "word1");
+  },
+  onSignedOut: (message) => {
+    els.signedOut.hidden = false;
+    els.signedIn.hidden = true;
+    els.userBar.hidden = true;
+    els.authError.textContent =
+      message ||
+      (isStandaloneHomeScreenApp()
+        ? "ホーム画面のアイコンから起動しています。ログインボタンを押すとSafariが開きます。ログイン後、このアイコンに戻ってきてください。"
+        : "");
+  },
+});

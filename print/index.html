@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>テスト印刷 | Works</title>
+  <script>
+    (function () {
+      var t = localStorage.getItem("works_theme");
+      if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+    })();
+  </script>
+  <link rel="apple-touch-icon" href="../shared/logo.png" />
+  <link rel="stylesheet" href="../shared/styles.css?v=41" />
+  <link rel="stylesheet" href="./print.css?v=1" />
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    referrerpolicy="no-referrer"
+  />
+  <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
+  <style id="page-size-style">@page { size: A4 portrait; margin: 0; }</style>
+</head>
+<body>
+  <header class="page-header">
+    <h1><a href="/"><span class="page-header-icon"><i class="fa-solid fa-print"></i></span> テスト印刷</a></h1>
+    <div class="user-bar" hidden>
+      <button id="sign-out" type="button" class="user-icon-btn" aria-label="ログアウト">
+        <img id="user-avatar" alt="" hidden />
+        <i class="fa-solid fa-circle-user" id="user-avatar-fallback"></i>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section id="signed-out">
+      <p>このページはログインが必要です。</p>
+      <button id="sign-in" class="btn-primary"><i class="fa-brands fa-google"></i> Googleでログイン</button>
+      <p id="auth-error" class="error"></p>
+    </section>
+
+    <section id="signed-in" hidden>
+      <p id="action-error" class="error"></p>
+
+      <div class="page-tabs" role="tablist">
+        <button type="button" class="page-tab-btn" data-mode="word1" aria-selected="true"><i class="fa-solid fa-spell-check"></i> 単語Ⅰ</button>
+        <button type="button" class="page-tab-btn" data-mode="grammar1" aria-selected="false"><i class="fa-solid fa-list-check"></i> 文法Ⅰ</button>
+        <button type="button" class="page-tab-btn" data-mode="word2" aria-selected="false" disabled title="準備中"><i class="fa-solid fa-spell-check"></i> 単語Ⅱ</button>
+        <button type="button" class="page-tab-btn" data-mode="grammar2" aria-selected="false" disabled title="準備中"><i class="fa-solid fa-list-check"></i> 文法Ⅱ</button>
+      </div>
+
+      <!-- 出題入力欄: 単語Ⅰ -->
+      <form class="print-form" data-mode-panel="word1" autocomplete="off">
+        <div class="form-grid">
+          <label class="field field-wide">
+            <span>単語帳</span>
+            <select name="book"></select>
+          </label>
+          <div class="field">
+            <span>範囲（No）</span>
+            <div class="range-inputs">
+              <input type="number" name="from" min="1" inputmode="numeric" aria-label="開始No" />
+              <span>〜</span>
+              <input type="number" name="to" min="1" inputmode="numeric" aria-label="終了No" />
+            </div>
+          </div>
+          <label class="field">
+            <span>出題数（最大100）</span>
+            <input type="number" name="count" min="1" max="100" value="50" inputmode="numeric" />
+          </label>
+          <label class="field">
+            <span>出題対象</span>
+            <select name="target">
+              <option value="all">見出し語＋派生語</option>
+              <option value="head">見出し語のみ</option>
+              <option value="derived">派生語のみ</option>
+            </select>
+          </label>
+          <fieldset class="field">
+            <legend>出題形式</legend>
+            <label><input type="radio" name="direction" value="spell" checked /> スペル出題（意味→英語）</label>
+            <label><input type="radio" name="direction" value="meaning" /> 意味出題（英語→意味）</label>
+          </fieldset>
+          <fieldset class="field">
+            <legend>順番</legend>
+            <label><input type="radio" name="order" value="seq" checked /> 出題順</label>
+            <label><input type="radio" name="order" value="random" /> ランダム</label>
+          </fieldset>
+          <div class="field field-actions">
+            <label><input type="checkbox" name="withAnswer" checked /> 解答も印刷</label>
+            <button type="button" class="btn-primary reshuffle-btn"><i class="fa-solid fa-shuffle"></i> 選び直す</button>
+          </div>
+        </div>
+        <p class="hint form-summary"></p>
+      </form>
+
+      <!-- 出題入力欄: 文法Ⅰ -->
+      <form class="print-form" data-mode-panel="grammar1" autocomplete="off" hidden>
+        <div class="form-grid">
+          <label class="field field-wide">
+            <span>問題集</span>
+            <select name="book"></select>
+          </label>
+          <label class="field">
+            <span>出題数（最大100）</span>
+            <input type="number" name="count" min="1" max="100" value="20" inputmode="numeric" />
+          </label>
+          <fieldset class="field">
+            <legend>順番</legend>
+            <label><input type="radio" name="order" value="seq" checked /> 出題順</label>
+            <label><input type="radio" name="order" value="random" /> ランダム</label>
+          </fieldset>
+          <div class="field field-actions">
+            <label><input type="checkbox" name="withAnswer" checked /> 解答も印刷</label>
+            <button type="button" class="btn-primary reshuffle-btn"><i class="fa-solid fa-shuffle"></i> 選び直す</button>
+          </div>
+          <fieldset class="field field-full">
+            <legend>単元 <button type="button" class="link-btn" data-units-toggle>すべて選択／解除</button></legend>
+            <div class="unit-checklist"></div>
+          </fieldset>
+        </div>
+        <p class="hint form-summary"></p>
+      </form>
+
+      <!-- 印刷プレビュー -->
+      <div class="preview-panel">
+        <div class="panel-header">
+          <h2><i class="fa-solid fa-eye"></i> 印刷プレビュー <span id="preview-meta" class="preview-meta"></span></h2>
+          <button type="button" id="print-btn" class="btn-primary print-btn"><i class="fa-solid fa-print"></i> 印刷</button>
+        </div>
+        <div id="preview" class="preview" aria-live="polite"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./app.js?v=1"></script>
+</body>
+</html>
