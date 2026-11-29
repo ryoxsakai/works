@@ -11,7 +11,27 @@ const paperOut = process.env.GRAMMAR2_RENDER_DIR;
 const hiddenAttribution = "SAMPLE UNIVERSITY SOURCE";
 const basicKey = 'random-review-basic';
 const advancedKey = 'random-review-advanced';
+const finalStandardKey = 'grammar-final-standard';
+const finalAdvancedKey = 'grammar-final-advanced';
+const finals = {
+  [finalStandardKey]:process.env.GRAMMAR2_FINAL_STANDARD_FIXTURES,
+  [finalAdvancedKey]:process.env.GRAMMAR2_FINAL_ADVANCED_FIXTURES,
+};
+for (const series of Object.keys(finals)) {
+  finals[series]=finals[series] ? JSON.parse(await readFile(finals[series],'utf8')) : [];
+}
 function sample(test, series = basicKey) {
+  if (Object.hasOwn(finals,series)) {
+    return finals[series].find(x=>x.test===test) ?? {
+      version:2, title:series===finalStandardKey?'英文法ファイナル 標準編':'英文法ファイナル 難関大編',
+      test, count:2, sections:[{position:1,label:'会話 A',directions:'共通の指示',
+        context:'A: <i>Keep</i> this literal. ( )\nB: Shared context.',
+        questions:[
+          {no:451,kind:'choice',stem:'Read [[u:two words]].',options:['a','b'],answerLabel:2,answer:'b',explanation:'語句の解説。'},
+          {no:452,kind:'error_choice',stem:'Find [[u2:one]] and [[u4:error]].',options:[],answerLabel:4,answer:'error',explanation:'下線部の解説。'},
+        ]}],
+    };
+  }
   if (series === advancedKey) {
     const original = advancedReal.find(x=>x.test===test);
     if (original) return original;
@@ -67,7 +87,7 @@ try {
         export const watchAuth=({onSignedIn})=>onSignedIn({email:'teacher@example.invalid',picture:''});
       `});
       if (url.pathname==='/api/print/word-books'||url.pathname==='/api/print/grammar-books') return route.fulfill({json:[]});
-      const match=url.pathname.match(/\/grammar2\/(random-review-(?:basic|advanced))\/text\/(\d+)$/);
+      const match=url.pathname.match(/\/grammar2\/(random-review-(?:basic|advanced)|grammar-final-(?:standard|advanced))\/text\/(\d+)$/);
       if(!match) return route.continue();
       const [,series,no]=match;
       assert.equal(route.request().headers().authorization,'Bearer qa');
@@ -101,7 +121,7 @@ try {
       assert.ok(await page.locator('.fixed-column').evaluateAll(cols=>cols.every(el=>el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1)));
       assert.ok((await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth))<=1);
       const test=sample(no,series);
-      const headings=test.sections.map(sec=>`大問 ${sec.position}`);
+      const headings=test.sections.map(sec=>sec.label || `大問 ${sec.position}`);
       await expect(page.locator('.fixed-section-title strong')).toHaveText(withAnswer ? headings.concat(headings) : headings);
       await expect(page.locator('.fixed-section-title strong').filter({hasText:'続き'})).toHaveCount(0);
       assert.deepEqual(await page.locator('.fixed-section-title p').allTextContents(),test.sections.map(x=>x.directions));
@@ -194,6 +214,27 @@ try {
         await verify(test.test,true,advancedKey);
       }
       await select.selectOption('01');
+    }
+    for (const series of Object.keys(finals)) {
+      await seriesSelect.selectOption(series);
+      const ninthOption=select.locator('option[value="09"]');
+      assert.equal(await ninthOption.evaluate(o=>o.disabled),series===finalStandardKey);
+      await verify('01',true,series);
+      if (!finals[series].length) {
+        const preview=page.locator('#preview');
+        await expect(preview.locator('.fixed-section-context')).toHaveCount(1);
+        await expect(preview.locator('.fixed-section-context')).toContainText('<i>Keep</i>');
+        await expect(preview.locator('.fixed-section-context i')).toHaveCount(0);
+        await expect(preview.locator('.fixed-question u')).toHaveText(['two words','one','error']);
+        await expect(preview.locator('.fixed-question .u-no')).toHaveText(['②','④']);
+      } else if (width===1280) {
+        await paper.selectOption('A4');
+        for (const bundle of finals[series]) {
+          await select.selectOption(bundle.test);
+          await verify(bundle.test,true,series);
+        }
+        await select.selectOption('01');
+      }
     }
     await seriesSelect.selectOption(basicKey);
     await verify('01',true);

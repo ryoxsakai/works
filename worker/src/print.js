@@ -1,4 +1,4 @@
-import { readTextGrammarTest } from "./print-fixed-grammar.js";
+import { isTextGrammarSeries, readTextGrammarTest } from "./print-fixed-grammar.js";
 
 // テスト印刷(/print/)用のAPI。出題に使うデータを読み出すだけで、書き込みはしない。
 // 本番データの投入はwrangler d1 executeでSQLを流す前提(worker/seed/README.md)。
@@ -159,8 +159,8 @@ export async function handlePrintRoutes(url, request, env, json, headers) {
     return json(await readGrammarQuestions(env, url.searchParams), headers);
   }
 
-  const textTest = url.pathname.match(/^\/api\/print\/grammar2\/(random-review-(?:basic|advanced))\/text\/(0[1-9]|10)$/);
-  if (textTest) {
+  const textTest = url.pathname.match(/^\/api\/print\/grammar2\/([a-z-]+)\/text\/(0[1-9]|10)$/);
+  if (textTest && isTextGrammarSeries(textTest[1])) {
     const test = await readTextGrammarTest(env, textTest[1], Number(textTest[2]));
     if (test) return json(test, headers);
     return json({ error: "この回のテキストデータはまだ利用できません。" }, headers, 503);

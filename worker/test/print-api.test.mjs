@@ -239,3 +239,38 @@ test('fixed Grammar II reads ordered DB text with owner-only access; incomplete 
   assert.equal((await request(target)).status,503);
   db.close();
 });
+
+test('Grammar II Final editions have private, ordered, additive shared section context', async () => {
+  const {db,request} = fixture();
+  db.exec(fixedSql);
+  const contextMigration = read('../migrations/0004_fixed_grammar_section_context.sql');
+  db.exec(contextMigration);
+  db.exec(contextMigration);
+  const standard = 'grammar2/grammar-final-standard/text/09';
+  const advanced = 'grammar2/grammar-final-advanced/text/10';
+  assert.equal((await request(advanced,{auth:null})).status,401);
+  assert.equal((await request(standard,{auth:{email:'other@example.invalid'}})).status,401);
+  assert.equal((await request(advanced)).status,503);
+  assert.equal((await request('grammar2/grammar-final-missing/text/10')).status,404);
+  db.exec(`INSERT INTO fixed_grammar_tests(id,series_key,series_title,test_no,expected_questions,ready)
+    VALUES(1,'grammar-final-standard','標準テスト',9,2,1),(2,'grammar-final-advanced','難関テスト',10,2,1);
+    INSERT INTO fixed_grammar_sections(id,test_id,position,directions) VALUES(1,1,1,'標準の指示'),(2,2,1,'共通の指示');
+    INSERT INTO fixed_grammar_section_context VALUES(2,'会話 A','A: [451]
+B: [452]');
+    INSERT INTO fixed_grammar_questions(test_id,section_id,position,source_no,kind,stem,options,answer_label,answer_text,explanation)
+    VALUES(1,1,1,401,'choice','Find [[u:those words]].','["one","two"]',2,'two','解説'),
+          (1,1,2,403,'error_choice','Find [[u2:the error]].',NULL,2,'is → are','根拠'),
+          (2,2,1,451,'fill','空所 [451]',NULL,NULL,'hello','会話の根拠'),
+          (2,2,2,452,'fill','空所 [452]',NULL,NULL,'goodbye','会話の根拠');`);
+  const s = await (await request(standard)).json();
+  assert.deepEqual(s.sections[0].questions.map(q=>[q.no,q.stem]),[[401,'Find [[u:those words]].'],[403,'Find [[u2:the error]].']]);
+  assert.equal(s.sections[0].context,undefined);
+  const r = await request(advanced);
+  assert.equal(r.status,200);
+  assert.equal(r.headers.get('cache-control'),'private, no-store');
+  const a = await r.json();
+  assert.equal(a.sections[0].label,'会話 A');
+  assert.equal(a.sections[0].context,'A: [451]\nB: [452]');
+  assert.deepEqual(a.sections[0].questions.map(q=>q.no),[451,452]);
+  db.close();
+});

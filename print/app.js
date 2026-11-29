@@ -16,9 +16,13 @@ const GRAMMAR_MAX = 100;
 const FIXED_GRAMMAR_SERIES = new Map([
   ["random-review-basic", "ランダム総点検 基礎編"],
   ["random-review-advanced", "ランダム総点検 難関大編"],
+  ["grammar-final-standard", "英文法ファイナル 標準編"],
+  ["grammar-final-advanced", "英文法ファイナル 難関大編"],
 ]);
 const DEFAULT_GRAMMAR_SERIES = FIXED_GRAMMAR_SERIES.keys().next().value;
 const FIXED_TESTS = Array.from({ length: 10 }, (_, i) => String(i + 1).padStart(2, "0"));
+// Standard 09's available source drops pp.48–49; never offer the incomplete test.
+const UNAVAILABLE_FIXED_TEST = new Map([["grammar-final-standard", new Set(["09"])]]);
 const CIRCLED = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
 
 const els = {
@@ -449,10 +453,12 @@ let grammarBooks = [];
 function formatQuestionText(text, numberUnderlines) {
   let k = 0;
   return escapeHtml(text)
-    .replace(/\[u\]([\s\S]*?)\[\/u\]/g, (_, inner) => {
-      const label = numberUnderlines ? `<span class="u-no">${CIRCLED[k] || k + 1}</span>` : "";
+    .replace(/\[u\]([\s\S]*?)\[\/u\]|\[\[u(10|[1-9])?:([\s\S]*?)\]\]/g, (_, original, number, marked) => {
+      const idx = number ? Number(number) - 1 : k;
+      const label = (number || (original !== undefined && numberUnderlines))
+        ? `<span class="u-no">${choiceLabel(idx)}</span>` : "";
       k++;
-      return `<span class="u-seg">${label}<u>${inner}</u></span>`;
+      return `<span class="u-seg">${label}<u>${original ?? marked}</u></span>`;
     })
     .replace(/\([ \t]*\)/g, '<span class="g-blank">(　　)</span>')
     .replace(/\n/g, "<br>");
@@ -618,8 +624,22 @@ function initGrammar2Form() {
   els.grammar2Form.elements.series.replaceChildren(
     ...Array.from(FIXED_GRAMMAR_SERIES, ([id, name]) => new Option(name, id)),
   );
-  els.grammar2Form.elements.test.replaceChildren(...FIXED_TESTS.map((no) => new Option(`Test ${no}`, no)));
+  refreshFixedTestOptions();
   writeForm(els.grammar2Form, s);
+}
+
+function refreshFixedTestOptions() {
+  const s = state.grammar2;
+  const unavailable = UNAVAILABLE_FIXED_TEST.get(s.series);
+  if (unavailable?.has(s.test)) s.test = FIXED_TESTS.find(no => !unavailable.has(no));
+  const select = els.grammar2Form.elements.test;
+  select.replaceChildren(...FIXED_TESTS.map(no => {
+    const isMissing = unavailable?.has(no);
+    const option = new Option(`Test ${no}${isMissing ? "（原本の一部が未確認）" : ""}`, no);
+    option.disabled = Boolean(isMissing);
+    return option;
+  }));
+  select.value = s.test;
 }
 
 function fixedQuestion(q) {
@@ -681,8 +701,10 @@ function paginateFixed(bundle, paper, isAnswer) {
   };
   const sectionHeading = (section) => {
     const heading = h("div", "fixed-section-title");
-    heading.append(h("strong", null, `大問 ${section.position}`));
+    heading.append(h("strong", null, escapeHtml(section.label || `大問 ${section.position}`)));
     if (!isAnswer) heading.append(h("p", null, escapeHtml(section.directions)));
+    if (!isAnswer && section.context)
+      heading.append(h("div", "fixed-section-context", formatQuestionText(section.context, false)));
     return heading;
   };
   for (const sec of bundle.sections) {
@@ -851,8 +873,9 @@ els.grammarForm.querySelector("[data-units-toggle]").addEventListener("click", (
   render();
 });
 
-els.grammar2Form.addEventListener("input", () => {
+els.grammar2Form.addEventListener("input", (e) => {
   readForm(els.grammar2Form, state.grammar2);
+  if (e.target === els.grammar2Form.elements.series) refreshFixedTestOptions();
   saveState();
   scheduleRender();
 });

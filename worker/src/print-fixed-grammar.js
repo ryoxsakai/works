@@ -1,20 +1,28 @@
 // Browser session gating is applied by the parent /api/print router.
-const seriesKeys = new Set(["random-review-basic", "random-review-advanced"]);
+const ordinarySeries = new Set(["random-review-basic", "random-review-advanced"]);
+const contextualSeries = new Set(["grammar-final-standard", "grammar-final-advanced"]);
+
+export function isTextGrammarSeries(key) {
+  return ordinarySeries.has(key) || contextualSeries.has(key);
+}
 
 export async function readTextGrammarTest(env, seriesKey, number) {
-  if (!seriesKeys.has(seriesKey)) return null;
+  if (!isTextGrammarSeries(seriesKey)) return null;
   const test = await env.DB.prepare(`
     SELECT id, series_title, test_no, expected_questions
       FROM fixed_grammar_tests
      WHERE series_key = ? AND test_no = ? AND ready = 1
   `).bind(seriesKey, number).first();
   if (!test) return null;
+  const withContext = contextualSeries.has(seriesKey);
   const { results } = await env.DB.prepare(`
     SELECT s.position AS section_position, s.directions,
            q.position, q.source_no, q.kind, q.stem, q.options,
            q.answer_label, q.answer_text, q.explanation
+           ${withContext ? ", c.label AS section_label, c.context AS section_context" : ""}
       FROM fixed_grammar_sections s
       LEFT JOIN fixed_grammar_questions q ON q.section_id = s.id AND q.test_id = s.test_id
+      ${withContext ? "LEFT JOIN fixed_grammar_section_context c ON c.section_id = s.id" : ""}
      WHERE s.test_id = ?
      ORDER BY s.position, q.position
   `).bind(test.id).all();
@@ -30,6 +38,8 @@ export async function readTextGrammarTest(env, seriesKey, number) {
     if (!section || section.position !== row.section_position) {
       if (row.section_position !== sections.length + 1) return null;
       section = {position:row.section_position, directions:row.directions, questions:[]};
+      if (row.section_context) section.context = row.section_context;
+      if (row.section_label) section.label = row.section_label;
       sections.push(section);
     }
     if (row.position !== section.questions.length + 1) return null;
