@@ -17,12 +17,12 @@ const ROWS_PER_COLUMN = 25;
 const WORD_MAX = 100;
 const GRAMMAR_MAX = 100;
 const FIXED_GRAMMAR_SERIES = new Map([
-  ["random-review-basic", "ランダム総点検 基礎編"],
-  ["random-review-advanced", "ランダム総点検 難関大編"],
-  ["grammar-final-standard", "英文法ファイナル 標準編"],
-  ["grammar-final-advanced", "英文法ファイナル 難関大編"],
-  ...J_GRAMMAR_SERIES,
-  [GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE],
+  ["random-review-basic", ["ランダム総点検", "基礎編"]],
+  ["random-review-advanced", ["ランダム総点検", "難関大編"]],
+  ["grammar-final-standard", ["英文法ファイナル", "標準編"]],
+  ["grammar-final-advanced", ["英文法ファイナル", "難関大編"]],
+  ...Array.from(J_GRAMMAR_SERIES, ([key, label]) => [key, label.split(" ")]),
+  [GRAMMAR_1000_KEY, [GRAMMAR_1000_TITLE]],
 ]);
 const DEFAULT_GRAMMAR_SERIES = FIXED_GRAMMAR_SERIES.keys().next().value;
 const FIXED_TESTS = Array.from({ length: 10 }, (_, i) => String(i + 1).padStart(2, "0"));
@@ -642,7 +642,7 @@ function initGrammar2Form() {
   if (s.paper !== "A3") s.paper = "A4";
   if (typeof s.withAnswer !== "boolean") s.withAnswer = true;
   els.grammar2Form.elements.series.replaceChildren(
-    ...Array.from(FIXED_GRAMMAR_SERIES, ([id, name]) => new Option(name, id)),
+    ...Array.from(FIXED_GRAMMAR_SERIES, ([id, parts]) => new Option(parts.join(" "), id)),
   );
   refreshFixedTestPicker();
   writeForm(els.grammar2Form, s);
@@ -720,6 +720,8 @@ function fixedAnswer(q, section) {
 }
 
 function paginateFixed(bundle, { paper, orientation, series }, isAnswer) {
+  const [title, edition] = FIXED_GRAMMAR_SERIES.get(series);
+  const subtitle = [edition, bundle.unitTitle || `Test ${bundle.test}`].filter(Boolean).join(" ");
   const columnCount = orientation === "landscape" ? 2 : 1;
   let count = 0;
   let col = null;
@@ -732,8 +734,7 @@ function paginateFixed(bundle, { paper, orientation, series }, isAnswer) {
       cols = Array.from({ length: columnCount }, () => h("div", "fixed-column"));
       body.append(...cols);
       sheet.append(sheetHeader({
-        title: `${bundle.title}  ${bundle.unitTitle || "Test " + bundle.test}`,
-        subtitle: isAnswer ? "解答・解説" : `${bundle.count}題`,
+        title, subtitle,
         total: bundle.count, isAnswer, continued: count > 0,
       }), body);
       mountSheet(sheet);
@@ -788,7 +789,7 @@ function paginateFixed(bundle, { paper, orientation, series }, isAnswer) {
 async function renderGrammar2(isCurrent) {
   const { series, test, paper, withAnswer } = state.grammar2;
   const unit = fixedGrammarUnitLabels(series)?.get(test);
-  renderEmpty(`${FIXED_GRAMMAR_SERIES.get(series)} ${unit || "Test " + test} を読み込んでいます…`);
+  renderEmpty(`${FIXED_GRAMMAR_SERIES.get(series).join(" ")} ${unit || "Test " + test} を読み込んでいます…`);
   const path = `/print/grammar2/${series}/text/${test}`;
   const bundle = currentFixedBundle?.path === path ? currentFixedBundle.bundle
     : await apiGet(path, { cache: false });
