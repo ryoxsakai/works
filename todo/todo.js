@@ -1,6 +1,6 @@
 import {colorValue, isHexColor} from "./model.mjs?v=color-picker-1";
-import {createPlanner} from "./planner-ui.mjs?v=gtasks-1";
-import { startTodoPresentation } from "../shared/ui/todo-presentation.mjs?v=2";
+import {createPlanner} from "./planner-ui.mjs?v=heading-ui-1";
+import { startTodoPresentation } from "../shared/ui/todo-presentation.mjs?v=heading-ui-1";
 startTodoPresentation();
 import {
   watchAuth,

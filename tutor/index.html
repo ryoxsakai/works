@@ -15,12 +15,12 @@
   <link rel="stylesheet" href="/shared/ui/tutor-bootstrap.css?v=1" />
   <link rel="stylesheet" href="/shared/ui/tutor-tokens.css?v=2" />
     <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
-  <link rel="stylesheet" href="/shared/header.css?v=navigation-2" /><link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin /><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&display=swap" /><link rel="stylesheet" href="/shared/works-design.css?v=service-spacing-1" />
+  <link rel="stylesheet" href="/shared/header.css?v=heading-ui-1" /><link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin /><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&display=swap" /><link rel="stylesheet" href="/shared/works-design.css?v=heading-ui-1" />
   <link rel="stylesheet" href="./record-layout.css?v=6-term-plan" />
   <link rel="stylesheet" href="/shared/ui/carousel-bootstrap.css?v=1" />
   <link rel="stylesheet" href="./record-carousel.css?v=card-only" />
 <link rel="stylesheet" href="/shared/owner-memo.css?v=1"><link rel="stylesheet" href="/shared/card-loading.css?v=1" />
-  <link rel="stylesheet" href="/shared/lesson-ui.css?v=tutor-bar-1" />
+  <link rel="stylesheet" href="/shared/lesson-ui.css?v=heading-ui-1" />
   <link rel="stylesheet" href="/tutor/student-todos.css?v=1">
   <link rel="stylesheet" href="/tutor/dialogs.css?v=quick-winter-link-1">
     <link rel="stylesheet" href="/shared/works-dialogs.css?v=fb98327c" />
@@ -54,7 +54,7 @@
         <div class="panel record-panel">
           <div class="panel-header record-heading">
             <div>
-              <h2><i class="bx bx-clipboard"></i> 授業記録</h2>
+              <h2 class="works-service-heading"><i class="bx bx-clipboard works-heading-icon" aria-hidden="true"></i><span class="works-service-heading-label">授業記録</span></h2>
             </div>
             <div class="view-toggle" role="group" aria-label="日付切り替え">
               <button type="button" class="record-day-btn" data-day="prev"><i class="bx bx-chevron-left"></i> 前日</button>
@@ -85,7 +85,7 @@
         <div class="panel schedule-panel">
           <div class="panel-header schedule-heading">
             <div>
-              <h2><i class="bx bx-calendar"></i> 授業予定</h2>
+              <h2 class="works-service-heading"><i class="bx bx-calendar works-heading-icon" aria-hidden="true"></i><span class="works-service-heading-label">授業予定</span></h2>
             </div>
             <div class="schedule-header-actions">
               <button type="button" id="print-schedule" class="print-btn" aria-label="印刷"><i class="bx bx-printer"></i></button>
@@ -123,7 +123,7 @@
         <div class="panel curriculum-panel">
           <div class="panel-header curriculum-heading">
             <div>
-              <h2><i class="bx bx-book-reader"></i> 生徒情報</h2>
+              <h2 class="works-service-heading"><i class="bx bx-book-reader works-heading-icon" aria-hidden="true"></i><span class="works-service-heading-label">生徒情報</span></h2>
             </div>
             <div class="student-heading-actions">
               <a class="print-btn panel-header-link" href="/tutor/history.html" aria-label="生徒・クラスの全授業履歴" title="生徒・クラスの全授業履歴"><i class="bx bx-time-five"></i><span class="panel-action-label">全授業履歴</span></a>
@@ -568,7 +568,7 @@
     </div>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=5" data-service-app="/tutor/app.js?v=quick-winter-link-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=heading-ui-1" data-service-app="/tutor/app.js?v=quick-winter-link-1"></script>
 </body>
 </html>
 

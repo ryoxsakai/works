@@ -999,24 +999,6 @@
 
 
 /* 入試管理: 表示中タブの印刷 */
-.admission-print {
-  display: grid;
-  width: 2rem;
-  min-width: 2rem;
-  height: 2rem;
-  padding: 0;
-  place-items: center;
-  border: 1px solid var(--border);
-  border-radius: .34rem;
-  color: var(--accent);
-  background: var(--bg-elevated);
-  box-shadow: var(--card-shadow);
-}
-
-.admission-print i {
-  font-size: .95rem;
-}
-
 .admission-gantt-print {
   display: none;
 }

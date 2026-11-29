@@ -57,6 +57,9 @@ html:root[data-theme] {
   --works-service-title-size: 20px;
   --works-service-title-height: 1.3;
   --works-service-heading-gap: 10px;
+  --works-service-heading-icon-size: 1em;
+  --works-service-heading-icon-gap: 8px;
+  --works-service-action-touch-size: 44px;
 
   /* Map the legacy tokens every module already reads onto the new palette. */
   --bg: var(--works-page);
@@ -101,7 +104,40 @@ body {
   outline-offset: 2px;
 }
 
-/* In-service headings: match Homes without changing the shared masthead. */
+/* In-service headings: the icon is decorative, the label carries the name. */
+.works-service-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--works-service-heading-icon-gap);
+  min-width: 0;
+}
+.works-service-heading > .works-heading-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--works-service-heading-icon-size);
+  height: var(--works-service-heading-icon-size);
+  line-height: 1;
+  color: var(--works-ink-3);
+}
+.works-service-heading > .works-heading-icon > svg {
+  width: 100%;
+  height: 100%;
+}
+.works-service-heading-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.works-heading-action {
+  flex: none;
+  white-space: nowrap;
+}
+@media screen and (max-width: 730px), screen and (pointer: coarse) {
+  .works-heading-action {
+    min-inline-size: var(--works-service-action-touch-size);
+    min-block-size: var(--works-service-action-touch-size);
+  }
+}
 :is(.tutor-bootstrap, .material-bootstrap, .admission-bootstrap) #signed-in > .error:empty {
   display: none;
 }

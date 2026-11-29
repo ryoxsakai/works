@@ -23,6 +23,18 @@ try {
   });
   await page.goto('https://admission.test/admission/');await expect(page.locator('#admission-list')).toContainText('北里');
   assert.equal(await page.locator('#user-avatar-fallback').isVisible(),true);
+  const print = page.getByRole('button', { name: '現在の表示を印刷' });
+  await expect(print).toHaveText('印刷');
+  const printLayout = await print.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const label = [...el.children].at(-1).getBoundingClientRect();
+    const icon = el.querySelector('svg').getBoundingClientRect();
+    return { width:box.width,height:box.height,
+      fits:icon.left>=box.left && label.right<=box.right && label.top>=box.top && label.bottom<=box.bottom,
+      sameRow:Math.abs((icon.top+icon.bottom)-(label.top+label.bottom))<2 };
+  });
+  assert.ok(printLayout.width>=60 && printLayout.height>=(width<=730 ? 44 : 36) && printLayout.fits && printLayout.sameRow,
+    `Print glyph and label must fit at ${width}px: ${JSON.stringify(printLayout)}`);
   assert.equal(await page.locator('#admission-filter-modal').isVisible(),false);
   for(const tab of await page.locator('[data-admission-view-tab]').all())assert(await tab.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'tab label must fit');
   assert(await page.locator('.admission-view-tabs').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'all four tabs fit');
@@ -60,7 +72,7 @@ try {
   await expect(page.locator('#admission-filter-open')).toBeFocused();
   await page.locator('[data-admission-view-tab="calendar"]').click();await page.locator('[data-admission-calendar-mode="continuous"]').click();await expect(page.locator('[data-admission-calendar-mode="continuous"]')).toHaveAttribute('aria-pressed','true');
   await page.locator('[data-admission-calendar-mode="month"]').click();const title=await page.locator('#admission-calendar-label').textContent();await page.locator('#admission-calendar-next').click();assert.notEqual(await page.locator('#admission-calendar-label').textContent(),title);await page.locator('#admission-calendar-prev').click();assert.equal(await page.locator('#admission-calendar-label').textContent(),title);
-  if(width===390){await page.evaluate(()=>window.print=()=>{window.printCalls=(window.printCalls||0)+1});for(const view of ['list','calendar','gantt','table']){await page.locator(`[data-admission-view-tab="${view}"]`).click();await page.locator('#admission-print').click();await page.emulateMedia({media:'print'});await page.pdf({path:`${artifacts}/print-${theme}-${view}.pdf`});await page.emulateMedia({media:'screen'});await page.evaluate(()=>dispatchEvent(new Event('afterprint')));}assert.equal(await page.evaluate(()=>window.printCalls),4);}
+  if(width===390){await page.evaluate(()=>window.print=()=>{window.printCalls=(window.printCalls||0)+1});for(const view of ['list','calendar','gantt','table']){await page.locator(`[data-admission-view-tab="${view}"]`).click();await page.locator('#admission-print').click();await page.emulateMedia({media:'print'});await expect(print).toBeHidden();await page.pdf({preferCSSPageSize:true,path:`${artifacts}/print-${theme}-${view}.pdf`});await page.emulateMedia({media:'screen'});await page.evaluate(()=>dispatchEvent(new Event('afterprint')));}assert.equal(await page.evaluate(()=>window.printCalls),4);}
   failed=true;await page.reload();await expect(page.locator('#admission-error')).toContainText('synthetic unavailable');failed=false;empty=true;await page.reload();await page.locator('[data-admission-view-tab="list"]').click();await expect(page.locator('#admission-list')).toContainText('まだ登録されていません');
   assert.deepEqual(errors,[]);await context.close();
  }

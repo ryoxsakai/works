@@ -235,7 +235,7 @@ body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header h2 {
   letter-spacing: .01em;
   white-space: nowrap;
 }
-body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header h2 :is(i, svg, .works-icon) {
+body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header h2:not(.works-service-heading) :is(i, svg, .works-icon) {
   flex-shrink: 0;
   width: 1.2em;
   height: 1.2em;

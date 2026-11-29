@@ -31,6 +31,8 @@ export function startTodoPresentation() {
     if(!workspace)return;
     active=true;
     hydrateIcons(workspace);
+    const masthead = document.querySelector(".works-header");
+    if (masthead) hydrateIcons(masthead);
     decorateTodo(workspace);
     observer.observe(workspace,{childList:true,subtree:true});
   };

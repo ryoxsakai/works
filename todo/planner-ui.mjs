@@ -185,7 +185,7 @@ function createPlanner({
         : [...data.labels, ...data.filters].find(
             (i) => i.id === view.split(":")[1],
           )?.name);
-    $("view-title").textContent = view === "today" ? "今日のタスク" : title || "タスク";
+    ($("view-title").querySelector(".works-service-heading-label") ?? $("view-title")).textContent = view === "today" ? "今日のタスク" : title || "タスク";
     $("edit-view").hidden = !view.includes(":");
     for (const button of document.querySelectorAll(
       ".bottom-tabs [data-view]",
