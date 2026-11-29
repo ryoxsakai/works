@@ -16,6 +16,8 @@ const GRAMMAR_MAX = 100;
 const FIXED_GRAMMAR_SERIES = new Map([
   ["random-review-basic", "ランダム総点検 基礎編"],
   ["random-review-advanced", "ランダム総点検 難関大編"],
+  ["grammar-final-standard", "英文法ファイナル 標準編"],
+  ["grammar-final-advanced", "英文法ファイナル 難関大編"],
 ]);
 const DEFAULT_GRAMMAR_SERIES = FIXED_GRAMMAR_SERIES.keys().next().value;
 const FIXED_TESTS = Array.from({ length: 10 }, (_, i) => String(i + 1).padStart(2, "0"));
@@ -449,10 +451,12 @@ let grammarBooks = [];
 function formatQuestionText(text, numberUnderlines) {
   let k = 0;
   return escapeHtml(text)
-    .replace(/\[u\]([\s\S]*?)\[\/u\]/g, (_, inner) => {
-      const label = numberUnderlines ? `<span class="u-no">${CIRCLED[k] || k + 1}</span>` : "";
+    .replace(/\[u\]([\s\S]*?)\[\/u\]|\[\[u(10|[1-9])?:([\s\S]*?)\]\]/g, (_, original, number, marked) => {
+      const idx = number ? Number(number) - 1 : k;
+      const label = (number || (original !== undefined && numberUnderlines))
+        ? `<span class="u-no">${choiceLabel(idx)}</span>` : "";
       k++;
-      return `<span class="u-seg">${label}<u>${inner}</u></span>`;
+      return `<span class="u-seg">${label}<u>${original ?? marked}</u></span>`;
     })
     .replace(/\([ \t]*\)/g, '<span class="g-blank">(　　)</span>')
     .replace(/\n/g, "<br>");
@@ -622,23 +626,25 @@ function initGrammar2Form() {
   writeForm(els.grammar2Form, s);
 }
 
+function fixedChoices(options) {
+  const choices = h("div", "g-choices");
+  if (options.some(choice => choice.length > 14)) choices.classList.add("is-long");
+  else if (options.length >= 5) choices.classList.add("has-many");
+  options.forEach((choice, i) => choices.append(h("span", null, `${choiceLabel(i)} ${formatQuestionText(choice, false)}`)));
+  return choices;
+}
 function fixedQuestion(q) {
   const plainKind = q.kind === "order" ? "order" : q.kind === "choice" ? "choice" : "fill";
   const item = h("div", `g-item g-${plainKind} fixed-question`);
   item.append(h("div", "g-no", String(q.no).padStart(3, "0")));
   const col = h("div", "g-content");
-  col.append(h("div", "g-question", formatQuestionText(q.stem, q.kind.startsWith("error_"))));
+  if (q.stem) col.append(h("div", "g-question", formatQuestionText(q.stem, q.kind.startsWith("error_"))));
   if (q.kind === "choice") {
-    const longChoices = q.options.some(choice => choice.length > 14);
-    const choices = h("div", "g-choices");
-    if (longChoices) choices.classList.add("is-long");
-    else if (q.options.length >= 5) choices.classList.add("has-many");
-    q.options.forEach((choice, i) => choices.append(h("span", null, `${choiceLabel(i)} ${formatQuestionText(choice, false)}`)));
-    col.append(choices);
+    if (q.options.length) col.append(fixedChoices(q.options));
   } else if (q.kind === "order") {
-    col.append(h("div", "g-words", `［ ${q.options.map(escapeHtml).join(" ／ ")} ］`));
+    if (q.options.length) col.append(h("div", "g-words", `［ ${q.options.map(escapeHtml).join(" ／ ")} ］`));
   }
-  if (["fill", "error_correction"].includes(q.kind))
+  if (["fill", "error_correction"].includes(q.kind) || (q.kind === "order" && !q.options.length))
     col.append(h("div", "g-line", q.kind === "error_correction" ? "記号（　　）　訂正" : ""));
   item.append(col);
   item.append(h("div", ["choice", "error_choice"].includes(q.kind) ? "g-box" : "g-spacer"));
@@ -681,8 +687,16 @@ function paginateFixed(bundle, paper, isAnswer) {
   };
   const sectionHeading = (section) => {
     const heading = h("div", "fixed-section-title");
-    heading.append(h("strong", null, `大問 ${section.position}`));
+    heading.append(h("strong", null, escapeHtml(section.label || `大問 ${section.position}`)));
     if (!isAnswer) heading.append(h("p", null, escapeHtml(section.directions)));
+    if (!isAnswer && section.context)
+      heading.append(h("div", "fixed-section-context", formatQuestionText(section.context, false)
+        .replace(/\[(\d{3})\]/g, '<span class="fixed-numbered-blank">[$1]</span>')));
+    if (!isAnswer && section.sharedOptions?.length) {
+      const choices = fixedChoices(section.sharedOptions);
+      choices.classList.add("fixed-shared-options");
+      heading.append(choices);
+    }
     return heading;
   };
   for (const sec of bundle.sections) {

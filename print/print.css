@@ -509,6 +509,9 @@
   color: var(--ink);
 }
 .fixed-section-title p { font-size: inherit; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.5mm 0 0; }
+.fixed-section-context { margin-block-start: 1.5mm; font-weight: normal; overflow-wrap: anywhere; }
+.fixed-numbered-blank { font-weight: 700; white-space: nowrap; }
+.fixed-shared-options { margin-top: 1.4mm; }
 .fixed-explanation { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ===== 印刷時: 紙面だけを実寸で出す ===== */
