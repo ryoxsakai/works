@@ -471,20 +471,36 @@
   color: #333333;
 }
 
-/* Original landscape spreads are scaled proportionally, with room for printer margins. */
-.fixed-sheet {
-  padding: 5mm;
-}
 .fixed-sheet-a3 {
   width: 420mm;
   height: 296.5mm;
+  padding: 11mm 14mm;
 }
-.fixed-scan {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+
+.fixed-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8mm;
+  min-height: 0;
 }
+
+.fixed-column { min-height: 0; min-width: 0; }
+.fixed-column .g-item { padding-block: 1.25mm; }
+.fixed-column .g-box { width: 9mm; height: 5.5mm; }
+.fixed-column .fixed-question { grid-template-columns: 10mm minmax(0, 1fr) 9mm; }
+.fixed-column .g-answer-item { grid-template-columns: 10mm minmax(0, 1fr); }
+.fixed-column .g-line { margin-top: 1mm; height: 4.5mm; }
+.fixed-column .u-seg { white-space: normal; }
+.fixed-column .g-choices > span { overflow-wrap: anywhere; }
+.fixed-section-title {
+  border-bottom: 0.25mm solid var(--rule);
+  padding-block: 2mm 1mm;
+  font-size: 9pt;
+  color: var(--ink);
+}
+.fixed-section-title p { font-size: inherit; margin: 0.5mm 0 0; }
+.fixed-attribution { color: #555; text-align: right; font-size: 7.5pt; }
+.fixed-explanation { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ===== 印刷時: 紙面だけを実寸で出す ===== */
 

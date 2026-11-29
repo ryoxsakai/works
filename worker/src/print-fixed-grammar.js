@@ -1,0 +1,46 @@
+// Browser session gating is applied by the parent /api/print router.
+const seriesKey = "random-review-basic";
+
+export async function readTextGrammarTest(env, number) {
+  const test = await env.DB.prepare(`
+    SELECT id, series_title, test_no, expected_questions
+      FROM fixed_grammar_tests
+     WHERE series_key = ? AND test_no = ? AND ready = 1
+  `).bind(seriesKey, number).first();
+  if (!test) return null;
+  const { results } = await env.DB.prepare(`
+    SELECT s.position AS section_position, s.directions,
+           q.position, q.source_no, q.kind, q.stem, q.options, q.attribution,
+           q.answer_label, q.answer_text, q.explanation
+      FROM fixed_grammar_sections s
+      LEFT JOIN fixed_grammar_questions q ON q.section_id = s.id AND q.test_id = s.test_id
+     WHERE s.test_id = ?
+     ORDER BY s.position, q.position
+  `).bind(test.id).all();
+  if (results.length !== test.expected_questions) return null;
+  const sections = [];
+  let prevNo = null;
+  for (const row of results) {
+    if (row.source_no == null || (prevNo !== null && row.source_no !== prevNo + 1)) return null;
+    prevNo = row.source_no;
+    let section = sections.at(-1);
+    if (!section || section.position !== row.section_position) {
+      if (row.section_position !== sections.length + 1) return null;
+      section = {position:row.section_position, directions:row.directions, questions:[]};
+      sections.push(section);
+    }
+    if (row.position !== section.questions.length + 1) return null;
+    const options = row.options == null ? [] : JSON.parse(row.options);
+    if (!Array.isArray(options) || !options.every(value => typeof value === "string")) return null;
+    if (row.kind === "choice" && (!row.answer_label || !options[row.answer_label - 1])) return null;
+    if (row.kind === "order" && options.length < 2) return null;
+    section.questions.push({
+      no:row.source_no, kind:row.kind, stem:row.stem, options, attribution:row.attribution,
+      answerLabel:row.answer_label, answer:row.answer_text, explanation:row.explanation,
+    });
+  }
+  return {
+    version:2, title:test.series_title, test:String(test.test_no).padStart(2,"0"),
+    count:test.expected_questions, sections,
+  };
+}

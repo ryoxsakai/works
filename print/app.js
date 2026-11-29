@@ -528,7 +528,7 @@ async function renderGrammar(isCurrent) {
   els.printBtn.disabled = false;
 }
 
-// --- 文法Ⅱ: 問題・解説の原本を固定順で印刷 ---
+// --- 文法Ⅱ: DBから固定された大問構成・問題・解答・解説を印刷 ---
 let currentFixedBundle = null;
 function initGrammar2Form() {
   const s = state.grammar2;
@@ -539,47 +539,108 @@ function initGrammar2Form() {
   writeForm(els.grammar2Form, s);
 }
 
-function fixedSheet(encoded, label) {
-  const img = h("img", "fixed-scan");
-  img.alt = label;
-  const ready = new Promise((resolve, reject) => {
-    img.onload = resolve;
-    img.onerror = () => reject(new Error("原本画像を表示できませんでした。"));
-    img.src = `data:image/png;base64,${encoded}`;
-  });
-  return { img, ready };
+function fixedQuestion(q) {
+  const plainKind = q.kind === "order" ? "order" : q.kind === "choice" ? "choice" : "fill";
+  const item = h("div", `g-item g-${plainKind} fixed-question`);
+  item.append(h("div", "g-no", String(q.no).padStart(3, "0")));
+  const col = h("div", "g-content");
+  col.append(h("div", "g-question", formatQuestionText(q.stem, q.kind.startsWith("error_"))));
+  if (q.kind === "choice") {
+    const longChoices = q.options.some(choice => choice.length > 14);
+    const choices = h("div", longChoices ? "g-choices is-long" : "g-choices");
+    q.options.forEach((choice, i) => choices.append(h("span", null, `${choiceLabel(i)} ${formatQuestionText(choice, false)}`)));
+    col.append(choices);
+  } else if (q.kind === "order") {
+    col.append(h("div", "g-words", `［ ${q.options.map(escapeHtml).join(" ／ ")} ］`));
+  }
+  if (q.attribution) col.append(h("div", "fixed-attribution", escapeHtml(q.attribution)));
+  if (["fill", "error_correction"].includes(q.kind))
+    col.append(h("div", "g-line", q.kind === "error_correction" ? "記号（　　）　訂正" : ""));
+  item.append(col);
+  item.append(h("div", ["choice", "error_choice"].includes(q.kind) ? "g-box" : "g-spacer"));
+  return item;
+}
+
+function fixedAnswer(q) {
+  const item = h("div", "g-item g-answer-item");
+  item.append(h("div", "g-no", String(q.no).padStart(3, "0")));
+  const col = h("div", "g-content");
+  const label = Number.isInteger(q.answerLabel) && q.answerLabel > 0 ? choiceLabel(q.answerLabel - 1) + " " : "";
+  col.append(h("div", "g-answer", escapeHtml(label + q.answer)));
+  col.append(h("div", "g-expl fixed-explanation", escapeHtml(q.explanation)));
+  item.append(col);
+  return item;
+}
+
+function paginateFixed(bundle, paper, isAnswer) {
+  let count = 0;
+  let col = null;
+  let cols = [];
+  let idx = 0;
+  const nextColumn = () => {
+    if (idx >= cols.length) {
+      const {sheet, body} = makeSheet("landscape");
+      if (paper === "A3") sheet.classList.add("fixed-sheet-a3");
+      body.classList.add("fixed-columns");
+      cols = [h("div", "fixed-column"), h("div", "fixed-column")];
+      body.append(...cols);
+      sheet.append(sheetHeader({
+        title: `${bundle.title}  Test ${bundle.test}`,
+        subtitle: isAnswer ? "解答・解説" : `${bundle.count}題`,
+        total: bundle.count, isAnswer, continued: count > 0, page: count + 1,
+      }), body);
+      mountSheet(sheet);
+      idx = 0;
+      count++;
+    }
+    col = cols[idx++];
+  };
+  const sectionHeading = (section, continued) => {
+    const heading = h("div", "fixed-section-title");
+    heading.append(h("strong", null, `大問 ${section.position}${continued ? "（続き）" : ""}`));
+    if (!isAnswer && !continued) heading.append(h("p", null, escapeHtml(section.directions)));
+    return heading;
+  };
+  for (const sec of bundle.sections) {
+    for (const [i, question] of sec.questions.entries()) {
+      const row = isAnswer ? fixedAnswer(question) : fixedQuestion(question);
+      if (!col) nextColumn();
+      const hadContent = col.childElementCount > 0;
+      const heading = (i === 0 || !hadContent) ? sectionHeading(sec, i > 0) : null;
+      if (heading) col.append(heading);
+      col.append(row);
+      if (col.scrollHeight > col.clientHeight + 1 && hadContent) {
+        row.remove();
+        heading?.remove();
+        nextColumn();
+        col.append(sectionHeading(sec, i > 0), row);
+      }
+      // Never offer a print job with a silently clipped item.
+      if (col.scrollHeight > col.clientHeight + 1) throw new Error(`No.${question.no} が用紙に収まりません。`);
+    }
+  }
+  return count;
 }
 
 async function renderGrammar2(isCurrent) {
   const { test, paper, withAnswer } = state.grammar2;
-  renderEmpty(`Test ${test} の原本を読み込んでいます…`);
+  renderEmpty(`Test ${test} を読み込んでいます…`);
   const bundle = currentFixedBundle?.test === test ? currentFixedBundle
-    : await apiGet(`/print/grammar2/random-review-basic/${test}`, { cache: false });
+    : await apiGet(`/print/grammar2/random-review-basic/text/${test}`, { cache: false });
   if (!isCurrent()) return;
-  const validPng = (encoded) => typeof encoded === "string" &&
-    /^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(encoded);
-  if (bundle?.version !== 1 || bundle.test !== test ||
-      !Array.isArray(bundle.questions) || bundle.questions.length !== 2 ||
-      !Array.isArray(bundle.answers) || bundle.answers.length < 7 || bundle.answers.length > 9 ||
-      !bundle.questions.every(validPng) || !bundle.answers.every(validPng)) {
-    throw new Error("原本データが不完全です。");
+  if (bundle?.version !== 2 || bundle.test !== test || typeof bundle.title !== "string" ||
+      !Array.isArray(bundle.sections) || !bundle.sections.length ||
+      !bundle.sections.every(section => Array.isArray(section.questions) && section.questions.length &&
+        section.questions.every(q => typeof q.stem === "string" && Array.isArray(q.options))) ||
+      bundle.sections.reduce((sum, section) => sum + section.questions.length, 0) !== bundle.count) {
+    throw new Error("テストデータが不完全です。");
   }
-  const pages = [
-    ...bundle.questions.map((img, i) => fixedSheet(img, `Test ${test} 問題 ${i + 1}枚目`)),
-    ...(withAnswer ? bundle.answers.map((img, i) => fixedSheet(img, `Test ${test} 解答・解説 ${i + 1}枚目`)) : []),
-  ];
-  await Promise.all(pages.map(({ ready }) => ready));
-  if (!isCurrent()) return;
   currentFixedBundle = bundle;
   setPageOrientation("landscape", paper);
   els.preview.replaceChildren();
-  for (const { img } of pages) {
-    const sheet = h("article", `sheet sheet-landscape fixed-sheet${paper === "A3" ? " fixed-sheet-a3" : ""}`);
-    sheet.append(img);
-    mountSheet(sheet);
-  }
+  const pages = paginateFixed(bundle, paper, false) + (withAnswer ? paginateFixed(bundle, paper, true) : 0);
   fitPreview();
-  els.previewMeta.textContent = `${paper}横・${pages.length}枚（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
+  els.previewMeta.textContent = `${paper}横・${pages}枚（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
   els.printBtn.disabled = false;
 }
 

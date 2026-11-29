@@ -9,6 +9,7 @@ const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
 const origin = 'https://example.invalid';
 const sql = read('../migrations/0002_test_print.sql');
 const seed = read('../seed/print_dummy.sql');
+const fixedSql = read('../migrations/0003_fixed_grammar_tests.sql');
 const email = 'teacher@example.invalid';
 const secret = 'synthetic-test-print-session-only';
 function fixture(extra = {}) {
@@ -18,6 +19,7 @@ function fixture(extra = {}) {
       const statement = db.prepare(q);
       return { all: async () => ({ results: statement.all() }), bind: (...args) => ({
         all: async () => ({ results: statement.all(...args) }),
+        first: async () => statement.get(...args) ?? null,
       }) };
     }
   }, ...extra };
@@ -103,5 +105,39 @@ test('fixed Grammar II sheets use private, size-limited keys and are not readabl
   assert.equal((await request(path('09'))).status, 503);
   assert.equal((await request(path('10'))).status, 503);
   assert.deepEqual(keys, ['01','09','10'].map(n => 'print-grammar2-random-review-basic-v1/Test' + n + '.json'));
+  db.close();
+});
+
+test('fixed Grammar II reads ordered DB text with owner-only access; incomplete editions stay hidden', async () => {
+  const {db,request} = fixture();
+  const target = 'grammar2/random-review-basic/text/01';
+  assert.equal((await request(target,{auth:null})).status,401);
+  assert.equal((await request(target,{auth:{aud:'mcp'}})).status,401);
+  assert.equal((await request(target,{method:'POST'})).status,405);
+  assert.equal((await request(target)).status,503);
+  db.exec(fixedSql);
+  db.exec(fixedSql);
+  db.exec(`INSERT INTO fixed_grammar_tests(id,series_key,series_title,test_no,expected_questions,ready)
+    VALUES(1,'random-review-basic','固定テスト',1,3,1),(2,'random-review-basic','未校正テスト',2,40,0);
+    INSERT INTO fixed_grammar_sections(id,test_id,position,directions) VALUES(21,1,2,'下線部'),(11,1,1,'空所');
+    INSERT INTO fixed_grammar_questions(test_id,section_id,position,source_no,kind,stem,options,answer_label,answer_text,explanation)
+    VALUES(1,21,1,3,'error_choice','[u]an[/u] answer',NULL,1,'a','訂正の解説'),
+     (1,11,2,2,'order','( ) ( )', '["second","first"]',NULL,'first second','語順の解説'),
+     (1,11,1,1,'choice','( ) book', '["a","an","these","one"]',1,'a','冠詞の解説');
+  `);
+  const result=await request(target);
+  assert.equal(result.status,200);
+  assert.equal(result.headers.get('cache-control'),'private, no-store');
+  const data=await result.json();
+  assert.deepEqual([data.version,data.test,data.count],[2,'01',3]);
+  assert.deepEqual(data.sections.map(x=>x.directions),['空所','下線部']);
+  const questions=data.sections.flatMap(x=>x.questions);
+  assert.deepEqual(questions.map(x=>x.no),[1,2,3]);
+  assert.deepEqual(questions.map(x=>x.options),[['a','an','these','one'],['second','first'],[]]);
+  assert.deepEqual(questions.map(x=>x.answer),['a','first second','a']);
+  assert.ok(questions.every(x=>x.explanation));
+  assert.equal((await request('grammar2/random-review-basic/text/02')).status,503);
+  db.exec('UPDATE fixed_grammar_questions SET source_no=6 WHERE source_no=3');
+  assert.equal((await request(target)).status,503);
   db.close();
 });
