@@ -43,11 +43,18 @@ async function checkMeaning(page, answer = false) {
 }
 try {
   for (const width of [320,390,1280]) {
+    const resident = width <= 730;
     const context = await browser.newContext({viewport:{width,height:900},hasTouch:width<640,reducedMotion:'reduce'});
     await context.addInitScript(() => {
-      localStorage.setItem('works_session_token','qa');
-      localStorage.setItem('works_last_service','/print/');
-      window.print = () => { window.printedPreview=document.querySelector('#preview').textContent; };
+      if (!localStorage.getItem('works_test_seeded')) {
+        localStorage.setItem('works_test_seeded','yes');
+        localStorage.setItem('works_session_token','qa');
+        localStorage.setItem('works_last_service','/print/');
+      }
+      window.print = () => {
+        window.printedPreview = document.querySelector('#works-test-print-output, #preview')?.textContent;
+        window.printActivated = navigator.userActivation.isActive;
+      };
     });
     const page=await context.newPage();
     const errors=[];
@@ -57,11 +64,12 @@ try {
       if(url.origin!==fixture.base) return route.abort();
       if(url.pathname==='/shared/auth.js') return route.fulfill({contentType:'text/javascript',body:`
         export const getSessionToken=()=> 'qa';
-        export const signIn=()=>{};
-        export const signOutUser=async()=>{};
+        export const signIn=path=>{window.signInPath=path;};
+        export const signOutUser=async()=>localStorage.removeItem('works_session_token');
         export const getGoogleAccessToken=async()=> 'qa';
         export const isStandaloneHomeScreenApp=()=>false;
-        export const watchAuth=({onSignedIn})=>onSignedIn({email:'teacher@example.invalid',picture:''});
+        export const watchAuth=({onSignedIn,onSignedOut})=>localStorage.getItem('works_session_token')
+          ? onSignedIn({email:'teacher@example.invalid',picture:''}) : onSignedOut();
       `});
       if(url.pathname==='/api/print/word-books')
         return route.fulfill({json:[
@@ -86,17 +94,25 @@ try {
         return route.fulfill({json:[{id:1,name:'テスト文法問題集',units:[{id:1,name:'文法',question_count:50}]}]});
       if(url.pathname==='/api/print/grammar-questions')
         return route.fulfill({json:grammar});
+      if(url.pathname==='/api/print/grammar2/random-review-basic/text/01')
+        return route.fulfill({json:{
+          version:2, title:'固定構成の印刷テスト', test:'01', count:3,
+          sections:[{position:1, directions:'空欄を埋めなさい。', questions:grammar.slice(0,3).map(q=>({
+            no:q.no, kind:q.type, stem:q.question, options:q.choices, answerLabel:2, answer:'long', explanation:q.explanation,
+          }))}],
+        }});
       return route.continue();
     });
     await page.goto(fixture.base);
     await page.waitForURL(fixture.base+'/print/');
-    const print=page.getByRole('button',{name:'印刷',exact:true});
-    const frames=page.locator('.sheet-frame');
-    const count=page.locator('[data-mode-panel="word1"] [name="count"]');
-    await expect(print).toBeEnabled();
-    await expect(page.locator('.works-page-title')).toHaveText('テスト印刷');
-    await expect(page.locator('.works-page-title :is(svg,i)')).toHaveCount(0);
-    const layout=await page.evaluate(()=>{
+    const service = resident ? page.frameLocator('iframe:not([inert])') : page;
+    const print=service.getByRole('button',{name:'印刷',exact:true});
+    const frames=service.locator('.sheet-frame');
+    const count=service.locator('[data-mode-panel="word1"] [name="count"]');
+    await expect(print).toBeEnabled({timeout:15000});
+    await expect(service.locator('.works-page-title')).toHaveText('テスト印刷');
+    await expect(service.locator('.works-page-title :is(svg,i)')).toHaveCount(0);
+    const layout=await service.locator(".works-header").evaluate(()=>{
       const rect=el=>el.getBoundingClientRect();
       const bar=document.querySelector('.works-header'), body=document.querySelector('main');
       return {header:rect(bar).height, account:rect(bar.querySelector('.user-icon-btn')).height,
@@ -110,17 +126,18 @@ try {
     assert.equal(layout.quick,44);
     assert.equal(layout.top,width<640?10:16);
     assert.equal(layout.iframes,0);
+    assert.equal(await top(page).evaluate(el=>el.classList.contains('works-service-host')),resident);
     assert.ok(layout.overflow<=1,JSON.stringify(layout));
     assert.ok((await print.boundingBox()).height>=(width<640?44:40));
     assert.equal(await print.evaluate(el=>getComputedStyle(el).borderRadius),'8px');
-    await expect(page.locator('.works-service-bar a[href="/print/"]')).toHaveAttribute('aria-current','page');
-    await expect(page.locator('.preview-meta')).toHaveText('A4縦・2枚');
+    await expect(service.locator('.works-service-bar a[href="/print/"]')).toHaveAttribute('aria-current','page');
+    await expect(service.locator('.preview-meta')).toHaveText('A4縦・2枚');
     await expect(frames.first().locator('.word-col')).toHaveCount(2);
     if(width===390) {
       let release;
       holdRange=new Promise(resolve=>{release=resolve;});
       const requested=page.waitForRequest(r=>r.url().includes('from=2'));
-      await page.locator('[name="from"]').fill('2');
+      await service.locator('[name="from"]').fill('2');
       await expect(print).toBeDisabled();
       await requested;
       await expect(print).toBeDisabled();
@@ -128,11 +145,51 @@ try {
       holdRange=null;
       await expect(print).toBeEnabled();
       await expect(frames.first().locator('.sheet-title')).toContainText('No.2〜100');
+      // Navigate away and back first: the frame document and current pending
+      // selection must survive, rather than being restored by a top-page load.
+      await page.evaluate(() => { window.shellMarker = true; document.querySelector('iframe:not([inert])').contentWindow.printMarker = true; });
+      await service.locator('.works-service-bar a[href="/todo/"]').click();
+      await page.waitForURL(fixture.base + '/todo/');
+      await page.goBack();
+      await page.waitForURL(fixture.base + '/print/');
+      await expect(service.locator('[name="from"]')).toHaveValue('2');
+      assert.equal(await top(page).evaluate(()=>window.shellMarker && document.querySelector('iframe:not([inert])').contentWindow.printMarker),true);
       await print.click();
       assert.match(await page.evaluate(()=>window.printedPreview),/No\.2〜100/);
+      assert.equal(await page.evaluate(()=>window.printActivated),true,'native print is called inside the original gesture');
+      const printOutput=page.locator('#works-test-print-output');
+      await expect(printOutput).toBeHidden();
+      assert.equal(await printOutput.locator('.sheet-frame').count(),2);
+      assert.equal(await printOutput.locator('iframe, nav, .print-form').count(),0);
+      const mobilePrint=await page.pdf({preferCSSPageSize:true,path:new URL('resident-word.pdf',out).pathname});
+      const raw=Buffer.from(mobilePrint).toString('latin1');
+      assert.equal([...raw.matchAll(/\/Type \/Page\b/g)].length,2);
+      assert.match(raw,/\/MediaBox \[0 0 (59[0-9](\.\d+)?) (84[0-9](\.\d+)?)\]/);
+      await expect(printOutput).toHaveCount(0);
+      const menuPdf=await page.pdf({preferCSSPageSize:true});
+      assert.equal([...Buffer.from(menuPdf).toString('latin1').matchAll(/\/Type \/Page\b/g)].length,2,'browser menu print uses the same sheets');
+      await expect(printOutput).toHaveCount(0);
+      await print.click();
+      await expect(printOutput).toHaveCount(1);
+      await page.evaluate(()=>dispatchEvent(new Event('afterprint'))); // e.g. user cancels
+      await expect(printOutput).toHaveCount(0);
+      await expect(print).toBeEnabled();
       await page.screenshot({path:new URL('mobile.png',out).pathname});
+      // Browsers that never enter print cannot leave a stale snapshot forever.
+      await page.clock.install();
+      await print.click();
+      await expect(printOutput).toHaveCount(1);
+      await page.clock.fastForward(15001);
+      await expect(printOutput).toHaveCount(0);
+      // Once print has started, even an open dialog beyond the timeout stays intact.
+      await print.click();
+      await page.evaluate(()=>dispatchEvent(new Event('beforeprint')));
+      await page.clock.fastForward(15001);
+      await expect(printOutput).toHaveCount(1);
+      await page.evaluate(()=>dispatchEvent(new Event('afterprint')));
+      await expect(printOutput).toHaveCount(0);
 
-      const wordForm=page.locator('[data-mode-panel="word1"]');
+      const wordForm=service.locator('[data-mode-panel="word1"]');
       const book=wordForm.locator('[name="book"]');
       await book.selectOption('2');
       await wordForm.getByRole('radio',{name:'セクション選択'}).check();
@@ -141,7 +198,7 @@ try {
       await expect(wordForm.locator('[name="from"]')).toBeHidden();
       await wordForm.locator('[data-sections-toggle]').click();
       await expect(print).toBeDisabled();
-      await expect(page.locator('#preview')).toContainText('セクションを1つ以上');
+      await expect(service.locator('#preview')).toContainText('セクションを1つ以上');
       await wordForm.getByRole('checkbox',{name:/Section 02 /}).check();
       await wordForm.getByRole('checkbox',{name:/Section 19 /}).check();
       await expect(wordForm.locator('.form-summary')).toContainText('200 件');
@@ -181,6 +238,41 @@ try {
       await expect(wordForm.locator('[name="from"]')).toHaveValue('205');
       await expect(wordForm.locator('[name="to"]')).toHaveValue('209');
       assert.deepEqual(errors,[]);
+
+      // If an engine signals neither print event, leaving the service clears the snapshot.
+      await print.click();
+      await expect(printOutput).toHaveCount(1);
+      await service.locator('.works-service-bar a[href="/todo/"]').click();
+      await page.waitForURL(fixture.base+'/todo/');
+      await expect(printOutput).toHaveCount(0);
+      // Printing from a different service's host must override its
+      // print styles and avoid rendering unrelated UI or hidden frames.
+      await page.goto(fixture.base+'/admission/');
+      await service.locator('.works-service-bar a[href="/print/"]').click();
+      await page.waitForURL(fixture.base+'/print/');
+      await expect(print).toBeEnabled();
+      const portraitFromAdmission=await page.pdf({preferCSSPageSize:true});
+      assert.match(Buffer.from(portraitFromAdmission).toString('latin1'),/\/MediaBox \[0 0 59[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
+      await service.getByRole('button',{name:'文法Ⅱ',exact:true}).click();
+      await expect(print).toBeEnabled();
+      await service.locator('[data-mode-panel="grammar2"] [name="paper"]').selectOption('A3');
+      await expect(service.locator('.preview-meta')).toContainText('A3横');
+      await expect(print).toBeEnabled();
+      await print.click();
+      await expect(printOutput.locator('.fixed-question')).toHaveCount(3);
+      await expect(printOutput.locator('.fixed-columns .g-answer-item')).toHaveCount(3);
+      const a3=Buffer.from(await page.pdf({preferCSSPageSize:true,path:new URL('resident-fixed-a3.pdf',out).pathname})).toString('latin1');
+      assert.equal([...a3.matchAll(/\/Type \/Page\b/g)].length,2);
+      assert.match(a3,/\/MediaBox \[0 0 119[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
+      await expect(printOutput).toHaveCount(0);
+      page.once('dialog', dialog => dialog.accept());
+      await service.getByRole('button',{name:'ログアウト',exact:true}).click();
+      await expect(page.getByRole('button',{name:'Googleでログイン',exact:true})).toBeVisible();
+      await expect(page.locator('iframe.works-service-frame')).toHaveCount(0);
+      assert.equal(new URL(page.url()).pathname,'/print/');
+      assert.equal(await page.evaluate(()=>localStorage.getItem('works_pending_destination')),null);
+      await page.getByRole('button',{name:'Googleでログイン',exact:true}).click();
+      assert.deepEqual(await page.evaluate(()=>[window.signInPath,localStorage.getItem('works_pending_destination')]),['/tutor/','/print/']);
     }
     if(width===1280) {
       await count.fill('100');

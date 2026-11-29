@@ -14,6 +14,7 @@ const authStub = `export const getSessionToken = () => 'qa';
 export const getGoogleAccessToken = async () => 'qa';
 export const signIn = () => { window.qaSignIn = true; };
 export const signOutUser = async () => { window.qaSignOut = true; };
+export const isStandaloneHomeScreenApp = () => false;
 export const watchAuth = ({onSignedIn,onSignedOut}) => {
   window.qaAuth = {onSignedIn,onSignedOut};
   if (localStorage.getItem('qa_signed_in') === 'yes') onSignedIn?.({email:'qa@example.test',picture:''});
@@ -49,6 +50,7 @@ async function assertLightOnly(page) {
     }
     if (url.origin !== base) return r.abort();
     if (url.pathname === '/shared/auth.js') return r.fulfill({contentType:'text/javascript',body:authStub});
+    if (url.pathname.startsWith('/api/print/')) return r.fulfill({json:[]});
     if (url.pathname.startsWith('/api/')) {
       if (recordFixtures) {
         let result=[];
@@ -100,13 +102,13 @@ async function assertLightOnly(page) {
   });
   await page.reload();
   await page.evaluate(() => window.qaShell = true);
-  // Preload the five resident services. Test Print stays top-level for native printing.
-  await page.waitForFunction(() => [...document.querySelectorAll('iframe')].length === 5 &&
+  // All six bottom-bar services preload and retain their documents.
+  await page.waitForFunction(() => [...document.querySelectorAll('iframe')].length === 6 &&
     [...document.querySelectorAll('iframe')].every(frame => frame.contentWindow.qaAuth));
   const residentTutor = page.frameLocator('iframe[src*="/tutor/"]');
   await residentTutor.locator('body[data-service-ready="true"]').waitFor({state:'attached'});
   const residentFrames = await page.evaluateHandle(() => [...document.querySelectorAll('iframe')].map(frame => frame.contentDocument));
-  for (const [from,to] of [['/tutor/','/todo/'],['/todo/','/memo/'],['/memo/','/tutor/'],['/tutor/','/admission/'],['/admission/','/material/'],['/material/','/tutor/']]) {
+  for (const [from,to] of [['/tutor/','/todo/'],['/todo/','/memo/'],['/memo/','/print/'],['/print/','/tutor/'],['/tutor/','/admission/'],['/admission/','/material/'],['/material/','/tutor/']]) {
     const frame = page.frameLocator('iframe:not([inert])');
     const bar = frame.locator('.works-service-bar');
     await bar.waitFor();
@@ -144,10 +146,29 @@ async function assertLightOnly(page) {
   await local.locator('[data-page-tab="schedule"][aria-selected="true"]').waitFor();
   await swipeBar(local,75);
   await local.locator('[data-page-tab="record"][aria-selected="true"]').waitFor();
+  await bottom.locator('a[href="/memo/"]').click();
+  await page.waitForURL(base+'/memo/');
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function(...args) {
+      if (this.matches('iframe.works-service-frame')) window.qaTransition = args[0];
+      return animate.apply(this, args);
+    };
+  });
+  await swipeBar(bottom,-75);
+  await page.waitForURL(base+'/print/');
+  assert.equal(await page.evaluate(() => window.qaTransition[0].translate),'22px 0');
+  await swipeBar(bottom,75);
+  await page.waitForURL(base+'/memo/');
+  assert.equal(await page.evaluate(() => window.qaTransition[0].translate),'-22px 0');
+  await page.goBack();
+  await visibleView.locator('.works-service-bar [aria-current][href="/print/"]').waitFor();
   await page.goto(base+'/');
+  await page.waitForURL(base+'/print/');
+  await page.frameLocator('iframe:not([inert])').locator('.works-service-bar a[href="/tutor/"]').click();
   await page.waitForURL(base+'/tutor/');
   console.log('Touch swipes on local and service bars, both directions and first-item boundary passed.');
-  console.log('Mobile service switcher: all five destinations, last-service launch, history and persistent outer document passed.');
+  console.log('Mobile service switcher: all six destinations, last-service launch, history and persistent outer document passed.');
   await page.evaluate(()=>localStorage.clear());
   const report = [];
   await page.goto(base + "/");

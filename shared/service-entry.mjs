@@ -1,6 +1,6 @@
 // Keep each legacy service's modules, styles and document-level handlers isolated.
 import { servicePaths, rememberService } from './resume-service.mjs?v=test-print-256-1';
-const destinations = new Set(servicePaths.filter(path => path !== '/print/'));
+const destinations = new Set(servicePaths);
 const mobile = matchMedia('(max-width: 730px)').matches;
 const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 const embedded = window.frameElement?.classList.contains('works-service-frame');
@@ -15,7 +15,6 @@ const canonical = url => {
   return copy.pathname + copy.search + copy.hash;
 };
 
-// Keep the test sheet in a top-level document for native printing.
 if (destinations.has(location.pathname) && !embedded && window === top && mobile && hasSession() &&
     !address.searchParams.has('code') && !address.searchParams.has('error')) {
   startHost();
@@ -32,7 +31,7 @@ if (destinations.has(location.pathname) && !embedded && window === top && mobile
   if (embedded) {
     const ready = () => {
       if (!hasSession()) {
-        parent.location.replace(canonical(location.href));
+        reportSignedOut();
         return true;
       }
       if (location.pathname === '/todo/')
@@ -41,7 +40,7 @@ if (destinations.has(location.pathname) && !embedded && window === top && mobile
       if (location.pathname === '/memo/')
         return !document.querySelector('.memo-main').hidden ||
           document.querySelector('#login-loading').textContent.includes('失敗');
-      if (['/', '/tutor/', '/admission/', '/material/'].includes(location.pathname)) return document.body.dataset.serviceReady === 'true';
+      if (['/', '/tutor/', '/admission/', '/material/', '/print/'].includes(location.pathname)) return document.body.dataset.serviceReady === 'true';
       const signedIn = document.querySelector('#signed-in');
       return !signedIn || !signedIn.hidden;
     };
@@ -56,10 +55,14 @@ if (destinations.has(location.pathname) && !embedded && window === top && mobile
   }
 }
 
+function reportSignedOut() {
+  parent.dispatchEvent(new CustomEvent('works-view-signed-out', {detail: frameElement}));
+}
+
 function connectView() {
   // An expired session or a sign-out must also leave the outer authenticated view.
   window.addEventListener('works-user', event => {
-    if (!event.detail) parent.location.replace(canonical(location.href));
+    if (!event.detail) reportSignedOut();
   });
   document.addEventListener('click', event => {
     const link = event.target.closest?.('a[href]');
@@ -129,6 +132,15 @@ function startHost() {
     schedulePreparation();
   }
   window.addEventListener('works-preload-failed', event => abandonWarmup(event.detail));
+  window.addEventListener('works-view-signed-out', event => {
+    const frame = event.detail;
+    if (frame === visible || frame === pending?.frame) {
+      const url = new URL(frame.contentWindow.location.href);
+      location.replace(canonical(url));
+    } else if (frame === warming) {
+      abandonWarmup(frame);
+    }
+  });
   function schedulePreparation() {
     if (scheduled) return;
     scheduled = true;

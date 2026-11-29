@@ -1,3 +1,4 @@
+import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
 import { setUserAvatar } from "../shared/avatar.mjs";
 import {
   watchAuth,
@@ -777,7 +778,7 @@ function setMode(mode) {
     panel.hidden = panel.dataset.modePanel !== mode;
   });
   saveState();
-  render();
+  return render();
 }
 
 els.modeTabs.forEach((btn) => {
@@ -857,18 +858,15 @@ document.querySelectorAll(".reshuffle-btn").forEach((btn) => {
 // iOS Safari等では、クリックから非同期に切り離すとwindow.print()が無反応になることがあるため、
 // クリックハンドラ内で同期的に呼ぶ(tutorと同じ方針)。
 els.printBtn.addEventListener("click", () => {
-  if (typeof window.print !== "function") {
-    showError(new Error("この環境では印刷機能(window.print)がサポートされていません"));
-    return;
-  }
   try {
-    window.print();
+    printCurrentSheets(els.preview, els.pageSizeStyle, fitWordSheets);
   } catch (err) {
     showError(err);
   }
 });
 
 window.addEventListener("beforeprint", fitWordSheets);
+connectResidentPrint(els.preview, els.pageSizeStyle, fitWordSheets, () => !els.printBtn.disabled);
 
 let resizeTimer = null;
 window.addEventListener("resize", () => {
@@ -905,7 +903,8 @@ watchAuth({
     initErrors.word1 = words.status === "rejected" ? words.reason : null;
     initErrors.grammar1 = grammar.status === "rejected" ? grammar.reason : null;
     initGrammar2Form();
-    setMode(["grammar1", "grammar2"].includes(state.mode) ? state.mode : "word1");
+    await setMode(["grammar1", "grammar2"].includes(state.mode) ? state.mode : "word1");
+    document.body.dataset.serviceReady = "true";
   },
   onSignedOut: (message) => {
     currentFixedBundle = null;
