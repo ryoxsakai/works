@@ -301,7 +301,7 @@ async function initWordForm() {
   writeForm(els.wordForm, s);
 }
 
-async function renderWord() {
+async function renderWord(isCurrent) {
   const s = state.word1;
   const book = wordBooks.find((b) => String(b.id) === String(s.book));
   if (!book) return renderEmpty("単語帳が登録されていません。");
@@ -310,6 +310,7 @@ async function renderWord() {
   const to = clampInt(s.to, 1, 999999, book.max_no ?? from);
   const params = new URLSearchParams({ from, to, target: s.target });
   const pool = await apiGet(`/print/word-books/${book.id}/entries?${params}`);
+  if (!isCurrent()) return;
   const n = clampInt(s.count, 1, WORD_MAX, 50);
   const questions = pickQuestions(pool, n, s.order, state.seed);
 
@@ -447,7 +448,7 @@ function renderUnitChecklist() {
     .join("");
 }
 
-async function renderGrammar() {
+async function renderGrammar(isCurrent) {
   const s = state.grammar1;
   const book = grammarBooks.find((b) => String(b.id) === String(s.book));
   if (!book) return renderEmpty("文法問題集が登録されていません。");
@@ -457,6 +458,7 @@ async function renderGrammar() {
   }
 
   const pool = await apiGet(`/print/grammar-questions?unit_ids=${s.units.join(",")}`);
+  if (!isCurrent()) return;
   const n = clampInt(s.count, 1, GRAMMAR_MAX, 20);
   const questions = pickQuestions(pool, n, s.order, state.seed);
   els.grammarForm.querySelector(".form-summary").textContent =
@@ -513,10 +515,12 @@ function readForm(form, s) {
 let renderToken = 0;
 async function render() {
   const token = ++renderToken;
+  // API応答を待つ間に条件が変わった場合、古い応答でプレビューを上書きしない
+  const isCurrent = () => token === renderToken;
   try {
     showError(null);
-    if (state.mode === "word1") await renderWord();
-    else if (state.mode === "grammar1") await renderGrammar();
+    if (state.mode === "word1") await renderWord(isCurrent);
+    else if (state.mode === "grammar1") await renderGrammar(isCurrent);
   } catch (err) {
     if (token === renderToken) {
       showError(err);
