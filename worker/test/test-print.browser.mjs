@@ -85,6 +85,7 @@ try {
         localStorage.setItem('works_test_seeded','yes');
         localStorage.setItem('works_session_token','qa');
         localStorage.setItem('works_last_service','/print/');
+        localStorage.setItem('works_print_state', JSON.stringify({word1:{target:'derived'}}));
       }
       window.print = () => {
         window.printedPreview = document.querySelector('#works-test-print-output, #preview')?.textContent;
@@ -93,6 +94,7 @@ try {
     });
     const page=await context.newPage();
     const errors=[];
+    const wordTargets=[];
     page.on('pageerror', err=>errors.push(err.message));
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url());
@@ -111,6 +113,9 @@ try {
           {id:1,name:'テスト単語帳',entry_count:100,min_no:1,max_no:100},
           ...[1900,1400,1000].map((max_no,i)=>({id:i+2,name:`${i===2?'英熟語':'英単語'}Target ${max_no}`,entry_count:max_no,min_no:1,max_no})),
         ]});
+      if (/^\/api\/print\/word-books\/\d+\/entries$/.test(url.pathname)) {
+        wordTargets.push(url.searchParams.get('target'));
+      }
       if(url.pathname==='/api/print/word-books/1/entries'){
         const from=Number(url.searchParams.get('from')), to=Number(url.searchParams.get('to'));
         if(from===2 && holdRange) await holdRange;
@@ -159,6 +164,9 @@ try {
     const frames=service.locator('.sheet-frame');
     const count=service.locator('[data-mode-panel="word1"] [name="count"]');
     await expect(print).toBeEnabled({timeout:15000});
+    await expect(service.locator('[data-mode-panel="word1"]')).not.toContainText('出題対象');
+    await expect(service.locator('[data-mode-panel="word1"] [name="target"]')).toHaveCount(0);
+    assert.deepEqual(wordTargets, ['head']);
     await expect(service.locator('.works-page-title')).toHaveText('テスト印刷');
     await expect(service.locator('.works-page-title :is(svg,i)')).toHaveCount(0);
     const layout=await service.locator(".works-header").evaluate(()=>{
@@ -442,6 +450,7 @@ try {
       await page.emulateMedia({media:'screen'});
       assert.deepEqual(errors,[]);
     }
+    assert.ok(wordTargets.every(target=>target === "head"), JSON.stringify(wordTargets));
     await expect(top(page)).toBeAttached();
     await context.close();
   }

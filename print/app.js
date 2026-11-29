@@ -56,7 +56,7 @@ const state = loadState();
 function loadState() {
   const defaults = {
     mode: "word1",
-    word1: { seed: newSeed(), book: "", scopes: {}, scope: "range", sections: null, from: "", to: "", count: 50, target: "all", direction: "spell", order: "seq", withAnswer: true },
+    word1: { seed: newSeed(), book: "", scopes: {}, scope: "range", sections: null, from: "", to: "", count: 50, direction: "spell", order: "seq", withAnswer: true },
     word2: { book: "target-head", range: "01", withAnswer: true },
     grammar1: { seed: newSeed(), book: "", units: null, count: 20, order: "seq", paper: "A4", withAnswer: true },
     grammar2: { series: DEFAULT_GRAMMAR_SERIES, test: "01", paper: "A4", withAnswer: true },
@@ -64,10 +64,12 @@ function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
     if (!saved) return defaults;
+    const word1 = { ...defaults.word1, seed: saved.seed ?? defaults.word1.seed, ...saved.word1 };
+    delete word1.target; // 旧バージョンで保存された派生語の選択は引き継がない。
     return {
       ...defaults,
       mode: saved.mode ?? defaults.mode,
-      word1: { ...defaults.word1, seed: saved.seed ?? defaults.word1.seed, ...saved.word1 },
+      word1,
       word2: { ...defaults.word2, ...saved.word2 },
       grammar1: { ...defaults.grammar1, seed: saved.seed ?? defaults.grammar1.seed, ...saved.grammar1 },
       grammar2: { ...defaults.grammar2, ...saved.grammar2 },
@@ -416,7 +418,7 @@ async function renderWord(isCurrent) {
     summary.textContent = "";
     return renderEmpty("終了Noには開始No以上の番号を指定してください。");
   }
-  const params = new URLSearchParams({ target: s.target });
+  const params = new URLSearchParams({ target: "head" });
   if (bySections) params.set("sections", s.sections.join(","));
   else {
     params.set("from", from);
