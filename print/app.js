@@ -1,4 +1,4 @@
-import { J_GRAMMAR_SERIES, J_GRAMMAR_UNITS } from "../shared/print-grammar-j.mjs";
+import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs";
 import { WORD2_BOOKS, fillWord2Sheet, word2Ranges } from "./word2.mjs?v=1";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
 import { setUserAvatar } from "../shared/avatar.mjs";
@@ -21,6 +21,7 @@ const FIXED_GRAMMAR_SERIES = new Map([
   ["grammar-final-standard", "英文法ファイナル 標準編"],
   ["grammar-final-advanced", "英文法ファイナル 難関大編"],
   ...J_GRAMMAR_SERIES,
+  [GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE],
 ]);
 const DEFAULT_GRAMMAR_SERIES = FIXED_GRAMMAR_SERIES.keys().next().value;
 const FIXED_TESTS = Array.from({ length: 10 }, (_, i) => String(i + 1).padStart(2, "0"));
@@ -649,10 +650,10 @@ function initGrammar2Form() {
 function refreshFixedTestPicker() {
   const s = state.grammar2;
   const form = els.grammar2Form;
-  const isJ = J_GRAMMAR_SERIES.has(s.series);
-  const choices = isJ ? J_GRAMMAR_UNITS : new Map(FIXED_TESTS.map(no => [no, `Test ${no}`]));
+  const units = fixedGrammarUnitLabels(s.series);
+  const choices = units || new Map(FIXED_TESTS.map(no => [no, `Test ${no}`]));
   if (!choices.has(s.test)) s.test = "01";
-  form.querySelector("#grammar2-test-label").textContent = isJ ? "単元" : "テスト";
+  form.querySelector("#grammar2-test-label").textContent = units ? "単元" : "テスト";
   form.elements.test.replaceChildren(...Array.from(choices, ([no, label]) => new Option(label, no)));
   form.elements.test.value = s.test;
 }
@@ -738,7 +739,7 @@ function paginateFixed(bundle, paper, isAnswer) {
     if (!isAnswer) heading.append(h("p", null, escapeHtml(section.directions)));
     if (!isAnswer && section.context)
       heading.append(h("div", "fixed-section-context", formatQuestionText(section.context, false)
-        .replace(/\[(\d{3})\]/g, '<span class="fixed-numbered-blank">[$1]</span>')));
+        .replace(/\[(\d{3,4})\]/g, '<span class="fixed-numbered-blank">[$1]</span>')));
     if (!isAnswer && section.sharedOptions?.length && section.sharedOptionsPlacement !== "after")
       heading.append(sharedBank(section));
     return heading;
@@ -776,7 +777,7 @@ function paginateFixed(bundle, paper, isAnswer) {
 
 async function renderGrammar2(isCurrent) {
   const { series, test, paper, withAnswer } = state.grammar2;
-  const unit = J_GRAMMAR_SERIES.has(series) ? J_GRAMMAR_UNITS.get(test) : null;
+  const unit = fixedGrammarUnitLabels(series)?.get(test);
   renderEmpty(`${FIXED_GRAMMAR_SERIES.get(series)} ${unit || "Test " + test} を読み込んでいます…`);
   const path = `/print/grammar2/${series}/text/${test}`;
   const bundle = currentFixedBundle?.path === path ? currentFixedBundle.bundle

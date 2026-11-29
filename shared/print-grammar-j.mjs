@@ -9,3 +9,16 @@ export const J_GRAMMAR_UNITS = new Map([
   const no = String(i + 1).padStart(2, "0");
   return [no, `${no} ${name}`];
 }));
+
+export const GRAMMAR_1000_KEY = "grammar-1000";
+export const GRAMMAR_1000_TITLE = "英文法・語法 1000";
+export const GRAMMAR_1000_UNITS = new Map(Array.from({ length: 20 }, (_, index) => {
+  const no = String(index + 1).padStart(2, "0");
+  return [no, `Unit ${no}`];
+}));
+
+export function fixedGrammarUnitLabels(series) {
+  if (series === GRAMMAR_1000_KEY) return GRAMMAR_1000_UNITS;
+  if (J_GRAMMAR_SERIES.has(series)) return J_GRAMMAR_UNITS;
+  return null;
+}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 import { createFixture } from './next-lesson-fixture.mjs';
-import { J_GRAMMAR_SERIES, J_GRAMMAR_UNITS } from '../../shared/print-grammar-j.mjs';
+import { J_GRAMMAR_SERIES, J_GRAMMAR_UNITS, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, GRAMMAR_1000_UNITS } from '../../shared/print-grammar-j.mjs';
 
 const real = process.env.GRAMMAR2_FIXTURES
   ? JSON.parse(await readFile(process.env.GRAMMAR2_FIXTURES,'utf8')) : [];
@@ -23,7 +23,19 @@ const finals = {
 for (const series of Object.keys(finals)) {
   finals[series]=finals[series] ? JSON.parse(await readFile(finals[series],'utf8')) : [];
 }
+const oneThousand = process.env.GRAMMAR_1000_FIXTURES
+  ? JSON.parse(await readFile(process.env.GRAMMAR_1000_FIXTURES,'utf8')) : [];
 function sample(test, series = basicKey) {
+  if(series===GRAMMAR_1000_KEY) {
+    return oneThousand.find(x=>x.test===test) ?? {
+      version:2,title:GRAMMAR_1000_TITLE,unitTitle:GRAMMAR_1000_UNITS.get(test),test,count:2,
+      sections:[{position:1,label:'Vocabulary Review',directions:'共通語群',context:'[999] and [1000].',sharedOptions:['one','two'],
+        sharedOptionLabels:['①','②'],sharedOptionsPlacement:'after',questions:[
+        {no:1,sourceLabel:'999',kind:'choice',stem:'(A) Choose ( ).',options:[],answerLabel:1,answer:'one',explanation:'語法。'},
+        {no:2,sourceLabel:'1000',kind:'choice',stem:'(B) Select ( ).',options:[],answerLabel:2,answer:'two',explanation:'語法。'},
+      ]}],
+    };
+  }
   if (J_GRAMMAR_SERIES.has(series)) {
     return jsamples[series]?.find(x=>x.test===test) ?? {
       version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3,
@@ -105,7 +117,7 @@ try {
         export const watchAuth=({onSignedIn})=>onSignedIn({email:'teacher@example.invalid',picture:''});
       `});
       if (url.pathname==='/api/print/word-books'||url.pathname==='/api/print/grammar-books') return route.fulfill({json:[]});
-      const match=url.pathname.match(/\/grammar2\/(random-review-(?:basic|advanced)|grammar-final-(?:standard|advanced)|j-grammar-[abc])\/text\/(\d+)$/);
+      const match=url.pathname.match(/\/grammar2\/(random-review-(?:basic|advanced)|grammar-final-(?:standard|advanced)|j-grammar-[abc]|grammar-1000)\/text\/(\d+)$/);
       if(!match) return route.continue();
       const [,series,no]=match;
       assert.equal(route.request().headers().authorization,'Bearer qa');
@@ -297,6 +309,24 @@ try {
       await verify('17',true,series);
       await expect(page.locator('.sheet-title').first()).toContainText('17 前置詞');
       await units.selectOption('01');
+    }
+    await seriesSelect.selectOption(GRAMMAR_1000_KEY);
+    const units1000=page.getByRole('combobox',{name:'単元',exact:true});
+    await expect(units1000.locator('option')).toHaveText([...GRAMMAR_1000_UNITS.values()]);
+    await verify('01',true,GRAMMAR_1000_KEY);
+    await units1000.selectOption('20');
+    await verify('20',true,GRAMMAR_1000_KEY);
+    await expect(page.locator('.sheet-title').first()).toContainText('Unit 20');
+    if (!oneThousand.length) {
+      await expect(page.locator('.fixed-shared-options span')).toHaveText(['① one','② two']);
+      await expect(page.locator('.fixed-question .g-no')).toHaveText(['999','1000']);
+      await expect(page.locator('.fixed-numbered-blank')).toHaveText(['[999]','[1000]']);
+    } else if (width===1280) {
+      for (const bundle of oneThousand) {
+        await units1000.selectOption(bundle.test);
+        await verify(bundle.test,true,GRAMMAR_1000_KEY);
+        if(paperOut) await page.pdf({preferCSSPageSize:true,path:`${paperOut}/grammar-1000-${bundle.test}.pdf`});
+      }
     }
     await seriesSelect.selectOption(basicKey);
     await expect(select.locator('option')).toHaveCount(10);
