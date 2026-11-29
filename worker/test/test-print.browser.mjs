@@ -143,6 +143,8 @@ try {
           meanings:Array(8).fill('意味'),context:Array(4).fill(['The','example','is useful.',true,true]),
           initial:Array(4).fill('Use ( e ) as a sample.'),
           choice:Array(4).fill(['This is an ( ).',['answer','apple','orange','example']]),
+          explanations:{contextJa:Array(4).fill('その例は役に立ちます。'),
+            choiceJa:Array.from({length:4}, () => ({translation:'これは答えです。',glosses:['答え','リンゴ','オレンジ','例']}))},
           keys:{matching:'abcdefgh',context:Array(4).fill('例'),initial:Array(4).fill('example'),choice:'abcd',
             ...(book === 'teppeki' && range === '10' ? {matching:'-bcdefgh',excludeFromScoring:[1],notes:{1:'採点対象外の例'}} : {}),
           },
@@ -425,6 +427,13 @@ try {
       await expect(frames.locator('.word2-sheet .sf > span')).toHaveText(['実施日','クラス','氏名','得点']);
       await expect(frames.locator('.word2-sheet .sf-score b')).toHaveText('/ 100');
       await expect(frames.locator('.w2-slots .w2-item')).toHaveCount(20);
+      await expect(frames.locator('.w2-questions .w2-translation, .w2-questions .w2-choice-glosses')).toHaveCount(0);
+      await expect(frames.locator('.w2-answers .w2-translation')).toHaveText([
+        ...Array(4).fill('和訳：その例は役に立ちます。'), ...Array(4).fill('和訳：これは答えです。'),
+      ]);
+      await expect(frames.locator('.w2-choice-glosses span')).toHaveText(
+        Array.from({length:4}, () => ['(a) 答え','(b) リンゴ','(c) オレンジ','(d) 例']).flat());
+
       assert.ok(await frames.locator('.w2-body').evaluateAll(bodies =>
         bodies.every(body => body.scrollHeight <= body.clientHeight+1 && body.scrollWidth <= body.clientWidth+1)));
       await checkSheetFooters(frames);
