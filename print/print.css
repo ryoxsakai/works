@@ -1,0 +1,507 @@
+/* Paper rules below intentionally do not inherit the screen component styling. */
+@media screen {
+  body.test-print-page .print-main {
+    max-width: none;
+    min-width: 0;
+    padding: var(--works-service-top) var(--works-service-gutter) 0;
+  }
+  .test-print-page .print-mode-tabs { flex-wrap: wrap; margin-block: 0 var(--works-service-heading-gap); border-radius: var(--works-radius); }
+  .test-print-page .works-heading-action:disabled { opacity: .55; }
+  .test-print-page .print-mode-tabs .page-tab-btn { min-height: var(--works-heading-action-size); }
+  .test-print-page .print-mode-tabs .page-tab-btn[aria-pressed="true"] {
+    background: var(--works-surface); color: var(--works-accent); box-shadow: var(--works-shadow-sm);
+  }
+  .test-print-page .preview-panel .panel-header { display: flex; align-items: center; justify-content: space-between; gap: var(--works-service-heading-gap); }
+  .test-print-page .panel-header h2 { margin: 0; font-size: var(--works-service-title-size); line-height: var(--works-service-title-height); }
+  .test-print-page .preview-meta { margin: 3px 0 0; }
+  .test-print-page :is(#action-error, #auth-error, .preview-meta):empty { display: none; }
+}
+@media screen and (max-width: 730px) {
+  .test-print-page .print-form :is(select, input[type="number"]) { font-size: 16px; }
+}
+
+
+.print-form,
+.preview-panel {
+  margin-bottom: 1.25rem;
+  padding: 16px;
+  background: var(--works-surface);
+  border-radius: var(--works-radius);
+  box-shadow: var(--works-shadow);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: 0.85rem 1rem;
+  align-items: start;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.field > span,
+.field > legend {
+  padding: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.field > legend {
+  margin-bottom: 0.3rem;
+}
+
+.field label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+
+.field select,
+.field input[type="number"] {
+  width: 100%;
+  min-width: 0;
+}
+
+.field-wide {
+  grid-column: span 2;
+}
+
+.field-full {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 560px) {
+  .field-wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.range-inputs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.range-inputs input {
+  flex: 1;
+}
+
+.field-actions {
+  gap: 0.5rem;
+}
+
+.field-actions .reshuffle-btn {
+  align-self: flex-start;
+  font-size: 0.85rem;
+}
+
+.unit-checklist {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.35rem 1rem;
+}
+
+.unit-checklist small {
+  color: var(--muted);
+}
+
+.link-btn {
+  min-width: 0;
+  min-height: 0;
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--accent);
+}
+
+.form-summary {
+  margin: 0.8rem 0 0;
+}
+
+.page-tab-btn:disabled::after {
+  content: "準備中";
+  margin-left: 0.3rem;
+  font-size: 0.65rem;
+}
+
+.preview-meta {
+  margin-left: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  background: var(--bg-hover);
+  border-radius: 0.8rem;
+  overflow: hidden;
+}
+
+.preview-empty {
+  margin: 2rem 0;
+  color: var(--muted);
+}
+
+.sheet-frame {
+  position: relative;
+  flex-shrink: 0;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+
+.sheet-frame > .sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+}
+
+/* ===== 紙面(プレビュー・印刷共通。サイズはすべて実寸mm) ===== */
+
+.sheet {
+  --ink: #111111;
+  --rule: #555555;
+  --rule-light: #b5b5b5;
+  --answer: #c62828;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+  overflow: hidden;
+  color-scheme: light;
+}
+
+.sheet-portrait {
+  width: 210mm;
+  height: 296.5mm;
+  padding: 11mm 12mm;
+}
+
+.sheet-landscape {
+  width: 297mm;
+  height: 209.5mm;
+  padding: 8mm 10mm;
+}
+
+.sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 4mm;
+  padding-bottom: 2mm;
+  margin-bottom: 3mm;
+  border-bottom: 0.5mm solid var(--ink);
+}
+
+.sheet-title {
+  min-width: 0;
+}
+
+.sheet-title h1 {
+  margin: 0;
+  font-size: 15pt;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.sheet-title p {
+  margin: 0.8mm 0 0;
+  font-size: 8.5pt;
+  color: #444444;
+}
+
+.answer-badge {
+  display: inline-block;
+  margin-left: 2mm;
+  padding: 0.3mm 2mm;
+  font-size: 10pt;
+  color: var(--answer);
+  border: 0.3mm solid var(--answer);
+  border-radius: 1mm;
+  vertical-align: middle;
+}
+
+.sheet-fields {
+  display: flex;
+  flex-shrink: 0;
+  border: 0.3mm solid var(--ink);
+}
+
+.sf {
+  display: flex;
+  flex-direction: column;
+  border-left: 0.3mm solid var(--ink);
+}
+
+.sf:first-child {
+  border-left: none;
+}
+
+.sf > span {
+  padding: 0.4mm 1.5mm;
+  font-size: 7pt;
+  text-align: center;
+  background: #eeeeee;
+  border-bottom: 0.3mm solid var(--ink);
+}
+
+.sf > b {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 8mm;
+  padding: 0 1.5mm;
+  font-size: 8.5pt;
+  font-weight: 400;
+  white-space: pre;
+}
+
+.sf-date > b { width: 26mm; justify-content: center; }
+.sf-class > b { width: 16mm; }
+.sf-name > b { width: 45mm; }
+.sf-score > b { width: 20mm; }
+.sf-score i { flex: 1; }
+
+.sheet-landscape .sf-name > b { width: 60mm; }
+
+.sheet-head.is-continued {
+  align-items: center;
+}
+
+.sheet-page {
+  font-size: 9pt;
+  color: #444444;
+}
+
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* --- 単語Ⅰ: 25問ずつの列を並べる --- */
+
+.word-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 0 4mm;
+}
+
+.word-col {
+  display: grid;
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  border-top: 0.3mm solid var(--rule);
+}
+
+.word-row {
+  display: grid;
+  grid-template-columns: 7mm minmax(0, 1fr) minmax(0, 1.05fr);
+  min-height: 0;
+  border-bottom: 0.2mm solid var(--rule-light);
+}
+
+.word-row.is-empty {
+  border-bottom-color: transparent;
+}
+
+.word-row > div {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 1.2mm;
+  line-height: 1.12;
+  word-break: break-word;
+}
+
+.wr-no {
+  justify-content: flex-end;
+  white-space: nowrap;
+  padding-left: 0 !important;
+  font-size: 8pt;
+  color: #444444;
+  font-variant-numeric: tabular-nums;
+}
+
+.wr-q {
+  font-size: 10.5pt;
+}
+
+.wr-a {
+  border-left: 0.2mm dashed var(--rule-light);
+  color: var(--answer);
+  font-size: 10.5pt;
+}
+
+.sheet-landscape .wr-q,
+.sheet-landscape .wr-a {
+  font-size: 8.5pt;
+}
+
+.sheet-landscape .word-row {
+  grid-template-columns: 7mm minmax(0, 1fr) minmax(0, 1.05fr);
+}
+
+.sheet-landscape .wr-no {
+  font-size: 7pt;
+}
+
+/* --- 文法Ⅰ: 問題を上から流し込む --- */
+
+.g-item {
+  display: grid;
+  grid-template-columns: 8mm minmax(0, 1fr) auto;
+  gap: 0 2mm;
+  padding: 2.2mm 0;
+  border-bottom: 0.2mm solid var(--rule-light);
+  font-size: 10pt;
+  line-height: 1.55;
+  break-inside: avoid;
+}
+
+.g-no {
+  font-weight: 700;
+  text-align: right;
+}
+
+.g-no::before {
+  content: "(";
+}
+
+.g-no::after {
+  content: ")";
+}
+
+.g-content {
+  min-width: 0;
+}
+
+.g-question {
+  word-break: break-word;
+}
+
+.g-choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 3mm;
+  margin-top: 0.8mm;
+}
+
+.g-choices.is-long {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.g-words {
+  margin-top: 0.8mm;
+}
+
+.g-box {
+  align-self: center;
+  width: 14mm;
+  height: 9mm;
+  border: 0.3mm solid var(--ink);
+}
+
+.g-line {
+  margin-top: 2mm;
+  height: 7mm;
+  border-bottom: 0.3mm solid var(--ink);
+  font-size: 8.5pt;
+  color: #444444;
+}
+
+.u-seg {
+  white-space: nowrap;
+}
+
+.u-no {
+  margin-right: 0.3mm;
+  font-size: 0.85em;
+}
+
+.g-answer-item {
+  grid-template-columns: 8mm minmax(0, 1fr);
+  padding: 1.6mm 0;
+}
+
+.g-answer {
+  font-weight: 700;
+  color: var(--answer);
+}
+
+.g-expl {
+  font-size: 8.5pt;
+  line-height: 1.45;
+  color: #333333;
+}
+
+/* ===== 印刷時: 紙面だけを実寸で出す ===== */
+
+@media print {
+  body > *:not(main),
+  #signed-out,
+  #action-error,
+  .page-tabs,
+  .print-form,
+  .preview-panel > .panel-header {
+    display: none !important;
+  }
+
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  main,
+  #signed-in,
+  .preview-panel,
+  .preview {
+    display: block !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+  }
+
+  .sheet-frame {
+    position: static;
+    width: auto !important;
+    height: auto !important;
+    box-shadow: none;
+    break-after: page;
+  }
+
+  .sheet-frame:last-child {
+    break-after: auto;
+  }
+
+  .sheet-frame > .sheet {
+    position: static;
+    transform: none !important;
+  }
+
+  .sheet {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

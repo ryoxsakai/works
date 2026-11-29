@@ -6085,6 +6085,18 @@ export default {
         return await handleWorkflowExecution(request, env, headers);
       }
       const browserSession = await verifySession(request, env);
+      if (url.pathname.startsWith("/api/print/")) {
+        if (browserSession.aud || browserSession.scope || browserSession.fid) throw httpError(401, "browser session required for Print API");
+        const printHeaders = { ...headers, "Cache-Control": "private, no-store" };
+        if (request.method !== "GET") return json({ error: "Method not allowed" }, { ...printHeaders, Allow: "GET" }, 405);
+        const { handlePrintRoutes } = await import("./print.js");
+        try {
+          return await handlePrintRoutes(url, request, env, json, printHeaders) || json({ error: "Not found" }, printHeaders, 404);
+        } catch (error) {
+          if (error.status === 400) return json({ error: error.message }, printHeaders, 400);
+          return json({ error: "テストのデータを取得できませんでした。" }, printHeaders, 503);
+        }
+      }
       if (url.pathname === "/api/workflow") return await handleWorkflow(request, env, url, headers);
       if (url.pathname === "/api/memo") {
         if (browserSession.aud || browserSession.scope || browserSession.fid) throw httpError(401, "browser session required for Memo API");

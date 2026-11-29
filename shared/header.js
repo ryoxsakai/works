@@ -15,6 +15,7 @@ const ICONS = {
   memo: '<path d="M15 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10z"/><path d="M15 21v-6h6"/>',
   kdp: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   ss: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  print: '<path d="M6 8V3h12v5M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11h1"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
 };
@@ -22,13 +23,14 @@ const ICONS = {
 const TINTS = {
   home: ["#eef0ff", "#4d5bd8"], tutor: ["#e8f0ff", "#2f6fe4"], material: ["#eaf6ff", "#1f7fbf"],
   admission: ["#f2edff", "#7650e0"], workflow: ["#fff3e2", "#c26a00"], wiki: ["#e9f7f1", "#1d8a5f"],
+  print: ["#eaf1ff", "#3c64d8"],
   todo: ["#eaf1ff", "#3c64d8"], memo: ["#fff7dc", "#a77800"], kdp: ["#fdecf3", "#c43c7a"], ss: ["#eef1f6", "#55607a"],
 };
 const services = [
   ["/tutor/", "tutor", "授業管理"],
   ["/material/", "material", "教材管理"], ["/admission/", "admission", "入試管理"],
   ["/workflow/", "workflow", "ワークフロー"], ["/wiki/", "wiki", "Wiki"],
-  ["/todo/", "todo", "ToDo"], ["/memo/", "memo", "メモ"],
+  ["/todo/", "todo", "ToDo"], ["/memo/", "memo", "メモ"], ["/print/", "print", "テスト印刷"],
   ["/kdp/", "kdp", "KDP管理"], ["/ss/", "ss", "SS管理"],
 ];
 const listedServices = services.filter(([href]) => isListedServicePath(href));

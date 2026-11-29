@@ -26,6 +26,12 @@ on:
       - 'admission/**'
       - 'todo/**'
       - 'memo/**'
+      - 'print/**'
+      - 'worker/src/print.js'
+      - 'worker/seed/print_dummy.sql'
+      - 'worker/migrations/0002_test_print.sql'
+      - 'worker/test/print-api.test.mjs'
+      - 'worker/test/test-print.browser.mjs'
 
 permissions:
   contents: read
@@ -73,3 +79,8 @@ jobs:
       - name: Check Teaching and Materials dialog workflows
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node tests/tutor-material-dialogs.cjs
+      - name: Check test printing and additive D1 seed
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: |
+          node --test worker/test/print-api.test.mjs
+          node worker/test/test-print.browser.mjs

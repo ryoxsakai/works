@@ -1,0 +1,132 @@
+// テスト印刷(/print/)用のAPI。出題に使うデータを読み出すだけで、書き込みはしない。
+// 本番データの投入はwrangler d1 executeでSQLを流す前提(worker/seed/README.md)。
+// 問題の抽選・並べ替えは、プレビューと印刷・問題と解答で順番を揃えるため
+// クライアント側でシード付き乱数を使って行う。ここでは条件に合う全件を返す。
+
+const MAX_ROWS = 5000;
+
+async function readWordBooks(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT b.id, b.name,
+            COUNT(e.id) AS entry_count,
+            SUM(CASE WHEN e.sub_no > 0 THEN 1 ELSE 0 END) AS derived_count,
+            MIN(e.no) AS min_no,
+            MAX(e.no) AS max_no
+       FROM word_books b
+       LEFT JOIN word_entries e ON e.book_id = b.id
+      GROUP BY b.id
+      ORDER BY b.sort_order, b.id`
+  ).all();
+  return results;
+}
+
+// target: all(見出し語+派生語) / head(見出し語のみ) / derived(派生語のみ)
+// kind:   all / word(単語のみ) / idiom(熟語のみ)
+async function readWordEntries(env, bookId, params) {
+  const from = Number.parseInt(params.get("from"), 10);
+  const to = Number.parseInt(params.get("to"), 10);
+  const target = params.get("target") || "all";
+  const kind = params.get("kind") || "all";
+
+  const where = ["book_id = ?"];
+  const binds = [bookId];
+  if (Number.isFinite(from)) {
+    where.push("no >= ?");
+    binds.push(from);
+  }
+  if (Number.isFinite(to)) {
+    where.push("no <= ?");
+    binds.push(to);
+  }
+  if (target === "head") where.push("sub_no = 0");
+  if (target === "derived") where.push("sub_no > 0");
+  if (kind === "word" || kind === "idiom") {
+    where.push("kind = ?");
+    binds.push(kind);
+  }
+
+  const { results } = await env.DB.prepare(
+    `SELECT id, no, sub_no, kind, headword, meaning, example, example_meaning
+       FROM word_entries
+      WHERE ${where.join(" AND ")}
+      ORDER BY no, sub_no
+      LIMIT ${MAX_ROWS}`
+  )
+    .bind(...binds)
+    .all();
+  return results;
+}
+
+async function readGrammarBooks(env) {
+  const [{ results: books }, { results: units }] = await Promise.all([
+    env.DB.prepare("SELECT id, name FROM grammar_books ORDER BY sort_order, id").all(),
+    env.DB.prepare(
+      `SELECT u.id, u.book_id, u.name, COUNT(q.id) AS question_count
+         FROM grammar_units u
+         LEFT JOIN grammar_questions q ON q.unit_id = u.id
+        GROUP BY u.id
+        ORDER BY u.sort_order, u.id`
+    ).all(),
+  ]);
+  return books.map((b) => ({ ...b, units: units.filter((u) => u.book_id === b.id) }));
+}
+
+async function readGrammarQuestions(env, params) {
+  // D1 allows at most 100 bound parameters per statement.
+  const unitIds = [...new Set((params.get("unit_ids") || "")
+    .split(",")
+    .filter((s) => /^\d+$/.test(s))
+    .map(Number)
+    .filter((id) => id > 0 && Number.isSafeInteger(id)))];
+  if (unitIds.length > 100) throw Object.assign(new Error("単元は100件まで選択できます。"), { status: 400 });
+  if (unitIds.length === 0) return [];
+
+  const placeholders = unitIds.map(() => "?").join(",");
+  const { results } = await env.DB.prepare(
+    `SELECT q.id, q.unit_id, u.name AS unit_name, q.no, q.type,
+            q.question, q.choices, q.answer, q.explanation
+       FROM grammar_questions q
+       JOIN grammar_units u ON u.id = q.unit_id
+      WHERE q.unit_id IN (${placeholders})
+      ORDER BY u.sort_order, u.id, q.no
+      LIMIT ${MAX_ROWS}`
+  )
+    .bind(...unitIds)
+    .all();
+
+  return results.map((q) => {
+    let choices = null;
+    if (q.choices) {
+      try {
+        choices = JSON.parse(q.choices);
+      } catch {
+        choices = null;
+      }
+    }
+    return { ...q, choices };
+  });
+}
+
+// 該当するルートならResponseを、そうでなければnullを返す。
+export async function handlePrintRoutes(url, request, env, json, headers) {
+  if (request.method !== "GET" || !url.pathname.startsWith("/api/print/")) return null;
+
+  if (url.pathname === "/api/print/word-books") {
+    return json(await readWordBooks(env), headers);
+  }
+
+  const entriesMatch = url.pathname.match(/^\/api\/print\/word-books\/(\d+)\/entries$/);
+  if (entriesMatch) {
+    return json(await readWordEntries(env, Number(entriesMatch[1]), url.searchParams), headers);
+  }
+
+  if (url.pathname === "/api/print/grammar-books") {
+    return json(await readGrammarBooks(env), headers);
+  }
+
+  if (url.pathname === "/api/print/grammar-questions") {
+    return json(await readGrammarQuestions(env, url.searchParams), headers);
+  }
+
+  return null;
+}

@@ -1,6 +1,6 @@
 // Keep each legacy service's modules, styles and document-level handlers isolated.
-import { servicePaths, rememberService } from './resume-service.mjs';
-const destinations = new Set(servicePaths);
+import { servicePaths, rememberService } from './resume-service.mjs?v=test-print-256-1';
+const destinations = new Set(servicePaths.filter(path => path !== '/print/'));
 const mobile = matchMedia('(max-width: 730px)').matches;
 const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 const embedded = window.frameElement?.classList.contains('works-service-frame');
@@ -15,7 +15,8 @@ const canonical = url => {
   return copy.pathname + copy.search + copy.hash;
 };
 
-if (!embedded && window === top && mobile && hasSession() &&
+// Keep the test sheet in a top-level document for native printing.
+if (destinations.has(location.pathname) && !embedded && window === top && mobile && hasSession() &&
     !address.searchParams.has('code') && !address.searchParams.has('error')) {
   startHost();
 } else {
@@ -26,7 +27,7 @@ if (!embedded && window === top && mobile && hasSession() &&
     });
     if (hasSession() && !address.searchParams.has('code')) rememberService(location.pathname);
   }
-  await import('/shared/header.js?v=shared-controls-9396673');
+  await import('/shared/header.js?v=test-print-256-1');
   await import(app);
   if (embedded) {
     const ready = () => {

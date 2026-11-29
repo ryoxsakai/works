@@ -1,4 +1,4 @@
-export const servicePaths = ['/tutor/', '/material/', '/admission/', '/todo/', '/memo/'];
+export const servicePaths = ['/tutor/', '/material/', '/admission/', '/todo/', '/memo/', '/print/'];
 const key = 'works_last_service';
 
 export function lastService() {
