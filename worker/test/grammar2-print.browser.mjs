@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 import { createFixture } from './next-lesson-fixture.mjs';
+import { J_GRAMMAR_SERIES, J_GRAMMAR_UNITS } from '../../shared/print-grammar-j.mjs';
 
 const real = process.env.GRAMMAR2_FIXTURES
   ? JSON.parse(await readFile(process.env.GRAMMAR2_FIXTURES,'utf8')) : [];
@@ -9,6 +10,8 @@ const advancedReal = process.env.GRAMMAR2_ADVANCED_FIXTURES
   ? JSON.parse(await readFile(process.env.GRAMMAR2_ADVANCED_FIXTURES,'utf8')) : [];
 const paperOut = process.env.GRAMMAR2_RENDER_DIR;
 const hiddenAttribution = "SAMPLE UNIVERSITY SOURCE";
+const jsamples = process.env.GRAMMAR2_J_FIXTURES
+  ? JSON.parse(await readFile(process.env.GRAMMAR2_J_FIXTURES,'utf8')) : {};
 const basicKey = 'random-review-basic';
 const advancedKey = 'random-review-advanced';
 const finalStandardKey = 'grammar-final-standard';
@@ -21,6 +24,20 @@ for (const series of Object.keys(finals)) {
   finals[series]=finals[series] ? JSON.parse(await readFile(finals[series],'utf8')) : [];
 }
 function sample(test, series = basicKey) {
+  if (J_GRAMMAR_SERIES.has(series)) {
+    return jsamples[series]?.find(x=>x.test===test) ?? {
+      version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3,
+      sections:[
+        {position:1,directions:"共通語群",sharedOptions:["foo","bar"],sharedOptionLabels:["a","b"],sharedOptionsPlacement:"after",questions:[
+          {no:1,sourceLabel:"1",kind:"choice",stem:"Choose ( ).",options:[],answerLabel:2,answer:"bar",explanation:"根拠。"}
+        ]},
+        {position:2,directions:"下線",questions:[
+          {no:2,sourceLabel:"1-a",kind:"error_choice",stem:"Read [[ua:one]] [[ub:extra]].",options:[],answerLabel:1,answer:"one",explanation:"根拠。"},
+          {no:3,sourceLabel:"2",kind:"choice",stem:"",options:["one","two","three"],optionLabels:["a","b","c"],answerLabels:[1,3],answerLabel:null,answer:"one and three",explanation:"根拠。"}
+        ]}
+      ],
+    };
+  }
   if (Object.hasOwn(finals,series)) {
     return finals[series].find(x=>x.test===test) ?? {
       version:2, title:series===finalStandardKey?'英文法ファイナル 標準編':'英文法ファイナル 難関大編',
@@ -88,7 +105,7 @@ try {
         export const watchAuth=({onSignedIn})=>onSignedIn({email:'teacher@example.invalid',picture:''});
       `});
       if (url.pathname==='/api/print/word-books'||url.pathname==='/api/print/grammar-books') return route.fulfill({json:[]});
-      const match=url.pathname.match(/\/grammar2\/(random-review-(?:basic|advanced)|grammar-final-(?:standard|advanced))\/text\/(\d+)$/);
+      const match=url.pathname.match(/\/grammar2\/(random-review-(?:basic|advanced)|grammar-final-(?:standard|advanced)|j-grammar-[abc])\/text\/(\d+)$/);
       if(!match) return route.continue();
       const [,series,no]=match;
       assert.equal(route.request().headers().authorization,'Bearer qa');
@@ -111,7 +128,7 @@ try {
     const answer=page.getByRole('checkbox',{name:'解答・解説も印刷'});
     const print=page.getByRole('button',{name:'印刷',exact:true});
     const numbers=page.locator('.fixed-question .g-no');
-    const ids=(no,series)=>sample(no,series).sections.flatMap(s=>s.questions).map(q=>String(q.no).padStart(3,'0'));
+    const ids=(no,series)=>sample(no,series).sections.flatMap(s=>s.questions).map(q=>q.sourceLabel ?? String(q.no).padStart(3,'0'));
     async function verify(no, withAnswer, series=basicKey) {
       await expect(print).toBeEnabled();
       await expect(page.locator('.preview-meta')).not.toContainText(/枚/);
@@ -139,6 +156,8 @@ try {
     await expect(seriesSelect).toHaveValue(basicKey);
     await expect(select.locator('option')).toHaveText(Array.from({length:10},(_,i)=>`Test ${String(i+1).padStart(2,'0')}`));
     await verify('01',true);
+    const readPadding=()=>page.locator('.fixed-question').first().evaluate(e=>parseFloat(getComputedStyle(e).paddingTop));
+    const compactPadding=await readPadding();
     if (!real.length) {
       const questionColumns = page.locator('.fixed-column').filter({has:page.locator('.fixed-question')});
       assert.ok(await questionColumns.count()>2, 'one section must span more than one A4 question page');
@@ -165,6 +184,7 @@ try {
     hold09=false; unblock09();
     await paper.selectOption('A3');
     await verify('10',false);
+    assert.ok(await readPadding() > compactPadding + 1, 'Grammar II A3 has taller rows than A4');
     await print.click();
     assert.deepEqual(await page.evaluate(()=>window.printed),ids('10'));
     assert.doesNotMatch(await page.evaluate(()=>window.printedSheet),new RegExp(hiddenAttribution));
@@ -249,7 +269,37 @@ try {
         await select.selectOption('01');
       }
     }
+    for (const [series] of J_GRAMMAR_SERIES) {
+      await seriesSelect.selectOption(series);
+      const units=page.getByRole('combobox',{name:'単元',exact:true});
+      await expect(units.locator('option')).toHaveText([...J_GRAMMAR_UNITS.values()]);
+      await verify('01',true,series);
+      await expect(page.locator('.sheet-title').first()).toContainText('01 文型');
+      if (!jsamples[series]?.length) {
+        await expect(page.locator('.fixed-shared-options span')).toHaveText(['(a) foo','(b) bar']);
+        assert.equal(await page.locator('.fixed-shared-options').evaluate(e=>e.previousElementSibling.querySelector('.g-no').textContent),'1');
+        await expect(page.locator('.fixed-question .u-no')).toHaveText(['(a)','(b)']);
+        await expect(page.locator('.g-answer').last()).toHaveText('(a)・(c) one and three');
+      } else if(width===1280) {
+        for (const bundle of jsamples[series]) {
+          await units.selectOption(bundle.test);
+          await verify(bundle.test,true,series);
+          if (paperOut) {
+            await page.emulateMedia({media:'print'});
+            const count=await page.locator('.sheet-frame').count();
+            const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path:`${paperOut}/${series}-${bundle.test}.pdf`})).toString('latin1');
+            assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,count);
+            await page.emulateMedia({media:'screen'});
+          }
+        }
+      }
+      await units.selectOption('17');
+      await verify('17',true,series);
+      await expect(page.locator('.sheet-title').first()).toContainText('17 前置詞');
+      await units.selectOption('01');
+    }
     await seriesSelect.selectOption(basicKey);
+    await expect(select.locator('option')).toHaveCount(10);
     await verify('01',true);
     fail08=true;
     await select.selectOption('08');

@@ -1,3 +1,4 @@
+import { J_GRAMMAR_SERIES, J_GRAMMAR_UNITS } from "../shared/print-grammar-j.mjs";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
 import { setUserAvatar } from "../shared/avatar.mjs";
 import {
@@ -18,6 +19,7 @@ const FIXED_GRAMMAR_SERIES = new Map([
   ["random-review-advanced", "ランダム総点検 難関大編"],
   ["grammar-final-standard", "英文法ファイナル 標準編"],
   ["grammar-final-advanced", "英文法ファイナル 難関大編"],
+  ...J_GRAMMAR_SERIES,
 ]);
 const DEFAULT_GRAMMAR_SERIES = FIXED_GRAMMAR_SERIES.keys().next().value;
 const FIXED_TESTS = Array.from({ length: 10 }, (_, i) => String(i + 1).padStart(2, "0"));
@@ -451,10 +453,11 @@ let grammarBooks = [];
 function formatQuestionText(text, numberUnderlines) {
   let k = 0;
   return escapeHtml(text)
-    .replace(/\[u\]([\s\S]*?)\[\/u\]|\[\[u(10|[1-9])?:([\s\S]*?)\]\]/g, (_, original, number, marked) => {
-      const idx = number ? Number(number) - 1 : k;
+    .replace(/\[u\]([\s\S]*?)\[\/u\]|\[\[u(10|[1-9a-j])?:([\s\S]*?)\]\]/g, (_, original, number, marked) => {
+      const alpha = number && /^[a-j]$/.test(number);
+      const idx = number && !alpha ? Number(number) - 1 : k;
       const label = (number || (original !== undefined && numberUnderlines))
-        ? `<span class="u-no">${choiceLabel(idx)}</span>` : "";
+        ? `<span class="u-no">${alpha ? `(${number})` : choiceLabel(idx)}</span>` : "";
       k++;
       return `<span class="u-seg">${label}<u>${original ?? marked}</u></span>`;
     })
@@ -618,31 +621,54 @@ let currentFixedBundle = null;
 function initGrammar2Form() {
   const s = state.grammar2;
   if (!FIXED_GRAMMAR_SERIES.has(s.series)) s.series = DEFAULT_GRAMMAR_SERIES;
-  if (!FIXED_TESTS.includes(s.test)) s.test = "01";
   if (s.paper !== "A3") s.paper = "A4";
   if (typeof s.withAnswer !== "boolean") s.withAnswer = true;
   els.grammar2Form.elements.series.replaceChildren(
     ...Array.from(FIXED_GRAMMAR_SERIES, ([id, name]) => new Option(name, id)),
   );
-  els.grammar2Form.elements.test.replaceChildren(...FIXED_TESTS.map((no) => new Option(`Test ${no}`, no)));
+  refreshFixedTestPicker();
   writeForm(els.grammar2Form, s);
 }
 
-function fixedChoices(options) {
+function refreshFixedTestPicker() {
+  const s = state.grammar2;
+  const form = els.grammar2Form;
+  const isJ = J_GRAMMAR_SERIES.has(s.series);
+  const choices = isJ ? J_GRAMMAR_UNITS : new Map(FIXED_TESTS.map(no => [no, `Test ${no}`]));
+  if (!choices.has(s.test)) s.test = "01";
+  form.querySelector("#grammar2-test-label").textContent = isJ ? "単元" : "テスト";
+  form.elements.test.replaceChildren(...Array.from(choices, ([no, label]) => new Option(label, no)));
+  form.elements.test.value = s.test;
+}
+
+function fixedOptionLabel(index, labels) {
+  const explicit = labels?.[index];
+  return explicit ? /^[a-z]$/i.test(explicit) ? `(${explicit})` : explicit : choiceLabel(index);
+}
+
+function fixedChoices(options, labels, showDefaultLabels = true) {
   const choices = h("div", "g-choices");
   if (options.some(choice => choice.length > 14)) choices.classList.add("is-long");
   else if (options.length >= 5) choices.classList.add("has-many");
-  options.forEach((choice, i) => choices.append(h("span", null, `${choiceLabel(i)} ${formatQuestionText(choice, false)}`)));
+  options.forEach((choice, i) => {
+    const label = showDefaultLabels || labels ? escapeHtml(fixedOptionLabel(i, labels)) + " " : "";
+    choices.append(h("span", null, label + formatQuestionText(choice, false)));
+  });
   return choices;
 }
+function fixedPrintedNo(q) {
+  return h("div", q.sourceLabel ? "g-no fixed-source-no" : "g-no",
+    escapeHtml(q.sourceLabel ?? String(q.no).padStart(3, "0")));
+}
+
 function fixedQuestion(q) {
   const plainKind = q.kind === "order" ? "order" : q.kind === "choice" ? "choice" : "fill";
   const item = h("div", `g-item g-${plainKind} fixed-question`);
-  item.append(h("div", "g-no", String(q.no).padStart(3, "0")));
+  item.append(fixedPrintedNo(q));
   const col = h("div", "g-content");
   if (q.stem) col.append(h("div", "g-question", formatQuestionText(q.stem, q.kind.startsWith("error_"))));
   if (q.kind === "choice") {
-    if (q.options.length) col.append(fixedChoices(q.options));
+    if (q.options.length) col.append(fixedChoices(q.options, q.optionLabels));
   } else if (q.kind === "order") {
     if (q.options.length) col.append(h("div", "g-words", `［ ${q.options.map(escapeHtml).join(" ／ ")} ］`));
   }
@@ -653,12 +679,16 @@ function fixedQuestion(q) {
   return item;
 }
 
-function fixedAnswer(q) {
+function fixedAnswer(q, section) {
   const item = h("div", "g-item g-answer-item");
-  item.append(h("div", "g-no", String(q.no).padStart(3, "0")));
+  item.append(fixedPrintedNo(q));
   const col = h("div", "g-content");
-  const label = Number.isInteger(q.answerLabel) && q.answerLabel > 0 ? choiceLabel(q.answerLabel - 1) + " " : "";
-  col.append(h("div", "g-answer", escapeHtml(label + q.answer)));
+  const inlineMarks = Array.from(q.stem.matchAll(/\[\[u([a-j]):/g), m => m[1]);
+  const labels = q.optionLabels || (q.options.length ? null : section.sharedOptionLabels) || (inlineMarks.length ? inlineMarks : null);
+  const indices = q.answerLabels || (Number.isInteger(q.answerLabel) && q.answerLabel > 0 ? [q.answerLabel] : []);
+  const markers = indices.map(i => fixedOptionLabel(i - 1, labels));
+  const prefix = markers.length && !q.answer.startsWith(markers[0]) ? markers.join("・") + " " : "";
+  col.append(h("div", "g-answer", escapeHtml(prefix + q.answer)));
   col.append(h("div", "g-expl fixed-explanation", escapeHtml(q.explanation)));
   item.append(col);
   return item;
@@ -676,7 +706,7 @@ function paginateFixed(bundle, paper, isAnswer) {
       cols = [h("div", "fixed-column"), h("div", "fixed-column")];
       body.append(...cols);
       sheet.append(sheetHeader({
-        title: `${bundle.title}  Test ${bundle.test}`,
+        title: `${bundle.title}  ${bundle.unitTitle || "Test " + bundle.test}`,
         subtitle: isAnswer ? "解答・解説" : `${bundle.count}題`,
         total: bundle.count, isAnswer, continued: count > 0,
       }), body);
@@ -693,27 +723,34 @@ function paginateFixed(bundle, paper, isAnswer) {
     if (!isAnswer && section.context)
       heading.append(h("div", "fixed-section-context", formatQuestionText(section.context, false)
         .replace(/\[(\d{3})\]/g, '<span class="fixed-numbered-blank">[$1]</span>')));
-    if (!isAnswer && section.sharedOptions?.length) {
-      const choices = fixedChoices(section.sharedOptions);
-      choices.classList.add("fixed-shared-options");
-      heading.append(choices);
-    }
+    if (!isAnswer && section.sharedOptions?.length && section.sharedOptionsPlacement !== "after")
+      heading.append(sharedBank(section));
     return heading;
+  };
+  const sharedBank = (section) => {
+    const choices = fixedChoices(section.sharedOptions, section.sharedOptionLabels, !bundle.unitTitle);
+    choices.classList.add("fixed-shared-options");
+    return choices;
   };
   for (const sec of bundle.sections) {
     for (const [i, question] of sec.questions.entries()) {
-      const row = isAnswer ? fixedAnswer(question) : fixedQuestion(question);
+      const row = isAnswer ? fixedAnswer(question, sec) : fixedQuestion(question);
+      const bankAfter = !isAnswer && i === sec.questions.length - 1 &&
+        sec.sharedOptionsPlacement === "after" && sec.sharedOptions?.length ? sharedBank(sec) : null;
       if (!col) nextColumn();
       const hadContent = col.childElementCount > 0;
       const heading = i === 0 ? sectionHeading(sec) : null;
       if (heading) col.append(heading);
       col.append(row);
+      if (bankAfter) col.append(bankAfter);
       if (col.scrollHeight > col.clientHeight + 1 && hadContent) {
         row.remove();
+        bankAfter?.remove();
         heading?.remove();
         nextColumn();
         if (heading) col.append(heading);
         col.append(row);
+        if (bankAfter) col.append(bankAfter);
       }
       // Never offer a print job with a silently clipped item.
       if (col.scrollHeight > col.clientHeight + 1) throw new Error(`No.${question.no} が用紙に収まりません。`);
@@ -723,12 +760,14 @@ function paginateFixed(bundle, paper, isAnswer) {
 
 async function renderGrammar2(isCurrent) {
   const { series, test, paper, withAnswer } = state.grammar2;
-  renderEmpty(`${FIXED_GRAMMAR_SERIES.get(series)} Test ${test} を読み込んでいます…`);
+  const unit = J_GRAMMAR_SERIES.has(series) ? J_GRAMMAR_UNITS.get(test) : null;
+  renderEmpty(`${FIXED_GRAMMAR_SERIES.get(series)} ${unit || "Test " + test} を読み込んでいます…`);
   const path = `/print/grammar2/${series}/text/${test}`;
   const bundle = currentFixedBundle?.path === path ? currentFixedBundle.bundle
     : await apiGet(path, { cache: false });
   if (!isCurrent()) return;
   if (bundle?.version !== 2 || bundle.test !== test || typeof bundle.title !== "string" ||
+      (unit && bundle.unitTitle !== unit) ||
       !Array.isArray(bundle.sections) || !bundle.sections.length ||
       !bundle.sections.every(section => Array.isArray(section.questions) && section.questions.length &&
         section.questions.every(q => typeof q.stem === "string" && Array.isArray(q.options))) ||
@@ -866,8 +905,9 @@ els.grammarForm.querySelector("[data-units-toggle]").addEventListener("click", (
   render();
 });
 
-els.grammar2Form.addEventListener("input", () => {
+els.grammar2Form.addEventListener("input", (e) => {
   readForm(els.grammar2Form, state.grammar2);
+  if (e.target === els.grammar2Form.elements.series) refreshFixedTestPicker();
   saveState();
   scheduleRender();
 });

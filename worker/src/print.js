@@ -159,8 +159,8 @@ export async function handlePrintRoutes(url, request, env, json, headers) {
     return json(await readGrammarQuestions(env, url.searchParams), headers);
   }
 
-  const textTest = url.pathname.match(/^\/api\/print\/grammar2\/([a-z-]+)\/text\/(0[1-9]|10)$/);
-  if (textTest && isTextGrammarSeries(textTest[1])) {
+  const textTest = url.pathname.match(/^\/api\/print\/grammar2\/([a-z-]+)\/text\/(0[1-9]|1[0-7])$/);
+  if (textTest && isTextGrammarSeries(textTest[1], Number(textTest[2]))) {
     const test = await readTextGrammarTest(env, textTest[1], Number(textTest[2]));
     if (test) return json(test, headers);
     return json({ error: "この回のテキストデータはまだ利用できません。" }, headers, 503);
