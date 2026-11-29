@@ -1,4 +1,5 @@
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs";
+import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
 import { WORD2_BOOKS, fillWord2Sheet, word2Ranges } from "./word2.mjs?v=1";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
 import { setUserAvatar } from "../shared/avatar.mjs";
@@ -685,7 +686,14 @@ function fixedQuestion(q) {
   const col = h("div", "g-content");
   if (q.stem) col.append(h("div", "g-question", formatQuestionText(q.stem, q.kind.startsWith("error_"))));
   if (q.kind === "choice") {
-    if (q.options.length) col.append(fixedChoices(q.options, q.optionLabels));
+    if (q.options.length) {
+      const choices = fixedChoices(q.options, q.optionLabels);
+      if (q.combination) {
+        choices.classList.add("is-combination");
+        col.append(h("div", "fixed-combination-guide", "組み合わせを1つ選択（前の空所 / 後の空所）"));
+      }
+      col.append(choices);
+    }
   } else if (q.kind === "order") {
     if (q.options.length) col.append(h("div", "g-words", `［ ${q.options.map(escapeHtml).join(" ／ ")} ］`));
   }
@@ -711,16 +719,17 @@ function fixedAnswer(q, section) {
   return item;
 }
 
-function paginateFixed(bundle, paper, isAnswer) {
+function paginateFixed(bundle, { paper, orientation, series }, isAnswer) {
+  const columnCount = orientation === "landscape" ? 2 : 1;
   let count = 0;
   let col = null;
   let cols = [];
   let idx = 0;
   const nextColumn = () => {
     if (idx >= cols.length) {
-      const {sheet, body} = makeSheet("landscape", paper);
+      const {sheet, body} = makeSheet(orientation, paper);
       body.classList.add("fixed-columns");
-      cols = [h("div", "fixed-column"), h("div", "fixed-column")];
+      cols = Array.from({ length: columnCount }, () => h("div", "fixed-column"));
       body.append(...cols);
       sheet.append(sheetHeader({
         title: `${bundle.title}  ${bundle.unitTitle || "Test " + bundle.test}`,
@@ -750,7 +759,8 @@ function paginateFixed(bundle, paper, isAnswer) {
     return choices;
   };
   for (const sec of bundle.sections) {
-    for (const [i, question] of sec.questions.entries()) {
+    for (const [i, sourceQuestion] of sec.questions.entries()) {
+      const question = combineJGrammarBChoices(series, sourceQuestion);
       const row = isAnswer ? fixedAnswer(question, sec) : fixedQuestion(question);
       const bankAfter = !isAnswer && i === sec.questions.length - 1 &&
         sec.sharedOptionsPlacement === "after" && sec.sharedOptions?.length ? sharedBank(sec) : null;
@@ -792,12 +802,14 @@ async function renderGrammar2(isCurrent) {
     throw new Error("テストデータが不完全です。");
   }
   currentFixedBundle = { path, bundle };
-  setPageOrientation("landscape", paper);
+  const orientation = paper === "A3" ? "landscape" : "portrait";
+  const layout = { paper, orientation, series };
+  setPageOrientation(orientation, paper);
   els.preview.replaceChildren();
-  paginateFixed(bundle, paper, false);
-  if (withAnswer) paginateFixed(bundle, paper, true);
+  paginateFixed(bundle, layout, false);
+  if (withAnswer) paginateFixed(bundle, layout, true);
   fitPreview();
-  els.previewMeta.textContent = `${paper}横・${bundle.count}題（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
+  els.previewMeta.textContent = `${paper}${orientation === "landscape" ? "横" : "縦"}・${bundle.count}題（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
   els.printBtn.disabled = false;
 }
 

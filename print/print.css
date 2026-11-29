@@ -516,11 +516,13 @@
 
 .fixed-columns {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 8mm;
   min-height: 0;
 }
 
+.sheet-landscape .fixed-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .fixed-column { min-height: 0; min-width: 0; }
 .fixed-column .g-item { padding-block: 1.25mm; }
 /* Grammar II only: A3 leaves room for a little more writing and reading space. */
@@ -536,6 +538,8 @@
 .fixed-column .g-choices.has-many { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .fixed-column .g-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
 .fixed-column .g-choices > span { overflow-wrap: anywhere; }
+.fixed-column .g-choices.is-combination { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fixed-combination-guide { margin-top: 0.7mm; font-size: 8pt; color: #444444; }
 .fixed-section-title {
   border-bottom: 0.25mm solid var(--rule);
   padding-block: 2mm 1mm;

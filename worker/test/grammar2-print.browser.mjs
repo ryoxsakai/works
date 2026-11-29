@@ -37,15 +37,19 @@ function sample(test, series = basicKey) {
     };
   }
   if (J_GRAMMAR_SERIES.has(series)) {
+    const combinations = series === 'j-grammar-b'
+      ? [{no:4,sourceLabel:"3",kind:"fill",stem:"Use (a / b / c) and (x / y / z).",options:[],
+          answerLabel:null,answer:"b; z",explanation:"組み合わせの根拠。"}] : [];
     return jsamples[series]?.find(x=>x.test===test) ?? {
-      version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3,
+      version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3+combinations.length,
       sections:[
         {position:1,directions:"共通語群",sharedOptions:["foo","bar"],sharedOptionLabels:["a","b"],sharedOptionsPlacement:"after",questions:[
           {no:1,sourceLabel:"1",kind:"choice",stem:"Choose ( ).",options:[],answerLabel:2,answer:"bar",explanation:"根拠。"}
         ]},
         {position:2,directions:"下線",questions:[
           {no:2,sourceLabel:"1-a",kind:"error_choice",stem:"Read [[ua:one]] [[ub:extra]].",options:[],answerLabel:1,answer:"one",explanation:"根拠。"},
-          {no:3,sourceLabel:"2",kind:"choice",stem:"",options:["one","two","three"],optionLabels:["a","b","c"],answerLabels:[1,3],answerLabel:null,answer:"one and three",explanation:"根拠。"}
+          {no:3,sourceLabel:"2",kind:"choice",stem:"",options:["one","two","three"],optionLabels:["a","b","c"],answerLabels:[1,3],answerLabel:null,answer:"one and three",explanation:"根拠。"},
+          ...combinations,
         ]}
       ],
     };
@@ -166,20 +170,24 @@ try {
       }
     }
     await expect(seriesSelect).toHaveValue(basicKey);
+    await expect(paper.locator('option')).toHaveText(['A4縦', 'A3横']);
     await expect(select.locator('option')).toHaveText(Array.from({length:10},(_,i)=>`Test ${String(i+1).padStart(2,'0')}`));
     await verify('01',true);
+    await expect(page.locator('.sheet:not(.sheet-portrait)')).toHaveCount(0);
+    await expect(page.locator('.preview-meta')).toContainText('A4縦');
+    assert.ok(await page.locator('.fixed-columns').evaluateAll(bodies=>bodies.every(body=>body.children.length===1)));
     const readPadding=()=>page.locator('.fixed-question').first().evaluate(e=>parseFloat(getComputedStyle(e).paddingTop));
     const compactPadding=await readPadding();
     if (!real.length) {
       const questionColumns = page.locator('.fixed-column').filter({has:page.locator('.fixed-question')});
-      assert.ok(await questionColumns.count()>2, 'one section must span more than one A4 question page');
+      assert.ok(await questionColumns.count()>1, 'one section must span more than one A4 question page');
       await expect(questionColumns.nth(1).locator('.fixed-section-title')).toHaveCount(0);
     }
     if(width===1280) {
       const count=await page.locator('.sheet-frame').count();
       const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path:paperOut && paperOut+'/text-a4.pdf'})).toString('latin1');
       assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,count);
-      assert.match(pdf,/\/MediaBox \[0 0 84[0-9](?:\.\d+)? 59[0-9](?:\.\d+)?\]/);
+      assert.match(pdf,/\/MediaBox \[0 0 59[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
       for (const test of real.filter(x=>x.test!=='01'&&x.test!=='09')) {
         await select.selectOption(test.test);
         await verify(test.test,true);
@@ -196,6 +204,9 @@ try {
     hold09=false; unblock09();
     await paper.selectOption('A3');
     await verify('10',false);
+    await expect(page.locator('.sheet:not(.sheet-a3.sheet-landscape)')).toHaveCount(0);
+    await expect(page.locator('.preview-meta')).toContainText('A3横');
+    assert.ok(await page.locator('.fixed-columns').evaluateAll(bodies=>bodies.every(body=>body.children.length===2)));
     assert.ok(await readPadding() > compactPadding + 1, 'Grammar II A3 has taller rows than A4');
     await print.click();
     assert.deepEqual(await page.evaluate(()=>window.printed),ids('10'));
@@ -291,7 +302,18 @@ try {
         await expect(page.locator('.fixed-shared-options span')).toHaveText(['(a) foo','(b) bar']);
         assert.equal(await page.locator('.fixed-shared-options').evaluate(e=>e.previousElementSibling.querySelector('.g-no').textContent),'1');
         await expect(page.locator('.fixed-question .u-no')).toHaveText(['(a)','(b)']);
-        await expect(page.locator('.g-answer').last()).toHaveText('(a)・(c) one and three');
+        const combinations = series === 'j-grammar-b';
+        await expect(page.locator('.g-answer').nth(2)).toHaveText('(a)・(c) one and three');
+        await expect(page.locator('.g-choices.is-combination')).toHaveCount(combinations ? 1 : 0);
+        if (combinations) {
+          const combined = page.locator('.fixed-question').last();
+          await expect(combined.locator('.g-choices span')).toHaveText([
+            '① a / x', '② a / y', '③ a / z', '④ b / x', '⑤ b / y', '⑥ b / z', '⑦ c / x', '⑧ c / y', '⑨ c / z',
+          ]);
+          await expect(combined.locator('.g-box')).toHaveCount(1);
+          await expect(combined.locator('.g-question')).not.toContainText('a / b / c');
+          await expect(page.locator('.g-answer').last()).toHaveText('⑥ b / z');
+        }
       } else if(width===1280) {
         for (const bundle of jsamples[series]) {
           await units.selectOption(bundle.test);
