@@ -1,3 +1,5 @@
+import { readTextGrammarTest } from "./print-fixed-grammar.js";
+
 // テスト印刷(/print/)用のAPI。出題に使うデータを読み出すだけで、書き込みはしない。
 // 本番データの投入はwrangler d1 executeでSQLを流す前提(worker/seed/README.md)。
 // 問題の抽選・並べ替えは、プレビューと印刷・問題と解答で順番を揃えるため
@@ -141,6 +143,13 @@ export async function handlePrintRoutes(url, request, env, json, headers) {
 
   if (url.pathname === "/api/print/grammar-questions") {
     return json(await readGrammarQuestions(env, url.searchParams), headers);
+  }
+
+  const textTest = url.pathname.match(/^\/api\/print\/grammar2\/random-review-basic\/text\/(0[1-9]|10)$/);
+  if (textTest) {
+    const test = await readTextGrammarTest(env, Number(textTest[1]));
+    if (test) return json(test, headers);
+    return json({ error: "この回のテキストデータはまだ利用できません。" }, headers, 503);
   }
 
   const fixed = url.pathname.match(/^\/api\/print\/grammar2\/random-review-basic\/(0[1-9]|10)$/);
