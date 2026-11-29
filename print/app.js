@@ -361,7 +361,7 @@ async function renderWord(isCurrent) {
 
 let grammarBooks = [];
 
-// 問題文の記法: 改行はそのまま改行、[u]…[/u] は下線。
+// 問題文の記法: 改行はそのまま改行、[u]…[/u] は下線。 ( ) は手書き用の空欄。
 // 正誤問題では下線部に①②③…の番号を自動で振る。
 function formatQuestionText(text, numberUnderlines) {
   let k = 0;
@@ -371,6 +371,7 @@ function formatQuestionText(text, numberUnderlines) {
       k++;
       return `<span class="u-seg">${label}<u>${inner}</u></span>`;
     })
+    .replace(/\([ \t]*\)/g, '<span class="g-blank">(　　)</span>')
     .replace(/\n/g, "<br>");
 }
 

@@ -407,6 +407,11 @@
   word-break: break-word;
 }
 
+.g-blank {
+  display: inline-block;
+  white-space: nowrap;
+}
+
 .g-choices {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
