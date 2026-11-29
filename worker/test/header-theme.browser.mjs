@@ -8,6 +8,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../test-artifacts/header-theme/", import.meta.url));
 fs.mkdirSync(artifacts, { recursive: true });
 const base = 'https://works-header.test';
+const commonMenuPaths = ['/tutor/', '/material/', '/admission/', '/todo/', '/memo/', '/print/'];
 const paths = [ '/tutor/', '/material/', '/admission/', '/wiki/', '/memo/', '/todo/', '/kdp/', '/ss/', '/material-print/'];
 const authStub = `export const getSessionToken = () => 'qa';
 export const getGoogleAccessToken = async () => 'qa';
@@ -110,7 +111,7 @@ async function assertLightOnly(page) {
     const bar = frame.locator('.works-service-bar');
     await bar.waitFor();
     assert.deepEqual(await bar.locator('a').evaluateAll(links => links.map(link => link.pathname)),
-      ['/tutor/','/material/','/admission/','/todo/','/memo/','/print/']);
+      commonMenuPaths);
     assert.equal(await bar.locator('[aria-current]').getAttribute('href'),from);
     await bar.locator('a[href="'+to+'"]').click();
     await page.waitForURL(base + to, {timeout:12000});
@@ -198,7 +199,7 @@ async function assertLightOnly(page) {
           if (width <= 730) {
             const links = serviceBar.locator('a');
             assert.deepEqual(await links.evaluateAll(nodes => nodes.map(n => n.pathname)),
-              ['/tutor/', '/material/', '/admission/', '/todo/', '/memo/']);
+              commonMenuPaths);
             const activePath = new URL(page.url()).pathname.replace('/material-print/', '/material/');
             if (await serviceBar.locator(`a[href="${activePath}"]`).count())
               assert.equal(await serviceBar.locator('[aria-current]').getAttribute('href'), activePath);
