@@ -6,6 +6,13 @@ export function isWord2Range(book, range) {
   return /^\d{2}$/.test(range) && Number(range) > 0 && Number(range) <= maxRange.get(book);
 }
 
+export function validWord2Explanations(explanations) {
+  const bounded = (value) => text(value) && value.length <= 160;
+  return !!explanations && sized(explanations.contextJa, 4, bounded)
+    && sized(explanations.choiceJa, 4, (row) => !!row && bounded(row.translation)
+      && sized(row.glosses, 4, bounded));
+}
+
 export function validWord2Payload(data) {
   if (!data || typeof data !== "object" || !data.keys || !isWord2Range(data.book, data.range)) return false;
   const { keys } = data;
@@ -34,5 +41,7 @@ export async function readFixedWord2(env, book, range) {
   ).bind(book, Number(range)).first();
   if (!row) return null;
   const data = JSON.parse(row.payload);
-  return data.book === book && data.range === range && validWord2Payload(data) ? data : null;
+  if (data.book !== book || data.range !== range || !validWord2Payload(data)) return null;
+  if (!validWord2Explanations(data.explanations)) delete data.explanations;
+  return data;
 }

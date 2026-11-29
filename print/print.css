@@ -652,3 +652,13 @@
 .w2-note { font-size: 9pt; font-weight: normal; color: #333333; }
 
 .w2-source-notice { font-size: 9pt; margin: 0; }
+
+/* 単語Ⅱの解答：和訳と語義を追加しても、A4縦の1枚に収める。 */
+.w2-answers-detailed { gap: 3mm; }
+.w2-answers-detailed .w2-grid { row-gap: 3.5mm; }
+.w2-note-label { font-weight: 600; }
+.w2-choice-glosses {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.3mm 2mm;
+}

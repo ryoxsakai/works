@@ -31,6 +31,19 @@ test('Word II payload handles real missing-source answers without inventing a ke
   assert.equal(validWord2Payload(data),false);
 });
 
+test('Word II retains complete explanatory data and ignores malformed optional details', async () => {
+  const data = make();
+  data.explanations = {
+    contextJa: Array(4).fill('文全体の和訳。'),
+    choiceJa: Array.from({length:4}, () => ({translation:'正答を入れた文の和訳。',glosses:['語義一','語義二','語義三','語義四']})),
+  };
+  const env = {DB:{prepare:() => ({bind:() => ({first: async () => ({payload:JSON.stringify(data)})})})}};
+  assert.deepEqual(await readFixedWord2(env, 'target-head', '01'), data);
+  data.explanations.choiceJa[2].glosses.pop();
+  const {explanations, ...base} = data;
+  assert.deepEqual(await readFixedWord2(env, 'target-head', '01'), base);
+});
+
 test('authenticated Word II reads only the ready range and rejects mismatched payloads',async()=>{
   const data=make();
   let payload=JSON.stringify(data);
