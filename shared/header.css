@@ -72,32 +72,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.works-page-title-with-icon {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.works-page-title-with-icon > svg {
-  flex: none;
-  color: var(--works-ink-3, #656a74);
-}
-.works-page-title-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .works-header-actions { display: flex; flex: 0 0 auto; align-items: center; flex-wrap: nowrap; gap: 6px; }
 .works-header .user-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
 .works-header [hidden] { display: none !important; }
 
-/* Every header control is a quiet 40px icon button with a 44px hit area. */
-.works-header-actions button,
-.works-header-actions .btn {
+/* Header geometry is independent of a service’s button presets. */
+.page-header.works-header .works-header-actions :is(button, .btn) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-sizing: border-box;
   min-width: 44px;
+  height: 44px;
   min-height: 44px;
   margin: 0;
   padding: 0;
@@ -107,6 +94,7 @@
   box-shadow: none !important;
   color: var(--works-ink-2, #4a5068) !important;
   font-size: 1.25rem;
+  line-height: 1;
   cursor: pointer;
   transition: background-color .15s ease, color .15s ease;
 }
@@ -115,12 +103,14 @@
 .works-header-actions button svg,
 .works-header-actions .btn svg,
 .works-header-actions .works-icon { width: 22px; height: 22px; }
+.page-header.works-header .works-header-actions .user-icon-btn { width: 44px; padding: 0; }
+.page-header.works-header .works-header-actions .user-icon-btn > svg { width: 22px; height: 22px; flex: none; }
 .works-header .user-icon-btn img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; }
 .works-header :is(a, button, select, summary):focus-visible { outline: 2px solid var(--works-accent, #4d5bd8); outline-offset: 2px; }
 
 /* ---------- Quick add ---------- */
 .works-quick { position: relative; flex-shrink: 0; }
-.works-header-actions .works-quick-add {
+.page-header.works-header .works-header-actions .works-quick-add {
   gap: 6px;
   min-width: 44px;
   padding: 0 14px 0 12px;
@@ -139,7 +129,7 @@ html body .works-header .works-header-actions .works-quick-add:is(:hover, :focus
 }
 html body .works-header .works-header-actions .works-quick-add:hover { filter: brightness(1.08); box-shadow: 0 4px 14px rgb(91 99 240 / .4) !important; }
 html body .works-header .works-header-actions .works-quick-add:active { filter: brightness(.96); }
-.works-header-actions .works-quick-add svg { width: 18px; height: 18px; }
+.page-header.works-header .works-header-actions .works-quick-add > svg { width: 18px; height: 18px; flex: none; }
 .works-quick-menu {
   position: absolute;
   top: calc(100% + 8px);
@@ -328,7 +318,7 @@ html body .works-header .works-header-actions .works-quick-add:active { filter: 
   .works-header .works-home > span:last-child { display: none; }
   .works-header:has(.works-page-title) .works-home { display: none; }
   .works-header-actions { gap: 2px; }
-  .works-header-actions .works-quick-add { width: 44px; padding: 0; }
+  .page-header.works-header .works-header-actions .works-quick-add { width: 44px; padding: 0; }
   .works-quick-add-label { display: none; }
 }
 

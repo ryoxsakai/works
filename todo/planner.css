@@ -715,7 +715,7 @@
   .planner-content .heading {
     padding-block: 14px;
   }
-  #new-task {
+  .todo-page main #new-task {
     display: none;
   }
   .bottom-tabs {

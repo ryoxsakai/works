@@ -90,24 +90,6 @@ body .todo-page .todo-main { background: var(--works-page); color: var(--works-i
   letter-spacing: .01em;
 }
 .todo-page #today-label, .todo-page .planner-content #today-label { margin: 2px 0 0; color: var(--works-ink-3); font-size: .82rem; font-weight: 400; }
-/* Header actions: secondary buttons (the gradient lives on the header's quick add). */
-.todo-page .heading-actions .btn,
-.todo-page .heading-actions button {
-  min-height: 36px;
-  height: 36px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--works-radius);
-  background: var(--works-surface);
-  box-shadow: var(--works-shadow-sm);
-  color: var(--works-ink-2);
-  font-size: .9rem;
-  font-weight: 600;
-}
-.todo-page .heading-actions .btn:hover,
-.todo-page .heading-actions button:hover { box-shadow: var(--works-shadow); color: var(--works-ink); }
-.todo-page .heading-actions #new-task { color: var(--works-accent); }
-
 /* ---------- Task list as one white card ---------- */
 .todo-page .planner-content #task-count {
   margin: 0 0 8px;

@@ -38,7 +38,7 @@ body.admission-bootstrap .admission-heading h2 {
   line-height: var(--works-service-title-height);
 }
 body.admission-bootstrap .admission-heading h2 :is(svg, .works-icon) { color: var(--works-ink-3); }
-body.admission-bootstrap :is(.admission-print, .admission-filter-open) {
+body.admission-bootstrap .admission-filter-open {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -55,21 +55,9 @@ body.admission-bootstrap :is(.admission-print, .admission-filter-open) {
   font-size: .88rem;
   font-weight: 600;
 }
-body.admission-bootstrap .admission-print {
-  inline-size: max-content;
-  block-size: auto;
-  min-block-size: 40px;
-  margin-inline-start: auto;
-}
-body.admission-bootstrap .admission-print > :is([data-works-icon], svg) { flex: none; }
+body.admission-bootstrap .admission-print { margin-inline-start: auto; }
 body.admission-bootstrap .admission-filter-open { color: var(--works-accent); }
-@media screen and (max-width: 730px), screen and (pointer: coarse) {
-  body.admission-bootstrap .admission-print {
-    min-inline-size: var(--works-service-action-touch-size);
-    min-block-size: var(--works-service-action-touch-size);
-  }
-}
-body.admission-bootstrap :is(.admission-print, .admission-filter-open):hover { background: var(--works-surface); box-shadow: var(--works-shadow); }
+body.admission-bootstrap .admission-filter-open:hover { background: var(--works-surface); box-shadow: var(--works-shadow); }
 body.admission-bootstrap .admission-filter-count { border-radius: 999px; background: var(--works-accent-strong); color: #fff; }
 body.admission-bootstrap .admission-filter-bar { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 0; border: 0; background: transparent; }
 body.admission-bootstrap .admission-filter-summary {
@@ -346,7 +334,7 @@ body.admission-bootstrap .admission-filter-actions button[type="submit"] {
 }
 body.admission-bootstrap .admission-filter-actions button[type="submit"]:hover { background: var(--works-accent-strong); }
 @media (pointer: coarse), (max-width: 640px) {
-  body.admission-bootstrap :is(.admission-print, .admission-filter-open, .admission-filter-reset, .admission-calendar-nav button) {
+  body.admission-bootstrap :is(.admission-filter-open, .admission-filter-reset, .admission-calendar-nav button) {
     min-height: 44px;
   }
   body.admission-bootstrap :is(.admission-filter-reset, .admission-calendar-nav button) { min-width: 44px; }

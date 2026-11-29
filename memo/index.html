@@ -15,11 +15,11 @@
   <script src="/shared/theme-init.js?v=1"></script>
   <link rel="stylesheet" href="/shared/styles.css?v=56">
   <link rel="stylesheet" href="/shared/task-ui.css?v=2">
-  <link rel="stylesheet" href="/shared/header.css?v=heading-ui-1"><link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin /><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&display=swap" /><link rel="stylesheet" href="/shared/works-design.css?v=heading-ui-1" />
+  <link rel="stylesheet" href="/shared/header.css?v=shared-controls-1"><link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin /><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&display=swap" /><link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-1" />
   <link rel="stylesheet" href="/shared/ui/memo-bootstrap.css?v=1">
   <link rel="stylesheet" href="/shared/ui/memo-tokens.css?v=1">
     <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
-  <link rel="stylesheet" href="/memo/memo.css?v=service-spacing-1">
+  <link rel="stylesheet" href="/memo/memo.css?v=shared-controls-1">
 
     <link rel="stylesheet" href="/shared/works-dialogs.css?v=fb98327c" />
   </head>
@@ -32,15 +32,15 @@
   </header>
   <main class="memo-main" hidden>
     <div class="memo-heading">
-      <div><h2 class="works-service-heading"><span class="works-heading-icon" data-works-icon="bx-note" aria-hidden="true"></span><span class="works-service-heading-label">メモ一覧</span></h2></div>
+      <div><h2><span class="works-service-heading-label">メモ一覧</span></h2></div>
       <nav class="memo-menu" aria-label="メモメニュー">
         <button class="memo-list-action" type="button" onclick="showAllMemos()" aria-label="すべてのメモ" title="すべてのメモ">
           <span data-works-icon="bx-note"></span>
         </button>
-        <button type="button" onclick="openCategoryModal()" aria-label="カテゴリ管理" title="カテゴリ管理" aria-haspopup="dialog">
+        <button type="button" class="works-heading-action" onclick="openCategoryModal()" aria-label="カテゴリ管理" title="カテゴリ管理" aria-haspopup="dialog">
           <span data-works-icon="memo-settings"></span><span class="menu-label">カテゴリ管理</span>
         </button>
-        <button class="memo-add-action" type="button" onclick="openMemoModal(null)" aria-label="新規メモ" title="新規メモ" aria-haspopup="dialog">
+        <button class="memo-add-action works-heading-action works-heading-action--accent" type="button" onclick="openMemoModal(null)" aria-label="新規メモ" title="新規メモ" aria-haspopup="dialog">
           <span data-works-icon="memo-new"></span><span class="menu-label">新規メモ</span>
         </button>
       </nav>
@@ -229,6 +229,6 @@
     class="fixed left-1/2 z-50 pointer-events-none bg-gray-800 text-white text-sm px-4 py-2.5 rounded-xl shadow-lg whitespace-nowrap max-w-xs truncate"
     style="top:1rem;transform:translateX(-50%) translateY(-120%);transition:transform 0.3s ease,opacity 0.3s ease;opacity:0"></div>
 
-  <script type="module" src="/shared/service-entry.mjs?v=heading-ui-1" data-service-app="/memo/app.js?v=service-shell-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=shared-controls-1" data-service-app="/memo/app.js?v=shared-controls-1"></script>
 </body>
 </html>

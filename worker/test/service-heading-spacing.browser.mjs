@@ -35,25 +35,39 @@ try {
       return route.continue();
     });
     try {
-      let accountGlyph;
+      let accountGlyph, headerGeometry;
       for (const [service, tabSelector, titleSelector] of services) {
         await page.goto(`${fixture.base}/${service}/`);
         const view = width <= 730 ? page.frameLocator("iframe:not([inert])") : page;
         const title = view.locator(`${titleSelector}:visible`);
         await expect(title).toBeVisible();
         const masthead = view.locator('.works-page-title');
-        const icon = masthead.locator(':scope > svg');
-        await expect(icon).toHaveCount(1);
-        await expect(icon).toHaveAttribute('aria-hidden', 'true');
-        const navIcon = view.locator(`.works-service-bar a[href="/${service}/"] svg`);
-        assert.equal(await icon.innerHTML(), await navIcon.innerHTML(), 'header and switcher reuse the same glyph');
+        await expect(masthead.locator('svg')).toHaveCount(0);
+        const geometry = await masthead.evaluate(el => {
+          const bar = el.closest('.works-header');
+          const size = el => {
+            const {width,height,top} = el.getBoundingClientRect();
+            const {paddingTop,paddingBottom,paddingLeft,paddingRight,lineHeight} = getComputedStyle(el);
+            return [width,height,top,paddingTop,paddingBottom,paddingLeft,paddingRight,lineHeight];
+          };
+          return {
+            header: size(bar),
+            account: size(bar.querySelector('.user-icon-btn')),
+            quick: size(bar.querySelector('.works-quick-add')),
+          };
+        });
+        assert.equal(geometry.header[1], 61);
+        assert.deepEqual(geometry.account.slice(0, 4), [44, 44, 8, '0px']);
+        assert.equal(geometry.quick[1], 44);
+        if (headerGeometry === undefined) headerGeometry = geometry;
+        assert.deepEqual(geometry, headerGeometry, `${service} at ${width}px shares the same masthead geometry`);
         const accountIcon = view.locator('.works-header .user-icon-btn > svg');
         await expect(accountIcon).toBeVisible();
         const glyph = (await accountIcon.innerHTML()).replace(/\s+/g, ' ').trim();
         if (accountGlyph === undefined) accountGlyph = glyph;
         assert.equal(glyph, accountGlyph, 'signed-in account fallback is the same in all five services');
-        assert.equal(Math.round((await accountIcon.boundingBox()).width), 22);
-        const titleLabel = masthead.locator('.works-page-title-label');
+        assert.equal(Math.round((await accountIcon.boundingBox()).width), 22, `${service} at ${width}px account icon`);
+        const titleLabel = masthead;
         await expect(titleLabel).toHaveText({
           tutor: '授業管理', material: '教材管理', admission: '入試管理', todo: 'ToDo', memo: 'メモ',
         }[service]);
@@ -79,12 +93,15 @@ try {
               overflow: document.documentElement.scrollWidth - innerWidth,
             };
           }, service);
-          const headingIcon = title.locator('.works-heading-icon');
-          await expect(headingIcon).toHaveAttribute('aria-hidden', 'true');
-          await expect(headingIcon).toBeVisible();
-          assert.equal(await headingIcon.evaluate(el => el.localName), 'svg');
-          assert.equal(Math.round((await headingIcon.boundingBox()).width), width <= 730 ? 17 : 20);
+          await expect(title.locator('svg,i')).toHaveCount(0);
           assert.ok(await title.locator('.works-service-heading-label').innerText());
+          const controls = await view.locator('main .works-heading-action:visible').evaluateAll((buttons, key) =>
+            buttons.filter(button => key !== 'memo' || getComputedStyle(button.closest('.memo-menu')).position !== 'fixed')
+              .map(button => {
+                const r = button.getBoundingClientRect(), c = getComputedStyle(button);
+                return { width:r.width, height:r.height, radius:c.borderRadius, imageFit:[...button.querySelectorAll('svg')].every(el=>el.getBoundingClientRect().width===18) };
+              }),service);
+          assert.ok(controls.every(x => x.height >= (width <= 730 ? 44 : 40) && x.width >= (width <= 730 ? 44 : 40) && x.radius === '8px' && x.imageFit), `${service} action sizes at ${width}px: ${JSON.stringify(controls)}`);
           const message = `${service} at ${width}px: ${JSON.stringify(layout)}`;
           assert.ok(Math.abs(layout.top - (width <= 730 ? 10 : 16)) < 1, message);
           assert.ok(Math.abs(layout.left - (width <= 730 ? 16 : Math.min(28, Math.max(16, width * 0.02)))) < 1, message);

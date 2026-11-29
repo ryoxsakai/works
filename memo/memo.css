@@ -12,7 +12,7 @@
 .memo-heading, .memo-card-actions { justify-content: space-between; }
 .memo-heading { align-items: flex-start; margin-bottom: var(--works-service-heading-gap); }
 .memo-heading h2 { margin: 0; font-size: var(--works-service-title-size); line-height: var(--works-service-title-height); font-weight: 700; }
-.memo-page .memo-menu button, .memo-page #empty-state button {
+.memo-page #empty-state button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -194,20 +194,21 @@
     background: var(--works-surface);
     box-shadow: var(--works-shadow-lg);
   }
-  .memo-page .memo-menu button {
+  body.memo-page main .memo-menu button:is(.works-heading-action, .memo-list-action):not([hidden]) {
     display: grid;
     place-items: center;
-    height: 48px;
+    inline-size: auto;
+    block-size: 48px;
     padding: 0;
     border-radius: 999px;
     background: transparent;
     color: var(--works-ink-3);
     box-shadow: none;
   }
-  .memo-page .memo-menu .memo-list-action { display: grid; }
-  .memo-page .memo-menu [aria-current="page"] { background: var(--works-ink); color: var(--works-surface); }
-  .memo-page .memo-menu .memo-add-action { background: var(--works-accent-soft); }
-  .memo-menu .works-icon { width: 24px; height: 24px; }
+  body.memo-page main .memo-menu button.memo-list-action[aria-current="page"]:not([hidden]) { background: var(--works-ink); color: var(--works-surface); }
+  body.memo-page main .memo-menu .memo-add-action.works-heading-action:not([hidden]) { background: var(--works-accent-soft); color: var(--works-accent); }
+  body.memo-page main .memo-menu button.works-heading-action:not([hidden]):hover { box-shadow: none; }
+  body.memo-page main .memo-menu button > .works-icon { width: 24px; height: 24px; }
   .memo-menu .menu-label { display: none; }
 }
 
