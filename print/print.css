@@ -1,17 +1,38 @@
-/* ===== テスト印刷: 画面(出題入力欄・プレビュー) ===== */
+/* Paper rules below intentionally do not inherit the screen component styling. */
+@media screen {
+  body.test-print-page .print-main {
+    max-width: none;
+    min-width: 0;
+    padding: var(--works-service-top) var(--works-service-gutter) 0;
+  }
+  .test-print-page .print-mode-tabs { flex-wrap: wrap; margin-block: 0 var(--works-service-heading-gap); border-radius: var(--works-radius); }
+  .test-print-page .works-heading-action:disabled { opacity: .55; }
+  .test-print-page .print-mode-tabs .page-tab-btn { min-height: var(--works-heading-action-size); }
+  .test-print-page .print-mode-tabs .page-tab-btn[aria-pressed="true"] {
+    background: var(--works-surface); color: var(--works-accent); box-shadow: var(--works-shadow-sm);
+  }
+  .test-print-page .preview-panel .panel-header { display: flex; align-items: center; justify-content: space-between; gap: var(--works-service-heading-gap); }
+  .test-print-page .panel-header h2 { margin: 0; font-size: var(--works-service-title-size); line-height: var(--works-service-title-height); }
+  .test-print-page .preview-meta { margin: 3px 0 0; }
+  .test-print-page :is(#action-error, #auth-error, .preview-meta):empty { display: none; }
+}
+@media screen and (max-width: 730px) {
+  .test-print-page .print-form :is(select, input[type="number"]) { font-size: 16px; }
+}
+
 
 .print-form,
 .preview-panel {
   margin-bottom: 1.25rem;
-  padding: 1rem 1.1rem;
-  background: var(--bg-elevated);
-  border-radius: 1.1rem;
-  box-shadow: var(--card-shadow);
+  padding: 16px;
+  background: var(--works-surface);
+  border-radius: var(--works-radius);
+  box-shadow: var(--works-shadow);
 }
 
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
   gap: 0.85rem 1rem;
   align-items: start;
 }
@@ -79,7 +100,7 @@
   gap: 0.5rem;
 }
 
-.field-actions .btn-primary {
+.field-actions .reshuffle-btn {
   align-self: flex-start;
   font-size: 0.85rem;
 }

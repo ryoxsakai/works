@@ -1,16 +1,16 @@
+// Works is light-only. The getTheme/setTheme API stays for existing callers,
+// but every page always resolves to the light theme.
 const STORAGE_KEY = "works_theme";
+try { localStorage.removeItem(STORAGE_KEY); } catch {}
 
-export function getTheme() {
-  const t = localStorage.getItem(STORAGE_KEY);
-  return t === "light" || t === "dark" ? t : "system";
+export function getTheme() { return "light"; }
+
+function applyTheme() {
+  document.documentElement.dataset.theme = "light";
+  document.documentElement.style.colorScheme = "light";
+  window.dispatchEvent(new CustomEvent("works-theme-change", { detail: "light" }));
 }
 
-export function setTheme(theme) {
-  if (theme === "light" || theme === "dark") {
-    localStorage.setItem(STORAGE_KEY, theme);
-    document.documentElement.dataset.theme = theme;
-  } else {
-    localStorage.removeItem(STORAGE_KEY);
-    delete document.documentElement.dataset.theme;
-  }
-}
+export function setTheme() { applyTheme(); }
+
+applyTheme();

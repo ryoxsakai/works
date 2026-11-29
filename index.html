@@ -1,43 +1,31 @@
 <!doctype html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Works</title>
-  <script>
-    (function () {
-      var t = localStorage.getItem("works_theme");
-      if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
-    })();
-  </script>
-  <link rel="apple-touch-icon" href="/shared/logo.png" />
-  <link rel="stylesheet" href="/shared/styles.css?v=41" />
-  <link
-    rel="stylesheet"
-    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
-    referrerpolicy="no-referrer"
-  />
+  <link rel="apple-touch-icon" href="/shared/logo.png">
+  <style>
+    body { margin:0; background:#f4f5f7; color:#191b22; font:16px system-ui,sans-serif; }
+    main { width:min(320px,85vw); margin:23vh auto; text-align:center; }
+    button { padding:12px 24px; border:0; border-radius:12px; background:#465bdd; color:white; font:inherit; }
+  </style>
 </head>
 <body>
-  <header class="page-header">
-    <h1><span class="page-header-icon"><i class="fa-solid fa-layer-group"></i></span> Works</h1>
-  </header>
-
-  <main>
-    <ul class="module-grid">
-      <li>
-        <a class="module-card" href="/tutor/">
-          <h2><i class="fa-solid fa-graduation-cap"></i> 授業管理</h2>
-          <p>生徒ごとの授業予定と進捗を管理します</p>
-        </a>
-      </li>
-      <li>
-        <a class="module-card" href="/print/">
-          <h2><i class="fa-solid fa-print"></i> テスト印刷</h2>
-          <p>単語・文法の小テストを作成して印刷します</p>
-        </a>
-      </li>
-    </ul>
-  </main>
+  <main hidden><h1>Works</h1><button type="button">Googleでログイン</button></main>
+  <script type="module">
+    import { lastService } from '/shared/resume-service.mjs?v=test-print-256-1';
+    import { signIn } from '/shared/auth.js?v=15';
+    let session;
+    try { session = localStorage.getItem('works_session_token'); } catch {}
+    if (session) location.replace(lastService());
+    else {
+      document.querySelector('main').hidden = false;
+      document.querySelector('button').onclick = () => {
+        try { localStorage.setItem('works_pending_destination', lastService()); } catch {}
+        signIn('/tutor/');
+      };
+    }
+  </script>
 </body>
 </html>

@@ -72,10 +72,13 @@ async function readGrammarBooks(env) {
 }
 
 async function readGrammarQuestions(env, params) {
-  const unitIds = (params.get("unit_ids") || "")
+  // D1 allows at most 100 bound parameters per statement.
+  const unitIds = [...new Set((params.get("unit_ids") || "")
     .split(",")
-    .map((s) => Number.parseInt(s, 10))
-    .filter(Number.isFinite);
+    .filter((s) => /^\d+$/.test(s))
+    .map(Number)
+    .filter((id) => id > 0 && Number.isSafeInteger(id)))];
+  if (unitIds.length > 100) throw Object.assign(new Error("単元は100件まで選択できます。"), { status: 400 });
   if (unitIds.length === 0) return [];
 
   const placeholders = unitIds.map(() => "?").join(",");

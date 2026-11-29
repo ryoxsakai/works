@@ -1,10 +1,11 @@
+import { setUserAvatar } from "../shared/avatar.mjs";
 import {
   watchAuth,
   signIn,
   signOutUser,
   getSessionToken,
   isStandaloneHomeScreenApp,
-} from "../shared/auth.js?v=11";
+} from "../shared/auth.js?v=15";
 
 const API_BASE = "/api";
 const STATE_KEY = "works_print_state";
@@ -41,7 +42,7 @@ function loadState() {
     mode: "word1",
     seed: newSeed(),
     word1: { book: "", from: "", to: "", count: 50, target: "all", direction: "spell", order: "seq", withAnswer: true },
-    grammar1: { book: "", units: [], count: 20, order: "seq", withAnswer: true },
+    grammar1: { book: "", units: null, count: 20, order: "seq", withAnswer: true },
   };
   try {
     const saved = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
@@ -202,7 +203,8 @@ function mountSheet(sheet) {
 
 function fitPreview() {
   const frames = els.preview.querySelectorAll(".sheet-frame");
-  const available = els.preview.clientWidth;
+  const style = getComputedStyle(els.preview);
+  const available = Math.max(1, els.preview.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
   frames.forEach((frame) => {
     const sheet = frame.firstElementChild;
     const scale = Math.min(1, available / sheet.offsetWidth);
@@ -425,7 +427,7 @@ async function initGrammarForm() {
   const s = state.grammar1;
   if (!grammarBooks.some((b) => String(b.id) === String(s.book))) {
     s.book = grammarBooks[0] ? String(grammarBooks[0].id) : "";
-    s.units = [];
+    s.units = null;
   }
   writeForm(els.grammarForm, s);
   renderUnitChecklist();
@@ -437,9 +439,8 @@ function renderUnitChecklist() {
   const list = els.grammarForm.querySelector(".unit-checklist");
   const units = book ? book.units : [];
   const valid = new Set(units.map((u) => String(u.id)));
-  s.units = s.units.map(String).filter((id) => valid.has(id));
-  // 未選択(初回・問題集を切り替えた直後)は全単元を選んだ状態から始める
-  if (s.units.length === 0) s.units = units.map((u) => String(u.id));
+  // null is the initial selection; [] is the user explicitly clearing all units.
+  s.units = Array.isArray(s.units) ? s.units.map(String).filter((id) => valid.has(id)) : units.map((u) => String(u.id));
   list.innerHTML = units
     .map(
       (u) => `<label><input type="checkbox" name="units" value="${u.id}" ${s.units.includes(String(u.id)) ? "checked" : ""} />
@@ -494,7 +495,7 @@ function writeForm(form, s) {
   for (const el of form.elements) {
     if (!el.name || !(el.name in s)) continue;
     if (el.type === "radio") el.checked = String(s[el.name]) === el.value;
-    else if (el.type === "checkbox") el.checked = Boolean(s[el.name]);
+    else if (el.type === "checkbox" && el.name !== "units") el.checked = Boolean(s[el.name]);
     else el.value = s[el.name] ?? "";
   }
 }
@@ -515,6 +516,7 @@ function readForm(form, s) {
 let renderToken = 0;
 async function render() {
   const token = ++renderToken;
+  els.printBtn.disabled = true;
   // API応答を待つ間に条件が変わった場合、古い応答でプレビューを上書きしない
   const isCurrent = () => token === renderToken;
   try {
@@ -532,12 +534,14 @@ async function render() {
 let renderTimer = null;
 function scheduleRender() {
   clearTimeout(renderTimer);
+  ++renderToken;
+  els.printBtn.disabled = true;
   renderTimer = setTimeout(render, 250);
 }
 
 function setMode(mode) {
   state.mode = mode;
-  els.modeTabs.forEach((btn) => btn.setAttribute("aria-selected", String(btn.dataset.mode === mode)));
+  els.modeTabs.forEach((btn) => btn.setAttribute("aria-pressed", String(btn.dataset.mode === mode)));
   document.querySelectorAll("[data-mode-panel]").forEach((panel) => {
     panel.hidden = panel.dataset.modePanel !== mode;
   });
@@ -570,7 +574,7 @@ els.grammarForm.addEventListener("input", (e) => {
   const s = state.grammar1;
   if (e.target.name === "book") {
     s.book = e.target.value;
-    s.units = [];
+    s.units = null;
     renderUnitChecklist();
   }
   if (e.target.name === "units") {
@@ -625,7 +629,8 @@ window.addEventListener("resize", () => {
 els.signInBtn.addEventListener("click", () => {
   els.authError.textContent = "";
   try {
-    signIn();
+    try { localStorage.setItem("works_pending_destination", "/print/"); } catch {}
+    signIn("/tutor/");
   } catch (err) {
     els.authError.textContent = err.message;
   }
@@ -643,11 +648,7 @@ watchAuth({
     els.signedIn.hidden = false;
     els.userBar.hidden = false;
     els.signOutBtn.title = `${user.email} (クリックでログアウト)`;
-    if (user.picture) {
-      els.userAvatar.src = user.picture;
-      els.userAvatar.hidden = false;
-      els.userAvatarFallback.hidden = true;
-    }
+    setUserAvatar(els.userAvatar, els.userAvatarFallback, user.picture);
     try {
       await Promise.all([initWordForm(), initGrammarForm()]);
     } catch (err) {

@@ -1,0 +1,464 @@
+/*
+ * 教材管理 (Works design, see DESIGN.md): grey page with white cards lifted by
+ * shadow, segmented tabs, quiet 20px titles, ghost icon actions, one gradient
+ * primary per screen (the header's quick add). Loaded last; visual layer only.
+ */
+body.material-bootstrap { background: var(--works-page); }
+body.material-bootstrap > main { max-width: none; margin: 0; padding: var(--works-service-top) var(--works-service-gutter) 48px; }
+
+/* ---------- Tabs: grey track, selected tab is a white face ---------- */
+body.material-bootstrap .material-page-tabs {
+  position: sticky;
+  top: calc(var(--works-header-height, 60px) + 12px);
+  z-index: 15;
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+  gap: 2px;
+  margin: 0 0 20px;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--works-radius);
+  background: var(--works-track);
+  box-shadow: none;
+}
+body.material-bootstrap .material-page-tabs .page-tab-btn {
+  flex: 0 0 auto;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: var(--works-radius-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--works-ink-2);
+  font-size: .9rem;
+  font-weight: 600;
+}
+body.material-bootstrap .material-page-tabs .page-tab-btn:hover { color: var(--works-ink); }
+body.material-bootstrap .material-page-tabs .page-tab-btn[aria-selected="true"] {
+  background: var(--works-surface);
+  box-shadow: var(--works-shadow-sm);
+  color: var(--works-ink);
+}
+
+/* ---------- Panels sit directly on the grey page ---------- */
+body.material-bootstrap .material-panel {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+body.material-bootstrap .material-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+  min-height: 0;
+  margin: 0 0 var(--works-service-heading-gap);
+  padding: 0;
+}
+body.material-bootstrap .material-heading .eyebrow {
+  margin: 0 0 2px;
+  background: none;
+  color: var(--works-ink-3);
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+body.material-bootstrap .material-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--works-ink);
+  font-size: var(--works-service-title-size);
+  font-weight: 700;
+  line-height: var(--works-service-title-height);
+}
+body.material-bootstrap .material-heading h2 :is(i, svg, .works-icon) { color: var(--works-ink-3); }
+body.material-bootstrap .material-count { color: var(--works-ink-3); font-size: .82rem; font-weight: 600; }
+
+/* Secondary buttons: white face, light shadow (the gradient lives in the header). */
+body.material-bootstrap .material-upload-start {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--works-radius);
+  background: var(--works-surface);
+  box-shadow: var(--works-shadow-sm);
+  color: var(--works-accent);
+  font-size: .88rem;
+  font-weight: 600;
+}
+body.material-bootstrap .material-upload-start:hover:not(:disabled) { box-shadow: var(--works-shadow); }
+body.material-bootstrap .material-upload-start:disabled { color: var(--works-ink-3); box-shadow: none; background: transparent; }
+
+/* The inline "ファイルを選択" keeps its own label swap; only restyle the surface. */
+body.material-bootstrap .material-inline-upload-action {
+  border: 0;
+  border-radius: var(--works-radius);
+  background: var(--works-surface);
+  box-shadow: var(--works-shadow-sm);
+  color: var(--works-accent);
+}
+
+/* Breadcrumb: quiet text links, current folder in ink. */
+body.material-bootstrap .material-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0 0 12px; }
+body.material-bootstrap .material-breadcrumb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--works-radius);
+  background: transparent;
+  box-shadow: none;
+  color: var(--works-ink-2);
+  font-size: .9rem;
+  font-weight: 600;
+}
+body.material-bootstrap .material-breadcrumb-btn:hover { background: var(--works-hover); color: var(--works-ink); }
+body.material-bootstrap .material-breadcrumb-btn:last-of-type { color: var(--works-ink); }
+
+/* Search: white field with a thin line. */
+body.material-bootstrap .material-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 0 0 12px;
+}
+/* The label is the visible field (the legacy input inside it is borderless). */
+body.material-bootstrap .material-search {
+  min-height: 40px;
+  border: 1px solid var(--works-input-line) !important;
+  border-radius: var(--works-radius) !important;
+  background: var(--works-surface) !important;
+}
+body.material-bootstrap .material-search:focus-within { border-color: var(--works-accent) !important; box-shadow: var(--works-focus) !important; }
+body.material-bootstrap .material-search input {
+  width: 100%;
+  min-height: 38px;
+  padding-left: 40px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--works-ink);
+}
+body.material-bootstrap .material-search input:focus { outline: none; box-shadow: none; }
+body.material-bootstrap .material-search > :is(i, svg, .works-icon) { position: absolute; left: 12px; color: var(--works-ink-3); pointer-events: none; }
+
+/* Upload area: a dashed drop target is the one place a dashed line belongs. */
+body.material-bootstrap .material-inline-dropzone {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px dashed var(--works-line-strong);
+  border-radius: var(--works-radius-lg);
+  background: transparent;
+  box-shadow: none;
+}
+body.material-bootstrap .material-inline-dropzone:hover { border-color: var(--works-accent); background: rgb(255 255 255 / .6); }
+body.material-bootstrap .material-dropzone-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--works-radius);
+  background: var(--works-accent-soft);
+  color: var(--works-accent);
+}
+body.material-bootstrap .material-inline-upload-copy strong { color: var(--works-ink); font-size: .92rem; font-weight: 600; }
+body.material-bootstrap .material-inline-upload-copy small { color: var(--works-ink-3); }
+
+/* ---------- Folders: one white card each, ghost actions inside ---------- */
+body.material-bootstrap .material-folder-grid { gap: 12px; margin: 0 0 20px; }
+body.material-bootstrap .material-folder-card {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 10px 4px 6px;
+  border: 0;
+  border-radius: var(--works-radius-lg);
+  background: var(--works-surface);
+  box-shadow: var(--works-shadow);
+}
+body.material-bootstrap .material-folder-card .material-folder-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--works-radius);
+  background: transparent;
+  box-shadow: none;
+  color: var(--works-ink);
+}
+body.material-bootstrap .material-folder-card .material-folder-open:hover { background: var(--works-hover); }
+body.material-bootstrap .material-folder-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--works-radius);
+  background: var(--works-accent-soft);
+  color: var(--works-accent);
+}
+body.material-bootstrap .material-folder-copy strong { color: var(--works-ink); font-size: .95rem; font-weight: 600; }
+body.material-bootstrap .material-folder-copy small { color: var(--works-ink-3); }
+
+/* Ghost icon buttons everywhere (rename, delete, view, download, open). */
+body.material-bootstrap .material-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--works-radius);
+  background: transparent;
+  box-shadow: none;
+  color: var(--works-ink-3);
+}
+body.material-bootstrap .material-icon-btn:hover { background: var(--works-hover); color: var(--works-ink); }
+body.material-bootstrap :is(.material-folder-card, .material-file-item) > .material-drag-handle {
+  margin-inline: 0;
+  color: var(--works-ink-3);
+}
+body.material-bootstrap .material-folder-card > .material-icon-btn { margin-inline-end: 0; }
+
+/* ---------- Files: one white card, rows divided by lines ---------- */
+body.material-bootstrap .material-file-section { margin: 0; padding: 0; border: 0; }
+body.material-bootstrap .material-file-heading { margin: 0 0 8px; padding: 0 2px; border: 0; }
+body.material-bootstrap .material-file-heading h3 { color: var(--works-ink-2); font-size: .82rem; font-weight: 700; letter-spacing: .04em; }
+body.material-bootstrap .material-file-list:not(:empty) {
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--works-radius-lg);
+  background: var(--works-surface);
+  box-shadow: var(--works-shadow);
+}
+body.material-bootstrap .material-file-item {
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 10px 8px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--works-line);
+  border-radius: 0;
+  background: var(--works-surface);
+  box-shadow: none;
+}
+body.material-bootstrap .material-file-item:last-child { border-bottom: 0; }
+body.material-bootstrap .material-file-item:hover { background: #fafbfc; }
+body.material-bootstrap .material-file-info strong,
+body.material-bootstrap .material-file-copy strong { color: var(--works-ink); font-size: .95rem; font-weight: 600; }
+body.material-bootstrap .material-file-info small,
+body.material-bootstrap .material-file-copy small { color: var(--works-ink-3); font-size: .8rem; }
+body.material-bootstrap .material-file-actions { display: flex; flex-wrap: nowrap; gap: 0; }
+body.material-bootstrap .material-empty {
+  padding: 32px 16px;
+  border: 0;
+  border-radius: var(--works-radius-lg);
+  background: var(--works-surface);
+  box-shadow: var(--works-shadow);
+  color: var(--works-ink-3);
+}
+
+/* ---------- Tree search and tags ---------- */
+body.material-bootstrap .material-tree-help { margin: 0 0 12px; color: var(--works-ink-3); font-size: .82rem; }
+body.material-bootstrap #material-tree,
+body.material-bootstrap #material-tags:not(:empty) {
+  padding: 8px;
+  border: 0;
+  border-radius: var(--works-radius-lg);
+  background: var(--works-surface);
+  box-shadow: var(--works-shadow);
+}
+body.material-bootstrap .material-tree-root-heading {
+  margin: 8px 8px 4px;
+  padding: 0;
+  border: 0;
+  color: var(--works-ink-2);
+  font-size: .82rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+body.material-bootstrap .material-tree-folder > summary,
+body.material-bootstrap .material-tree-file {
+  min-height: 44px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--works-radius);
+  background: transparent;
+  box-shadow: none;
+  color: var(--works-ink);
+}
+body.material-bootstrap .material-tree-folder > summary:hover,
+body.material-bootstrap .material-tree-file:hover { background: var(--works-hover); }
+body.material-bootstrap .material-tree-children { border-left: 1px solid var(--works-line); }
+body.material-bootstrap .material-tree-folder-copy strong,
+body.material-bootstrap .material-tree-file-copy strong { color: var(--works-ink); font-weight: 600; }
+body.material-bootstrap :is(.material-tree-folder-copy, .material-tree-file-copy) small,
+body.material-bootstrap .material-tree-branch-empty { color: var(--works-ink-3); }
+
+/* ---------- Dialogs ---------- */
+body.material-bootstrap .app-modal { border: 0; border-radius: var(--works-radius-lg); box-shadow: var(--works-shadow-lg); }
+body.material-bootstrap .app-modal .modal-header h2 { color: var(--works-ink); font-size: 18px; font-weight: 700; }
+body.material-bootstrap .material-dialog-field input {
+  border: 1px solid var(--works-input-line);
+  border-radius: var(--works-radius);
+  background: var(--works-surface);
+}
+body.material-bootstrap .material-dialog-field input:focus { border-color: var(--works-accent); box-shadow: var(--works-focus); outline: none; }
+/* In a dialog, the submit is the one primary action. */
+body.material-bootstrap .material-dialog-actions .btn-primary {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--works-gradient);
+  box-shadow: 0 2px 10px rgb(91 99 240 / .28);
+  color: #fff;
+  font-weight: 700;
+}
+
+/* ---------- Phones ---------- */
+@media (max-width: 640px) {
+  /* Same floating, icon-only bar as 授業管理 (labels stay for screen readers). */
+  body.material-bootstrap > main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  body.material-bootstrap .material-page-tabs {
+    position: fixed;
+    top: auto;
+    right: 16px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 16px;
+    z-index: 35;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    width: auto;
+    max-width: 360px;
+    margin: 0 auto;
+    padding: 6px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / .96);
+    box-shadow: 0 0 0 1px rgb(16 18 24 / .04), 0 8px 24px rgb(16 18 24 / .14), 0 2px 6px rgb(16 18 24 / .08);
+  }
+  body.material-bootstrap .material-page-tabs .page-tab-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    min-height: 48px;
+    padding: 0;
+    border-radius: 999px;
+    color: var(--works-ink-3);
+    font-size: 0;
+    line-height: 0;
+  }
+  body.material-bootstrap .material-page-tabs .page-tab-btn :is(i, svg, .works-icon) { width: 24px; height: 24px; font-size: 24px; line-height: 24px; }
+  body.material-bootstrap .material-page-tabs .page-tab-btn[aria-selected="true"] {
+    background: var(--works-ink);
+    box-shadow: 0 2px 6px rgb(16 18 24 / .2);
+    color: #fff;
+  }
+  body.material-bootstrap .material-file-item { flex-wrap: nowrap; }
+  /* The folder buttons are 44px wide and file buttons 32px. Align their centers. */
+  body.material-bootstrap .material-folder-card { padding-inline-end: 4px; }
+  body.material-bootstrap .material-file-actions .material-icon-btn { min-width: 32px; width: 32px; }
+}
+@media print {
+  body.material-bootstrap .material-file-list,
+  body.material-bootstrap .material-folder-card { box-shadow: none; }
+}
+
+/* Native dialog shell: bounded viewport, fixed header, independently scrolling
+ * contents. Leave native focus trapping, Escape and all write handlers intact. */
+body.material-bootstrap dialog.app-modal {
+  width: min(480px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  background: var(--works-surface);
+  color: var(--works-ink);
+}
+body.material-bootstrap dialog.app-modal[open] { display: flex; flex-direction: column; }
+body.material-bootstrap .app-modal .modal-header {
+  flex: 0 0 auto;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--works-line);
+  background: var(--works-surface);
+}
+body.material-bootstrap .app-modal .modal-header h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+body.material-bootstrap .app-modal .modal-header h2 > span { min-width: 0; }
+body.material-bootstrap .app-modal .modal-header h2 :is(i, svg) { flex-shrink: 0; color: var(--works-ink-3); }
+body.material-bootstrap .app-modal :is(.modal-close, .material-preview-actions button) {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--works-radius);
+  background: transparent;
+  box-shadow: none;
+  color: var(--works-ink-3);
+}
+body.material-bootstrap .app-modal :is(.modal-close, .material-preview-actions button):hover { color: var(--works-ink); background: var(--works-hover); }
+body.material-bootstrap .material-preview-actions { flex: 0 0 auto; }
+body.material-bootstrap .app-modal .modal-tab-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+body.material-bootstrap .material-dialog-field > span { color: var(--works-ink-3); font-size: .82rem; font-weight: 700; }
+body.material-bootstrap .material-dialog-field small { color: var(--works-ink-3); }
+body.material-bootstrap .material-dialog-actions .btn-primary { min-height: 44px; }
+body.material-bootstrap .material-dialog-error {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 0;
+  border-radius: var(--works-radius);
+  background: var(--works-surface-sunken);
+  color: var(--works-ink);
+  font-size: .9rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+body.material-bootstrap dialog.material-preview-modal {
+  width: min(960px, calc(100vw - 32px)) !important;
+}
+body.material-bootstrap .material-preview-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overscroll-behavior: contain;
+}
+body.material-bootstrap .material-text-preview { min-height: 0; }

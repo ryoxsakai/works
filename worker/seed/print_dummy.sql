@@ -1,14 +1,10 @@
--- テスト印刷のダミーデータ(単語50件・文法50題)。
--- 何度実行しても同じ状態になるよう、先に同名のダミー問題集を削除してから入れ直す。
--- 本番データとは名前で区別しているため、本番データには影響しない。
+-- テスト印刷のダミーデータ（単語50件・文法50題）。
+-- このデータ専用の識別名を使い、既存行は一切更新・削除しない。
+-- 旧スクリプトのデータを含め、実行前に同名の問題集・単元が重複していないことを確認する。
 
-DELETE FROM word_entries WHERE book_id IN (SELECT id FROM word_books WHERE name = 'ダミー英単語帳');
-DELETE FROM word_books WHERE name = 'ダミー英単語帳';
-DELETE FROM grammar_questions WHERE unit_id IN (SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集');
-DELETE FROM grammar_units WHERE book_id IN (SELECT id FROM grammar_books WHERE name = 'ダミー英文法問題集');
-DELETE FROM grammar_books WHERE name = 'ダミー英文法問題集';
-
-INSERT INTO word_books (name, sort_order) VALUES ('ダミー英単語帳', 0);
+INSERT INTO word_books (name, sort_order)
+SELECT 'ダミー英単語帳', 0
+WHERE NOT EXISTS (SELECT 1 FROM word_books WHERE name = 'ダミー英単語帳');
 INSERT INTO word_entries (book_id, no, sub_no, kind, headword, meaning, example, example_meaning) VALUES
   ((SELECT id FROM word_books WHERE name = 'ダミー英単語帳'), 1, 0, 'word', 'decide', 'を決める', 'She decided to study abroad next year.', '彼女は来年留学することに決めた。'),
   ((SELECT id FROM word_books WHERE name = 'ダミー英単語帳'), 1, 1, 'word', 'decision', '決定、決心', 'It was a difficult decision for him.', 'それは彼にとって難しい決断だった。'),
@@ -59,14 +55,32 @@ INSERT INTO word_entries (book_id, no, sub_no, kind, headword, meaning, example,
   ((SELECT id FROM word_books WHERE name = 'ダミー英単語帳'), 40, 0, 'idiom', 'come up with ~', '~を思いつく', 'She came up with a good idea.', '彼女は良い考えを思いついた。'),
   ((SELECT id FROM word_books WHERE name = 'ダミー英単語帳'), 41, 0, 'idiom', 'make up one''s mind', '決心する', 'I made up my mind to study medicine.', '私は医学を学ぶ決心をした。'),
   ((SELECT id FROM word_books WHERE name = 'ダミー英単語帳'), 42, 0, 'idiom', 'as a result', 'その結果', 'He practiced hard. As a result, he won the race.', '彼は懸命に練習した。その結果、レースに勝った。'),
-  ((SELECT id FROM word_books WHERE name = 'ダミー英単語帳'), 43, 0, 'idiom', 'be interested in ~', '~に興味がある', 'My brother is interested in science.', '兄は科学に興味がある。');
+  ((SELECT id FROM word_books WHERE name = 'ダミー英単語帳'), 43, 0, 'idiom', 'be interested in ~', '~に興味がある', 'My brother is interested in science.', '兄は科学に興味がある。')
+ON CONFLICT (book_id, no, sub_no) DO NOTHING;
 
-INSERT INTO grammar_books (name, sort_order) VALUES ('ダミー英文法問題集', 0);
-INSERT INTO grammar_units (book_id, name, sort_order) VALUES ((SELECT id FROM grammar_books WHERE name = 'ダミー英文法問題集'), '時制', 0);
-INSERT INTO grammar_units (book_id, name, sort_order) VALUES ((SELECT id FROM grammar_books WHERE name = 'ダミー英文法問題集'), '助動詞', 1);
-INSERT INTO grammar_units (book_id, name, sort_order) VALUES ((SELECT id FROM grammar_books WHERE name = 'ダミー英文法問題集'), '不定詞', 2);
-INSERT INTO grammar_units (book_id, name, sort_order) VALUES ((SELECT id FROM grammar_books WHERE name = 'ダミー英文法問題集'), '動名詞', 3);
-INSERT INTO grammar_units (book_id, name, sort_order) VALUES ((SELECT id FROM grammar_books WHERE name = 'ダミー英文法問題集'), '関係詞', 4);
+INSERT INTO grammar_books (name, sort_order)
+SELECT 'ダミー英文法問題集', 0
+WHERE NOT EXISTS (SELECT 1 FROM grammar_books WHERE name = 'ダミー英文法問題集');
+INSERT INTO grammar_units (book_id, name, sort_order)
+SELECT b.id, '時制', 0 FROM grammar_books b
+WHERE b.name = 'ダミー英文法問題集'
+  AND NOT EXISTS (SELECT 1 FROM grammar_units u WHERE u.book_id = b.id AND u.name = '時制');
+INSERT INTO grammar_units (book_id, name, sort_order)
+SELECT b.id, '助動詞', 1 FROM grammar_books b
+WHERE b.name = 'ダミー英文法問題集'
+  AND NOT EXISTS (SELECT 1 FROM grammar_units u WHERE u.book_id = b.id AND u.name = '助動詞');
+INSERT INTO grammar_units (book_id, name, sort_order)
+SELECT b.id, '不定詞', 2 FROM grammar_books b
+WHERE b.name = 'ダミー英文法問題集'
+  AND NOT EXISTS (SELECT 1 FROM grammar_units u WHERE u.book_id = b.id AND u.name = '不定詞');
+INSERT INTO grammar_units (book_id, name, sort_order)
+SELECT b.id, '動名詞', 3 FROM grammar_books b
+WHERE b.name = 'ダミー英文法問題集'
+  AND NOT EXISTS (SELECT 1 FROM grammar_units u WHERE u.book_id = b.id AND u.name = '動名詞');
+INSERT INTO grammar_units (book_id, name, sort_order)
+SELECT b.id, '関係詞', 4 FROM grammar_books b
+WHERE b.name = 'ダミー英文法問題集'
+  AND NOT EXISTS (SELECT 1 FROM grammar_units u WHERE u.book_id = b.id AND u.name = '関係詞');
 
 -- 時制
 INSERT INTO grammar_questions (unit_id, no, type, question, choices, answer, explanation) VALUES
@@ -81,7 +95,8 @@ I (　　)(　　)(　　)(　　) three years.', '["have", "English", "for", "s
   ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '時制'), 8, 'error', 'He [u]has visited[/u] Kyoto [u]last[/u] year [u]with[/u] his [u]family[/u].', NULL, '① has visited → visited', 'last year など明確な過去を表す語句は現在完了形と一緒に使えない。'),
   ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '時制'), 9, 'fill', '次の文の（　　）に適切な語を入れなさい。
 The train (　　) at 9:00 tomorrow morning.（leave を適切な形に）', NULL, 'leaves', '時刻表など確定した未来の予定は現在形で表せる。'),
-  ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '時制'), 10, 'choice', 'This time next week, I (　　) on the beach in Okinawa.', '["lie", "will be lying", "have lain", "lay"]', '2', '未来のある時点で進行中の動作は未来進行形。');
+  ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '時制'), 10, 'choice', 'This time next week, I (　　) on the beach in Okinawa.', '["lie", "will be lying", "have lain", "lay"]', '2', '未来のある時点で進行中の動作は未来進行形。')
+ON CONFLICT (unit_id, no) DO NOTHING;
 
 -- 助動詞
 INSERT INTO grammar_questions (unit_id, no, type, question, choices, answer, explanation) VALUES
@@ -96,7 +111,8 @@ He (　　)(　　)(　　) surprised at the news.', '["been", "may", "have"]', 
   ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '助動詞'), 18, 'error', 'You [u]had better[/u] [u]not to[/u] eat [u]too much[/u] [u]before[/u] bed.', NULL, '② not to → not', 'had better の否定は had better not + 動詞の原形。'),
   ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '助動詞'), 19, 'fill', '次の文の（　　）に適切な語を入れなさい。
 (　　) I open the window? ― Sure, go ahead.', NULL, 'Shall（May も可）', 'Shall I ~? で「~しましょうか」と申し出る表現。'),
-  ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '助動詞'), 20, 'choice', 'There (　　) to be a big tree in front of the station.', '["used", "was used", "use", "is used"]', '1', 'used to do で「以前は~だった(今は違う)」。');
+  ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '助動詞'), 20, 'choice', 'There (　　) to be a big tree in front of the station.', '["used", "was used", "use", "is used"]', '1', 'used to do で「以前は~だった(今は違う)」。')
+ON CONFLICT (unit_id, no) DO NOTHING;
 
 -- 不定詞
 INSERT INTO grammar_questions (unit_id, no, type, question, choices, answer, explanation) VALUES
@@ -111,7 +127,8 @@ I (　　)(　　)(　　)(　　) the book.', '["read", "asked", "to", "him"]',
   ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '不定詞'), 28, 'error', 'I [u]went[/u] to the station [u]for[/u] [u]meet[/u] my uncle [u]yesterday[/u].', NULL, '② for → to', '目的を表すのは副詞的用法の to 不定詞。for + 動詞の原形は不可。'),
   ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '不定詞'), 29, 'fill', '次の文の（　　）に適切な語を入れなさい。
 I don''t know what (　　) do next.', NULL, 'to', '疑問詞 + to do で「何を~すべきか」。'),
-  ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '不定詞'), 30, 'choice', 'Let me (　　) you with your bag.', '["help", "to help", "helping", "helped"]', '1', '使役動詞 let + 目的語 + 原形不定詞。');
+  ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '不定詞'), 30, 'choice', 'Let me (　　) you with your bag.', '["help", "to help", "helping", "helped"]', '1', '使役動詞 let + 目的語 + 原形不定詞。')
+ON CONFLICT (unit_id, no) DO NOTHING;
 
 -- 動名詞
 INSERT INTO grammar_questions (unit_id, no, type, question, choices, answer, explanation) VALUES
@@ -126,7 +143,8 @@ This movie (　　)(　　)(　　)(　　) times.', '["is", "many", "worth", "w
   ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '動名詞'), 38, 'error', '[u]Thank[/u] you [u]for[/u] [u]invite[/u] me to [u]your[/u] party.', NULL, '③ invite → inviting', '前置詞の後ろは動名詞。'),
   ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '動名詞'), 39, 'fill', '次の文の（　　）に適切な語を入れなさい。
 It is no use (　　) over spilt milk.（cry を適切な形に）', NULL, 'crying', 'It is no use ~ing で「~しても無駄だ」。'),
-  ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '動名詞'), 40, 'choice', 'How about (　　) out for dinner tonight?', '["go", "to go", "going", "went"]', '3', 'How about ~ing? で「~するのはどうですか」。');
+  ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '動名詞'), 40, 'choice', 'How about (　　) out for dinner tonight?', '["go", "to go", "going", "went"]', '3', 'How about ~ing? で「~するのはどうですか」。')
+ON CONFLICT (unit_id, no) DO NOTHING;
 
 -- 関係詞
 INSERT INTO grammar_questions (unit_id, no, type, question, choices, answer, explanation) VALUES
@@ -141,4 +159,5 @@ This is the key (　　)(　　)(　　)(　　) for.', '["was", "I", "looking",
   ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '関係詞'), 48, 'error', 'The woman [u]which[/u] lives [u]next door[/u] [u]is[/u] a [u]famous[/u] singer.', NULL, '① which → who', '先行詞が人で主格の関係代名詞は who (that)。'),
   ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '関係詞'), 49, 'fill', '次の文の（　　）に適切な語を入れなさい。
 This is the reason (　　) I was late.', NULL, 'why', '理由を表す先行詞 reason + 関係副詞 why。'),
-  ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '関係詞'), 50, 'choice', 'You can invite (　　) wants to come.', '["whoever", "whatever", "whichever", "however"]', '1', '複合関係代名詞 whoever「~する人は誰でも」。');
+  ((SELECT u.id FROM grammar_units u JOIN grammar_books b ON b.id = u.book_id WHERE b.name = 'ダミー英文法問題集' AND u.name = '関係詞'), 50, 'choice', 'You can invite (　　) wants to come.', '["whoever", "whatever", "whichever", "however"]', '1', '複合関係代名詞 whoever「~する人は誰でも」。')
+ON CONFLICT (unit_id, no) DO NOTHING;
