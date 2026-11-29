@@ -114,6 +114,10 @@ try {
     const ids=(no,series)=>sample(no,series).sections.flatMap(s=>s.questions).map(q=>String(q.no).padStart(3,'0'));
     async function verify(no, withAnswer, series=basicKey) {
       await expect(print).toBeEnabled();
+      await expect(page.locator('.preview-meta')).not.toContainText(/枚/);
+      const sheetCount=await page.locator('.sheet-frame').count();
+      await expect(page.locator('.sheet-footer')).toHaveText(Array(sheetCount).fill('担当：酒井'));
+      await expect(page.locator('.sheet-page')).toHaveCount(0);
       await expect(page.locator('#preview')).not.toContainText(hiddenAttribution);
       await expect(page.locator('.fixed-attribution')).toHaveCount(0);
       await expect(numbers).toHaveText(ids(no,series));
