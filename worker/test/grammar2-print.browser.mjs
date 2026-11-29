@@ -158,6 +158,28 @@ try {
       assert.equal(await page.locator('.fixed-columns img').count(),0);
       assert.ok(await page.locator('.fixed-column').evaluateAll(cols=>cols.every(el=>el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1)));
       assert.ok((await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth))<=1);
+      const expectedHeadings = {
+        [basicKey]: ['ランダム総点検', `基礎編 Test ${no}`],
+        [advancedKey]: ['ランダム総点検', `難関大編 Test ${no}`],
+        [finalStandardKey]: ['英文法ファイナル', `標準編 Test ${no}`],
+        [finalAdvancedKey]: ['英文法ファイナル', `難関大編 Test ${no}`],
+        'j-grammar-a': ['Jシリーズ英文法', `A問題 ${J_GRAMMAR_UNITS.get(no)}`],
+        'j-grammar-b': ['Jシリーズ英文法', `B問題 ${J_GRAMMAR_UNITS.get(no)}`],
+        'j-grammar-c': ['Jシリーズ英文法', `C問題 ${J_GRAMMAR_UNITS.get(no)}`],
+        [GRAMMAR_1000_KEY]: ['英文法・語法 1000', `Unit ${no}`],
+      };
+      const [title, subtitle] = expectedHeadings[series];
+      const titleElements = page.locator('.sheet-title');
+      const titleRows = await titleElements.evaluateAll(elements => elements.map(el => {
+        const heading = el.querySelector('h1');
+        const detail = el.querySelector('p');
+        return {
+          title: heading.firstChild.textContent.trim(),
+          subtitle: detail.textContent,
+          smaller: parseFloat(getComputedStyle(detail).fontSize) < parseFloat(getComputedStyle(heading).fontSize),
+        };
+      }));
+      assert.deepEqual(titleRows, Array.from({length:sheetCount},()=>({title,subtitle,smaller:true})));
       const test=sample(no,series);
       const headings=test.sections.map(sec=>sec.label || `大問 ${sec.position}`);
       await expect(page.locator('.fixed-section-title strong')).toHaveText(withAnswer ? headings.concat(headings) : headings);
@@ -230,7 +252,7 @@ try {
     // Same test number, different source: verify no cached basic test can replace advanced.
     await seriesSelect.selectOption(advancedKey);
     await verify('10',false,advancedKey);
-    await expect(page.locator('.sheet-title').first()).toContainText('ランダム総点検 難関大編');
+    await expect(page.locator('.sheet-title p').first()).toHaveText('難関大編 Test 10');
     assert.ok(seen.some(([series,no])=>series===advancedKey&&no==='10'));
     await select.selectOption('01');
     await answer.check();
