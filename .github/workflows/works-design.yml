@@ -28,11 +28,13 @@ on:
       - 'memo/**'
       - 'print/**'
       - 'worker/src/print.js'
+      - 'worker/src/print-fixed-grammar.js'
       - 'worker/seed/*print*'
       - 'worker/migrations/000*_print*.sql'
       - 'worker/migrations/0002_test_print.sql'
       - 'worker/test/print-api.test.mjs'
       - 'worker/test/test-print.browser.mjs'
+      - 'worker/test/grammar2-print.browser.mjs'
 
 permissions:
   contents: read
@@ -85,3 +87,4 @@ jobs:
         run: |
           node --test worker/test/print-api.test.mjs
           node worker/test/test-print.browser.mjs
+          node worker/test/grammar2-print.browser.mjs

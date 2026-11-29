@@ -13,6 +13,11 @@ const STATE_KEY = "works_print_state";
 const ROWS_PER_COLUMN = 25;
 const WORD_MAX = 100;
 const GRAMMAR_MAX = 100;
+const FIXED_GRAMMAR_SERIES = new Map([
+  ["random-review-basic", "ランダム総点検 基礎編"],
+  ["random-review-advanced", "ランダム総点検 難関大編"],
+]);
+const DEFAULT_GRAMMAR_SERIES = FIXED_GRAMMAR_SERIES.keys().next().value;
 const FIXED_TESTS = Array.from({ length: 10 }, (_, i) => String(i + 1).padStart(2, "0"));
 const CIRCLED = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
 
@@ -45,7 +50,7 @@ function loadState() {
     mode: "word1",
     word1: { seed: newSeed(), book: "", scopes: {}, scope: "range", sections: null, from: "", to: "", count: 50, target: "all", direction: "spell", order: "seq", withAnswer: true },
     grammar1: { seed: newSeed(), book: "", units: null, count: 20, order: "seq", withAnswer: true },
-    grammar2: { test: "01", paper: "A4", withAnswer: true },
+    grammar2: { series: DEFAULT_GRAMMAR_SERIES, test: "01", paper: "A4", withAnswer: true },
   };
   try {
     const saved = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
@@ -606,9 +611,13 @@ async function renderGrammar(isCurrent) {
 let currentFixedBundle = null;
 function initGrammar2Form() {
   const s = state.grammar2;
+  if (!FIXED_GRAMMAR_SERIES.has(s.series)) s.series = DEFAULT_GRAMMAR_SERIES;
   if (!FIXED_TESTS.includes(s.test)) s.test = "01";
   if (s.paper !== "A3") s.paper = "A4";
   if (typeof s.withAnswer !== "boolean") s.withAnswer = true;
+  els.grammar2Form.elements.series.replaceChildren(
+    ...Array.from(FIXED_GRAMMAR_SERIES, ([id, name]) => new Option(name, id)),
+  );
   els.grammar2Form.elements.test.replaceChildren(...FIXED_TESTS.map((no) => new Option(`Test ${no}`, no)));
   writeForm(els.grammar2Form, s);
 }
@@ -621,13 +630,14 @@ function fixedQuestion(q) {
   col.append(h("div", "g-question", formatQuestionText(q.stem, q.kind.startsWith("error_"))));
   if (q.kind === "choice") {
     const longChoices = q.options.some(choice => choice.length > 14);
-    const choices = h("div", longChoices ? "g-choices is-long" : "g-choices");
+    const choices = h("div", "g-choices");
+    if (longChoices) choices.classList.add("is-long");
+    else if (q.options.length >= 5) choices.classList.add("has-many");
     q.options.forEach((choice, i) => choices.append(h("span", null, `${choiceLabel(i)} ${formatQuestionText(choice, false)}`)));
     col.append(choices);
   } else if (q.kind === "order") {
     col.append(h("div", "g-words", `［ ${q.options.map(escapeHtml).join(" ／ ")} ］`));
   }
-  if (q.attribution) col.append(h("div", "fixed-attribution", escapeHtml(q.attribution)));
   if (["fill", "error_correction"].includes(q.kind))
     col.append(h("div", "g-line", q.kind === "error_correction" ? "記号（　　）　訂正" : ""));
   item.append(col);
@@ -669,10 +679,10 @@ function paginateFixed(bundle, paper, isAnswer) {
     }
     col = cols[idx++];
   };
-  const sectionHeading = (section, continued) => {
+  const sectionHeading = (section) => {
     const heading = h("div", "fixed-section-title");
-    heading.append(h("strong", null, `大問 ${section.position}${continued ? "（続き）" : ""}`));
-    if (!isAnswer && !continued) heading.append(h("p", null, escapeHtml(section.directions)));
+    heading.append(h("strong", null, `大問 ${section.position}`));
+    if (!isAnswer) heading.append(h("p", null, escapeHtml(section.directions)));
     return heading;
   };
   for (const sec of bundle.sections) {
@@ -680,14 +690,15 @@ function paginateFixed(bundle, paper, isAnswer) {
       const row = isAnswer ? fixedAnswer(question) : fixedQuestion(question);
       if (!col) nextColumn();
       const hadContent = col.childElementCount > 0;
-      const heading = (i === 0 || !hadContent) ? sectionHeading(sec, i > 0) : null;
+      const heading = i === 0 ? sectionHeading(sec) : null;
       if (heading) col.append(heading);
       col.append(row);
       if (col.scrollHeight > col.clientHeight + 1 && hadContent) {
         row.remove();
         heading?.remove();
         nextColumn();
-        col.append(sectionHeading(sec, i > 0), row);
+        if (heading) col.append(heading);
+        col.append(row);
       }
       // Never offer a print job with a silently clipped item.
       if (col.scrollHeight > col.clientHeight + 1) throw new Error(`No.${question.no} が用紙に収まりません。`);
@@ -697,10 +708,11 @@ function paginateFixed(bundle, paper, isAnswer) {
 }
 
 async function renderGrammar2(isCurrent) {
-  const { test, paper, withAnswer } = state.grammar2;
-  renderEmpty(`Test ${test} を読み込んでいます…`);
-  const bundle = currentFixedBundle?.test === test ? currentFixedBundle
-    : await apiGet(`/print/grammar2/random-review-basic/text/${test}`, { cache: false });
+  const { series, test, paper, withAnswer } = state.grammar2;
+  renderEmpty(`${FIXED_GRAMMAR_SERIES.get(series)} Test ${test} を読み込んでいます…`);
+  const path = `/print/grammar2/${series}/text/${test}`;
+  const bundle = currentFixedBundle?.path === path ? currentFixedBundle.bundle
+    : await apiGet(path, { cache: false });
   if (!isCurrent()) return;
   if (bundle?.version !== 2 || bundle.test !== test || typeof bundle.title !== "string" ||
       !Array.isArray(bundle.sections) || !bundle.sections.length ||
@@ -709,7 +721,7 @@ async function renderGrammar2(isCurrent) {
       bundle.sections.reduce((sum, section) => sum + section.questions.length, 0) !== bundle.count) {
     throw new Error("テストデータが不完全です。");
   }
-  currentFixedBundle = bundle;
+  currentFixedBundle = { path, bundle };
   setPageOrientation("landscape", paper);
   els.preview.replaceChildren();
   const pages = paginateFixed(bundle, paper, false) + (withAnswer ? paginateFixed(bundle, paper, true) : 0);

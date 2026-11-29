@@ -499,6 +499,8 @@
 .fixed-column .g-answer-item { grid-template-columns: 10mm minmax(0, 1fr); }
 .fixed-column .g-line { margin-top: 1mm; height: 4.5mm; }
 .fixed-column .u-seg { white-space: normal; }
+.fixed-column .g-choices.has-many { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fixed-column .g-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
 .fixed-column .g-choices > span { overflow-wrap: anywhere; }
 .fixed-section-title {
   border-bottom: 0.25mm solid var(--rule);
@@ -506,8 +508,7 @@
   font-size: 9pt;
   color: var(--ink);
 }
-.fixed-section-title p { font-size: inherit; margin: 0.5mm 0 0; }
-.fixed-attribution { color: #555; text-align: right; font-size: 7.5pt; }
+.fixed-section-title p { font-size: inherit; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.5mm 0 0; }
 .fixed-explanation { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ===== 印刷時: 紙面だけを実寸で出す ===== */
