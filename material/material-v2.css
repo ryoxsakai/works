@@ -83,7 +83,7 @@ body.material-bootstrap .material-heading h2 :is(i, svg, .works-icon) { color: v
 body.material-bootstrap .material-count { color: var(--works-ink-3); font-size: .82rem; font-weight: 600; }
 
 /* Secondary buttons: white face, light shadow (the gradient lives in the header). */
-body.material-bootstrap :is(#new-folder, .material-upload-start) {
+body.material-bootstrap .material-upload-start {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -98,7 +98,7 @@ body.material-bootstrap :is(#new-folder, .material-upload-start) {
   font-size: .88rem;
   font-weight: 600;
 }
-body.material-bootstrap :is(#new-folder, .material-upload-start):hover:not(:disabled) { box-shadow: var(--works-shadow); }
+body.material-bootstrap .material-upload-start:hover:not(:disabled) { box-shadow: var(--works-shadow); }
 body.material-bootstrap .material-upload-start:disabled { color: var(--works-ink-3); box-shadow: none; background: transparent; }
 
 /* The inline "ファイルを選択" keeps its own label swap; only restyle the surface. */

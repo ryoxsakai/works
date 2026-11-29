@@ -14,10 +14,10 @@
     <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
     <link rel="manifest" href="/todo/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/logo.png" />
-    <link rel="stylesheet" href="/todo/planner.css?v=browse-bg-1" />
-    <link rel="stylesheet" href="/shared/header.css?v=heading-ui-1" /><link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin /><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&display=swap" /><link rel="stylesheet" href="/shared/works-design.css?v=heading-ui-1" />
+    <link rel="stylesheet" href="/todo/planner.css?v=shared-controls-1" />
+    <link rel="stylesheet" href="/shared/header.css?v=shared-controls-1" /><link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin /><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&display=swap" /><link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-1" />
     <script defer src="/dashboard/vendor/Sortable-1.15.6.min.js"></script>
-    <link rel="stylesheet" href="/todo/todo-v2.css?v=service-spacing-1" />
+    <link rel="stylesheet" href="/todo/todo-v2.css?v=shared-controls-1" />
 
     <link rel="stylesheet" href="/shared/works-dialogs.css?v=fb98327c" />
   </head>
@@ -69,8 +69,8 @@
           </div>
         </aside>
         <div class="planner-content">
-          <div class="heading"><div><h2 id="view-title" class="works-service-heading"><span class="works-heading-icon" data-works-icon="bx-list-check" aria-hidden="true"></span><span class="works-service-heading-label">今日のタスク</span></h2><p id="today-label" class="muted"></p></div>
-          <div class="heading-actions"><button id="edit-view" hidden>編集</button><button id="display-button" aria-expanded="false" aria-controls="display-panel">表示</button><button id="new-task" class="primary">＋ 追加</button></div></div>
+          <div class="heading"><div><h2 id="view-title"><span class="works-service-heading-label">今日のタスク</span></h2><p id="today-label" class="muted"></p></div>
+          <div class="heading-actions"><button id="edit-view" class="works-heading-action" hidden>編集</button><button id="display-button" class="works-heading-action" aria-expanded="false" aria-controls="display-panel">表示</button><button id="new-task" class="works-heading-action works-heading-action--accent">＋ 追加</button></div></div>
           <section class="planner-filters" id="display-panel" aria-label="表示設定" hidden><div class="task-search"><label for="task-search">タスクを探す</label><input id="task-search" type="search" placeholder="タイトル・メモで検索" /><button id="clear-filters" type="button" hidden>絞り込みを解除</button></div>
       <div class="toolbar">
         <label
@@ -414,6 +414,6 @@
       </form>
     </dialog>
     </div>
-    <script type="module" src="/shared/service-entry.mjs?v=heading-ui-1" data-service-app="/todo/todo.js?v=heading-ui-1"></script>
+    <script type="module" src="/shared/service-entry.mjs?v=shared-controls-1" data-service-app="/todo/todo.js?v=heading-ui-1"></script>
   </body>
 </html>

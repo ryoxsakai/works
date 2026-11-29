@@ -26,7 +26,7 @@ if (!embedded && window === top && mobile && hasSession() &&
     });
     if (hasSession() && !address.searchParams.has('code')) rememberService(location.pathname);
   }
-  await import('/shared/header.js?v=heading-ui-1');
+  await import('/shared/header.js?v=shared-controls-1');
   await import(app);
   if (embedded) {
     const ready = () => {

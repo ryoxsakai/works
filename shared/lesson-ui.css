@@ -235,7 +235,7 @@ body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header h2 {
   letter-spacing: .01em;
   white-space: nowrap;
 }
-body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header h2:not(.works-service-heading) :is(i, svg, .works-icon) {
+body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header h2 :is(i, svg, .works-icon) {
   flex-shrink: 0;
   width: 1.2em;
   height: 1.2em;
@@ -245,7 +245,7 @@ body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header h2:not(.work
   text-align: center;
 }
 
-/* Header actions: identical white 36px buttons lifted by a light shadow. */
+/* Keep toolbar layout local; each control uses the shared button variant. */
 body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header :is(.view-toggle, .schedule-header-actions, .student-heading-actions) {
   display: flex;
   flex-shrink: 0;
@@ -257,30 +257,6 @@ body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header :is(.view-to
   background: transparent;
   box-shadow: none;
 }
-body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header :is(.record-day-btn, .print-btn) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 36px;
-  height: 36px;
-  min-height: 36px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--works-radius);
-  background: var(--works-surface);
-  box-shadow: var(--works-shadow-sm);
-  color: var(--works-ink-2);
-  font-size: .86rem;
-  font-weight: 600;
-  line-height: 1;
-  text-decoration: none;
-  white-space: nowrap;
-}
-body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header .print-btn:has(> :is(i, svg):only-child) { padding: 0; }
-body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header :is(.record-day-btn, .print-btn):hover { background: var(--works-surface); box-shadow: var(--works-shadow); color: var(--works-ink); }
-body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header :is(.record-day-btn, .print-btn) i { font-size: 1.15rem; }
-
 /* Context chip / switch directly under the header share one rhythm. */
 body.tutor-bootstrap .record-panel > #record-date-label.hint {
   display: inline-flex;
@@ -494,10 +470,8 @@ body.tutor-bootstrap .curriculum-panel #student-memo:focus {
     color: #fff;
   }
   body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header:first-child { gap: 8px; }
-  body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header :is(.record-day-btn, .print-btn) { padding: 0 10px; font-size: .82rem; }
-  body.tutor-bootstrap [data-page-tab-panel] > .panel > .panel-header .print-btn:has(> :is(i, svg):only-child) { padding: 0; }
   /* The history link shows its icon only (label stays for screen readers). */
-  body.tutor-bootstrap .panel-header-link { width: 36px; padding: 0 !important; }
+  body.tutor-bootstrap main .panel-header-link.works-heading-action:not([hidden]) { inline-size: var(--works-heading-action-size); padding: 0; }
   body.tutor-bootstrap .panel-header-link .panel-action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   body.tutor-bootstrap .record-save-toasts { bottom: calc(84px + env(safe-area-inset-bottom)); }
   .record-panel #record-table tr[data-event-id] { padding: 14px; }

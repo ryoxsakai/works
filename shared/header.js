@@ -32,8 +32,6 @@ const services = [
   ["/kdp/", "kdp", "KDP管理"], ["/ss/", "ss", "SS管理"],
 ];
 const listedServices = services.filter(([href]) => isListedServicePath(href));
-const titleIcons = new Map(services.map(([href, key]) => [href, key]));
-titleIcons.set("/material-print/", "material");
 const QUICK = [
   ["todo", "/todo/#works-quick=todo", "ToDoを追加", "タイトルと日付だけですぐ登録"],
   ["memo", "/memo/#works-quick=memo", "メモを追加", "思いついたことを書き留める"],
@@ -53,16 +51,6 @@ if (actions) {
   }).observe(header);
   const homeLink = header.querySelector(".works-home");
   const currentPath = location.pathname.replace(/index\.html$/, "").replace(/\/?$/, "/");
-  const title = header.querySelector(".works-page-title");
-  const titleIcon = titleIcons.get(currentPath);
-  if (title && titleIcon) {
-    const label = document.createElement("span");
-    label.className = "works-page-title-label";
-    label.textContent = title.textContent.trim();
-    title.innerHTML = svg(titleIcon, 18);
-    title.append(label);
-    title.classList.add("works-page-title-with-icon");
-  }
   // Reuse page-specific unsaved-change guards (Wiki/KDP) for every destination.
   const guard = (link) => link.addEventListener("click", (event) => {
     if (typeof homeLink?.onclick === "function") homeLink.onclick(event);
