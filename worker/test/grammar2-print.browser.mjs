@@ -325,7 +325,13 @@ try {
       for (const bundle of oneThousand) {
         await units1000.selectOption(bundle.test);
         await verify(bundle.test,true,GRAMMAR_1000_KEY);
-        if(paperOut) await page.pdf({preferCSSPageSize:true,path:`${paperOut}/grammar-1000-${bundle.test}.pdf`});
+        if(paperOut) {
+          await page.emulateMedia({media:'print'});
+          const sheetCount=await page.locator('.sheet-frame').count();
+          const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path:`${paperOut}/grammar-1000-${bundle.test}.pdf`})).toString('latin1');
+          assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,sheetCount);
+          await page.emulateMedia({media:'screen'});
+        }
       }
     }
     await seriesSelect.selectOption(basicKey);

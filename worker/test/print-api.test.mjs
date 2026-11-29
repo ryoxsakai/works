@@ -330,19 +330,20 @@ test('Grammar II 1000 offers only Unit 01–20 and preserves original continuous
   assert.equal((await request('grammar2/j-grammar-a/text/20')).status,404);
   assert.equal((await request(target)).status,503);
   db.exec(`INSERT INTO fixed_grammar_tests(id,series_key,series_title,test_no,expected_questions,ready)
-    VALUES(1,'grammar-1000','英文法・語法 1000',20,2,1);
+    VALUES(1,'grammar-1000','英文法・語法 1000',20,3,1);
     INSERT INTO fixed_grammar_sections(id,test_id,position,directions) VALUES(1,1,1,'語群から選ぶ。');
     INSERT INTO fixed_grammar_section_format VALUES(1,'Vocabulary Review','["one","two"]','["①","②"]','after');
     INSERT INTO fixed_grammar_section_context VALUES(1,NULL,'Context [999] and [1000].',NULL);
     INSERT INTO fixed_grammar_questions(id,test_id,section_id,position,source_no,kind,stem,options,answer_label,answer_text,explanation)
-    VALUES(1,1,1,1,1,'choice','(A) Choose ( ).','[]',1,'one','理由'),(2,1,1,2,2,'choice','(B) Select ( ).','[]',2,'two','理由');
-    INSERT INTO fixed_grammar_question_format VALUES(1,'999',NULL,NULL),(2,'1000',NULL,NULL);`);
+    VALUES(1,1,1,1,1,'choice','(A) Choose ( ).','[]',1,'one','理由'),(2,1,1,2,2,'choice','(B) Select ( ).','[]',2,'two','理由'),
+          (3,1,1,3,3,'order','(C) (① up　② look).','[]',NULL,'look up','順序');
+    INSERT INTO fixed_grammar_question_format VALUES(1,'998',NULL,NULL),(2,'999',NULL,NULL),(3,'1000',NULL,NULL);`);
   const res=await request(target);
   assert.equal(res.status,200);
   assert.equal(res.headers.get('cache-control'),'private, no-store');
   const x=await res.json();
   assert.deepEqual([x.title,x.unitTitle,x.test],['英文法・語法 1000','Unit 20','20']);
-  assert.deepEqual(x.sections[0].questions.map(q=>q.sourceLabel),['999','1000']);
+  assert.deepEqual(x.sections[0].questions.map(q=>q.sourceLabel),['998','999','1000']);
   assert.deepEqual(x.sections[0].sharedOptionLabels,['①','②']);
   assert.equal(x.sections[0].sharedOptionsPlacement,'after');
   assert.equal(x.sections[0].context,'Context [999] and [1000].');

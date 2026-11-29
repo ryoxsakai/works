@@ -79,8 +79,10 @@ export async function readTextGrammarTest(env, seriesKey, number) {
     if (row.kind === "choice" && row.answer_label && !bank?.[row.answer_label - 1]) return null;
     if (row.kind === "choice" && !row.answer_label && !withFormat) return null;
     if (withFormat && !row.source_label) return null;
+    const inlineOrderBank = / +\/ +/.test(row.stem) ||
+      (seriesKey === GRAMMAR_1000_KEY && /①[\s\S]+②/.test(row.stem));
     if (row.kind === "order" && options.length < 2 &&
-        !(options.length === 0 && (contextualSeries.has(seriesKey) || withFormat) && / +\/ +/.test(row.stem))) return null;
+        !(options.length === 0 && (contextualSeries.has(seriesKey) || withFormat) && inlineOrderBank)) return null;
     const optionsOnly = row.stem === "[[options-only]]";
     if (optionsOnly && (!(contextualSeries.has(seriesKey) || withFormat) || row.kind !== "choice" || options.length < 2)) return null;
     section.questions.push({
