@@ -18,7 +18,7 @@ const out = new URL('../test-artifacts/service-spacing/', import.meta.url);
 await mkdir(out, { recursive: true });
 try {
   for (const width of [320, 390, 640, 641, 730, 731, 1024, 1440]) {
-    const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: width <= 730, reducedMotion: 'reduce' });
     await context.addInitScript(() => localStorage.setItem('works_session_token', 'qa'));
     const page = await context.newPage();
     await page.route('**/*', async route => {
@@ -35,11 +35,29 @@ try {
       return route.continue();
     });
     try {
+      let accountGlyph;
       for (const [service, tabSelector, titleSelector] of services) {
         await page.goto(`${fixture.base}/${service}/`);
         const view = width <= 730 ? page.frameLocator("iframe:not([inert])") : page;
         const title = view.locator(`${titleSelector}:visible`);
         await expect(title).toBeVisible();
+        const masthead = view.locator('.works-page-title');
+        const icon = masthead.locator(':scope > svg');
+        await expect(icon).toHaveCount(1);
+        await expect(icon).toHaveAttribute('aria-hidden', 'true');
+        const navIcon = view.locator(`.works-service-bar a[href="/${service}/"] svg`);
+        assert.equal(await icon.innerHTML(), await navIcon.innerHTML(), 'header and switcher reuse the same glyph');
+        const accountIcon = view.locator('.works-header .user-icon-btn > svg');
+        await expect(accountIcon).toBeVisible();
+        const glyph = (await accountIcon.innerHTML()).replace(/\s+/g, ' ').trim();
+        if (accountGlyph === undefined) accountGlyph = glyph;
+        assert.equal(glyph, accountGlyph, 'signed-in account fallback is the same in all five services');
+        assert.equal(Math.round((await accountIcon.boundingBox()).width), 22);
+        const titleLabel = masthead.locator('.works-page-title-label');
+        await expect(titleLabel).toHaveText({
+          tutor: '授業管理', material: '教材管理', admission: '入試管理', todo: 'ToDo', memo: 'メモ',
+        }[service]);
+        assert.ok(await titleLabel.evaluate(el => el.clientWidth >= el.scrollWidth - 1), `service name fits at ${width}px`);
         const tabs = tabSelector ? await view.locator(tabSelector).all() : [null];
         let tutorBar;
         for (const tab of tabs) {
@@ -61,6 +79,12 @@ try {
               overflow: document.documentElement.scrollWidth - innerWidth,
             };
           }, service);
+          const headingIcon = title.locator('.works-heading-icon');
+          await expect(headingIcon).toHaveAttribute('aria-hidden', 'true');
+          await expect(headingIcon).toBeVisible();
+          assert.equal(await headingIcon.evaluate(el => el.localName), 'svg');
+          assert.equal(Math.round((await headingIcon.boundingBox()).width), width <= 730 ? 17 : 20);
+          assert.ok(await title.locator('.works-service-heading-label').innerText());
           const message = `${service} at ${width}px: ${JSON.stringify(layout)}`;
           assert.ok(Math.abs(layout.top - (width <= 730 ? 10 : 16)) < 1, message);
           assert.ok(Math.abs(layout.left - (width <= 730 ? 16 : Math.min(28, Math.max(16, width * 0.02)))) < 1, message);

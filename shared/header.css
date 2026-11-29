@@ -72,6 +72,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.works-page-title-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.works-page-title-with-icon > svg {
+  flex: none;
+  color: var(--works-ink-3, #656a74);
+}
+.works-page-title-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .works-header-actions { display: flex; flex: 0 0 auto; align-items: center; flex-wrap: nowrap; gap: 6px; }
 .works-header .user-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
 .works-header [hidden] { display: none !important; }

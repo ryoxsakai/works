@@ -17,8 +17,8 @@ body.admission-bootstrap .admission-panel {
   box-shadow: none;
 }
 
-/* Heading: grey eyebrow, quiet 20px title, white secondary print button. */
-body.admission-bootstrap .admission-heading { align-items: flex-start; min-height: 0; margin: 0 0 var(--works-service-heading-gap); }
+/* Shared title rhythm and a print button sized to its full visible label. */
+body.admission-bootstrap .admission-heading { align-items: flex-start; flex-wrap: wrap; min-height: 0; margin: 0 0 var(--works-service-heading-gap); }
 body.admission-bootstrap .admission-heading .eyebrow {
   margin: 0 0 2px;
   background: none;
@@ -55,7 +55,20 @@ body.admission-bootstrap :is(.admission-print, .admission-filter-open) {
   font-size: .88rem;
   font-weight: 600;
 }
+body.admission-bootstrap .admission-print {
+  inline-size: max-content;
+  block-size: auto;
+  min-block-size: 40px;
+  margin-inline-start: auto;
+}
+body.admission-bootstrap .admission-print > :is([data-works-icon], svg) { flex: none; }
 body.admission-bootstrap .admission-filter-open { color: var(--works-accent); }
+@media screen and (max-width: 730px), screen and (pointer: coarse) {
+  body.admission-bootstrap .admission-print {
+    min-inline-size: var(--works-service-action-touch-size);
+    min-block-size: var(--works-service-action-touch-size);
+  }
+}
 body.admission-bootstrap :is(.admission-print, .admission-filter-open):hover { background: var(--works-surface); box-shadow: var(--works-shadow); }
 body.admission-bootstrap .admission-filter-count { border-radius: 999px; background: var(--works-accent-strong); color: #fff; }
 body.admission-bootstrap .admission-filter-bar { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 0; border: 0; background: transparent; }
