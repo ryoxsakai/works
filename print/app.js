@@ -217,17 +217,32 @@ function fitPreview() {
   });
 }
 
-// 枠からはみ出す文字は、収まるまで少しずつ小さくする(熟語・長い訳語対策)
-function shrinkToFit(root) {
-  root.querySelectorAll(".fit").forEach((el) => {
-    let size = parseFloat(getComputedStyle(el).fontSize);
-    const min = 6;
-    let guard = 20;
-    while (guard-- > 0 && size > min && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)) {
-      size -= 0.5;
-      el.style.fontSize = `${size}px`;
+// Measure the unscaled text block, not the scroll area of the centered cell.
+function fitWordSheets() {
+  let pending = Array.from(els.preview.querySelectorAll(".word-cell-text"))
+    .filter((text) => text.textContent)
+    .map((text) => ({ text, cell: text.parentElement }));
+  // Restore the defaults before remeasuring (font load or print-media change).
+  for (const { cell } of pending) cell.style.removeProperty("font-size");
+  for (const item of pending) item.size = parseFloat(getComputedStyle(item.cell).fontSize);
+  // Batch reads and writes so a long sheet does not force layout for every cell.
+  for (;;) {
+    pending = pending.filter(({ text, cell, size }) =>
+      size > 5 && (text.offsetHeight > cell.clientHeight || text.scrollWidth > text.clientWidth));
+    if (!pending.length) break;
+    for (const item of pending) {
+      item.size = Math.max(5, item.size - 0.25);
+      item.cell.style.fontSize = `${item.size}px`;
     }
-  });
+  }
+}
+
+function wordCell(className, value) {
+  const cell = h("div", className);
+  const text = h("span", "word-cell-text");
+  text.textContent = value ?? "";
+  cell.append(text);
+  return cell;
 }
 
 function renderEmpty(message) {
@@ -278,8 +293,8 @@ function buildWordSheet({ book, questions, s, isAnswer, rangeLabel }) {
       const answer = s.direction === "spell" ? q.headword : q.meaning;
       const row = h("div", "word-row");
       row.append(h("div", "wr-no", String(i + 1)));
-      row.append(h("div", "wr-q fit", escapeHtml(prompt)));
-      row.append(h("div", "wr-a fit", isAnswer ? escapeHtml(answer) : ""));
+      row.append(wordCell("wr-q", prompt));
+      row.append(wordCell("wr-a", isAnswer ? answer : ""));
       col.append(row);
     }
     body.append(col);
@@ -331,7 +346,12 @@ async function renderWord(isCurrent) {
   const sheets = [buildWordSheet({ book, questions, s, isAnswer: false, rangeLabel })];
   if (s.withAnswer) sheets.push(buildWordSheet({ book, questions, s, isAnswer: true, rangeLabel }));
   sheets.forEach(mountSheet);
-  sheets.forEach(shrinkToFit);
+  fitWordSheets();
+  if (document.fonts?.status === "loading") {
+    void document.fonts.ready.then(() => {
+      if (isCurrent()) fitWordSheets();
+    });
+  }
   fitPreview();
   els.previewMeta.textContent = `A4${orientation === "portrait" ? "縦" : "横"}・${sheets.length}枚`;
   els.printBtn.disabled = false;
@@ -622,6 +642,8 @@ els.printBtn.addEventListener("click", () => {
     showError(err);
   }
 });
+
+window.addEventListener("beforeprint", fitWordSheets);
 
 let resizeTimer = null;
 window.addEventListener("resize", () => {

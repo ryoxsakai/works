@@ -5,8 +5,10 @@ import { createFixture } from './next-lesson-fixture.mjs';
 
 const fixture = await createFixture();
 const browser = await chromium.launch(process.env.BROWSER_EXECUTABLE ? {executablePath:process.env.BROWSER_EXECUTABLE} : {});
+const longMeaning = '心が落ち着かないときには、目の前の出来事だけで判断せず、これまでの経緯や周囲の人が置かれている事情も考え合わせて、もう一度よく考えてみること。';
+const shortMeaning = '短い意味';
 const vocabulary = Array.from({length:100}, (_,i)=>({
-  id:i+1, no:i+1, sub_no:0, kind:'word', headword:`word ${i+1}`, meaning:`意味 ${i+1}`,
+  id:i+1, no:i+1, sub_no:0, kind:'word', headword:`word ${i+1}`, meaning:i===0 ? longMeaning : i===1 ? shortMeaning : `意味 ${i+1}`,
 }));
 const grammar = Array.from({length:50}, (_,i)=>({
   id:i+1, unit_id:1, unit_name:'文法', no:i+1, type:'choice',
@@ -18,6 +20,27 @@ const out = new URL('../test-artifacts/test-print/', import.meta.url);
 await mkdir(out,{recursive:true});
 
 const top = page => page.locator('html');
+async function checkMeaning(page, answer = false) {
+  const pageCells=page.locator('.sheet-frame').nth(answer ? 1 : 0).locator(answer ? '.wr-a' : '.wr-q');
+  const check=pageCells.filter({hasText:longMeaning});
+  await expect(check).toBeVisible();
+  const normal=pageCells.filter({hasText:shortMeaning});
+  const measurement=await check.evaluate(el=>{
+    const box=el.getBoundingClientRect();
+    const text=document.createRange();text.selectNodeContents(el.querySelector(".word-cell-text") ?? el);
+    const grid = el.closest(".word-grid");
+    const gridBottom = grid.getBoundingClientRect().bottom;
+    const rowsInside = [...grid.querySelectorAll(".word-row")].every(r=>r.getBoundingClientRect().bottom <= gridBottom + 0.5);
+    return {box:{top:box.top,bottom:box.bottom,left:box.left,right:box.right},
+      lineBoxes:[...text.getClientRects()].filter(x=>x.width>0).map(x=>[x.top,x.bottom,x.left,x.right]),
+      rowsInside, font:Number.parseFloat(getComputedStyle(el).fontSize)};
+  });
+  const shortFont=await normal.evaluate(el=>Number.parseFloat(getComputedStyle(el).fontSize));
+  assert.ok(measurement.rowsInside, "the last row must stay inside the printable sheet");
+  assert.ok(measurement.lineBoxes.length>1,JSON.stringify(measurement));
+  assert.ok(measurement.lineBoxes.every(([top,bottom,left,right])=>top>=measurement.box.top-0.5&&bottom<=measurement.box.bottom+0.5&&left>=measurement.box.left-0.5&&right<=measurement.box.right+0.5),JSON.stringify(measurement));
+  assert.ok(measurement.font<shortFont&&shortFont>11,JSON.stringify({measurement,shortFont}));
+}
 try {
   for (const width of [320,390,1280]) {
     const context = await browser.newContext({viewport:{width,height:900},hasTouch:width<640,reducedMotion:'reduce'});
@@ -101,6 +124,7 @@ try {
       await count.fill('100');
       await expect(page.locator('.preview-meta')).toHaveText('A4横・2枚');
       await expect(frames.first().locator('.word-col')).toHaveCount(4);
+      await checkMeaning(page);
       const words=await page.pdf({preferCSSPageSize:true,path:new URL('word100.pdf',out).pathname});
       assert.equal([...Buffer.from(words).toString('latin1').matchAll(/\/Type \/Page\b/g)].length,2);
       assert.match(Buffer.from(words).toString('latin1'),/\/MediaBox \[0 0 (84[0-9](\.\d+)?) (59[0-9](\.\d+)?)\]/);
@@ -118,6 +142,24 @@ try {
       await expect(page.locator('#preview')).toContainText('単元を1つ以上');
       await page.reload();
       await expect(page.locator('#preview')).toContainText('単元を1つ以上');
+      await page.getByRole('button',{name:'単語Ⅰ',exact:true}).click();
+      await page.locator('[name="to"]').fill('50');
+      await expect(frames.first().locator('.sheet-title')).toContainText('No.1〜50');
+      await checkMeaning(page);
+      await page.emulateMedia({media:'print'});
+      await checkMeaning(page);
+      const portrait=await page.pdf({preferCSSPageSize:true,path:new URL('meaning50.pdf',out).pathname});
+      assert.equal([...Buffer.from(portrait).toString('latin1').matchAll(/\/Type \/Page\b/g)].length,2);
+      await page.emulateMedia({media:'screen'});
+      await page.locator('[name="to"]').fill('100');
+      await page.getByRole('radio',{name:'意味出題（英語→意味）'}).check();
+      await expect(frames.first().locator('.sheet-title')).toContainText('意味出題');
+      await expect(page.locator('.preview-meta')).toHaveText('A4横・2枚');
+      await page.emulateMedia({media:'print'});
+      await checkMeaning(page,true);
+      const landscape=await page.pdf({preferCSSPageSize:true,path:new URL('meaning100.pdf',out).pathname});
+      assert.equal([...Buffer.from(landscape).toString('latin1').matchAll(/\/Type \/Page\b/g)].length,2);
+      await page.emulateMedia({media:'screen'});
       assert.deepEqual(errors,[]);
     }
     await expect(top(page)).toBeAttached();
