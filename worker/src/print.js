@@ -1,3 +1,4 @@
+import { isWord2Range, readFixedWord2 } from "./print-fixed-word2.js";
 import { isTextGrammarSeries, readTextGrammarTest } from "./print-fixed-grammar.js";
 
 // テスト印刷(/print/)用のAPI。出題に使うデータを読み出すだけで、書き込みはしない。
@@ -157,6 +158,12 @@ export async function handlePrintRoutes(url, request, env, json, headers) {
 
   if (url.pathname === "/api/print/grammar-questions") {
     return json(await readGrammarQuestions(env, url.searchParams), headers);
+  }
+
+  const word2 = url.pathname.match(/^\/api\/print\/word2\/([a-z-]+)\/(\d{2})$/);
+  if (word2 && isWord2Range(word2[1], word2[2])) {
+    const test = await readFixedWord2(env, word2[1], word2[2]);
+    return json(test ?? { error: "この範囲の確認テストはまだ利用できません。" }, headers, test ? 200 : 503);
   }
 
   const textTest = url.pathname.match(/^\/api\/print\/grammar2\/([a-z-]+)\/text\/(0[1-9]|1[0-7])$/);

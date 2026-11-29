@@ -34,6 +34,27 @@ async function checkSheetFooters(frames) {
       mark.left > paper.left + paper.width / 2 && mark.right < paper.right;
   })), 'small footer must fit on the lower right without entering the question body');
 }
+async function checkGrammarA3Columns(frames) {
+  const framesCount=await frames.count();
+  await expect(frames.locator('.sampled-grammar-column')).toHaveCount(framesCount*2);
+  const orders=await frames.evaluateAll(all=>{
+    const ids=els=>els.map(el=>Number(el.querySelector('.g-no').textContent));
+    const prompt=[],answer=[];
+    let rightSideHasContent=false, clipped=false;
+    for (const frame of all) {
+      const cols=[...frame.querySelectorAll('.sampled-grammar-column')];
+      cols.forEach((col,i)=>{
+        if(i===1&&col.childElementCount) rightSideHasContent=true;
+        if(col.scrollHeight>col.clientHeight+1) clipped=true;
+        prompt.push(...ids([...col.querySelectorAll('.g-item:not(.g-answer-item)')]));
+        answer.push(...ids([...col.querySelectorAll('.g-answer-item')]));
+      });
+    }
+    return {prompt,answer,rightSideHasContent,clipped};
+  });
+  const expected=Array.from({length:50},(_,i)=>i+1);
+  assert.deepEqual(orders,{prompt:expected,answer:expected,rightSideHasContent:true,clipped:false});
+}
 async function checkMeaning(page, answer = false) {
   const pageCells=page.locator('.sheet-frame').nth(answer ? 1 : 0).locator(answer ? '.wr-a' : '.wr-q');
   const check=pageCells.filter({hasText:longMeaning});
@@ -108,6 +129,18 @@ try {
         return route.fulfill({json:[{id:1,name:'テスト文法問題集',units:[{id:1,name:'文法',question_count:50}]}]});
       if(url.pathname==='/api/print/grammar-questions')
         return route.fulfill({json:grammar});
+      const fixedWordMatch=url.pathname.match(/^\/api\/print\/word2\/(target-head|target-derived|teppeki)\/(\d{2})$/);
+      if(fixedWordMatch) {
+        const [,book,range]=fixedWordMatch;
+        return route.fulfill({json:{
+          book,range,directions:Array(4).fill('練習用の選択肢を選びなさい。'),
+          matching:['sample1','sample2','sample3','sample4','sample5','sample6','sample7','sample8'],
+          meanings:Array(8).fill('意味'),context:Array(4).fill(['The','example','is useful.',true,true]),
+          initial:Array(4).fill('Use ( e ) as a sample.'),
+          choice:Array(4).fill(['This is an ( ).',['answer','apple','orange','example']]),
+          keys:{matching:'abcdefgh',context:Array(4).fill('例'),initial:Array(4).fill('example'),choice:'abcd'},
+        }});
+      }
       if(url.pathname==='/api/print/grammar2/random-review-basic/text/01')
         return route.fulfill({json:{
           version:2, title:'固定構成の印刷テスト', test:'01', count:3,
@@ -271,16 +304,24 @@ try {
       await service.getByRole('button',{name:'文法Ⅰ',exact:true}).click();
       const mobileGrammar1=service.locator('[data-mode-panel="grammar1"]');
       await mobileGrammar1.locator('[name="count"]').fill('50');
+      await expect(service.locator('.preview-meta')).toHaveText('A4縦・50題（問題＋解答）');
+      await expect(print).toBeEnabled();
+      await expect(frames.locator('.sampled-grammar-column')).toHaveCount(0);
+      await print.click();
+      const mobileA4Grammar=Buffer.from(await page.pdf({preferCSSPageSize:true,path:new URL('resident-grammar-a4.pdf',out).pathname})).toString('latin1');
+      assert.match(mobileA4Grammar,/\/MediaBox \[0 0 59[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
+      await expect(printOutput).toHaveCount(0);
       await mobileGrammar1.getByRole('combobox',{name:'用紙'}).selectOption('A3');
-      await expect(service.locator('.preview-meta')).toHaveText('A3縦・50題（問題＋解答）');
+      await expect(service.locator('.preview-meta')).toHaveText('A3横・50題（問題＋解答）');
       await expect(print).toBeEnabled();
       await checkSheetFooters(frames);
+      await checkGrammarA3Columns(frames);
       const mobileGrammarPages=await frames.count();
       await print.click();
       await expect(printOutput.locator('.sheet-footer')).toHaveText(Array(mobileGrammarPages).fill(signature));
-      const grammarPortraitA3=Buffer.from(await page.pdf({preferCSSPageSize:true,path:new URL('resident-grammar-a3.pdf',out).pathname})).toString('latin1');
-      assert.equal([...grammarPortraitA3.matchAll(/\/Type \/Page\b/g)].length,mobileGrammarPages);
-      assert.match(grammarPortraitA3,/\/MediaBox \[0 0 84[0-9](?:\.\d+)? 119[0-9](?:\.\d+)?\]/);
+      const grammarLandscapeA3=Buffer.from(await page.pdf({preferCSSPageSize:true,path:new URL('resident-grammar-a3.pdf',out).pathname})).toString('latin1');
+      assert.equal([...grammarLandscapeA3.matchAll(/\/Type \/Page\b/g)].length,mobileGrammarPages);
+      assert.match(grammarLandscapeA3,/\/MediaBox \[0 0 119[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
       await service.getByRole('button',{name:'文法Ⅱ',exact:true}).click();
       await expect(print).toBeEnabled();
       await service.locator('[data-mode-panel="grammar2"] [name="paper"]').selectOption('A3');
@@ -328,17 +369,18 @@ try {
       assert.equal([...Buffer.from(pdf).toString('latin1').matchAll(/\/Type \/Page\b/g)].length,pages);
       assert.match(Buffer.from(pdf).toString('latin1'),/\/MediaBox \[0 0 (59[0-9](\.\d+)?) (84[0-9](\.\d+)?)\]/);
       await grammarPaper.selectOption('A3');
-      await expect(page.locator('.preview-meta')).toHaveText('A3縦・50題（問題＋解答）');
+      await expect(page.locator('.preview-meta')).toHaveText('A3横・50題（問題＋解答）');
       await expect(print).toBeEnabled();
       await checkSheetFooters(frames);
+      await checkGrammarA3Columns(frames);
       const a3Pages=await frames.count();
-      const a3Portrait=Buffer.from(await page.pdf({preferCSSPageSize:true,path:new URL('grammar50-a3.pdf',out).pathname})).toString('latin1');
-      assert.equal([...a3Portrait.matchAll(/\/Type \/Page\b/g)].length,a3Pages);
-      assert.match(a3Portrait,/\/MediaBox \[0 0 84[0-9](?:\.\d+)? 119[0-9](?:\.\d+)?\]/);
+      const a3Landscape=Buffer.from(await page.pdf({preferCSSPageSize:true,path:new URL('grammar50-a3.pdf',out).pathname})).toString('latin1');
+      assert.equal([...a3Landscape.matchAll(/\/Type \/Page\b/g)].length,a3Pages);
+      assert.match(a3Landscape,/\/MediaBox \[0 0 119[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
       assert.ok(a3Pages<pages);
       await page.reload();
       await expect(grammarPaper).toHaveValue('A3');
-      await expect(page.locator('.preview-meta')).toHaveText('A3縦・50題（問題＋解答）');
+      await expect(page.locator('.preview-meta')).toHaveText('A3横・50題（問題＋解答）');
       await page.getByRole('button',{name:'すべて選択／解除'}).click();
       await expect(print).toBeDisabled();
       await expect(page.locator('#preview')).toContainText('単元を1つ以上');
@@ -361,6 +403,31 @@ try {
       await checkMeaning(page,true);
       const landscape=await page.pdf({preferCSSPageSize:true,path:new URL('meaning100.pdf',out).pathname});
       assert.equal([...Buffer.from(landscape).toString('latin1').matchAll(/\/Type \/Page\b/g)].length,2);
+      await page.emulateMedia({media:'screen'});
+      // Word II uses the same sheet/footer in real preview and print output.
+      await page.getByRole('button',{name:'単語Ⅱ',exact:true}).click();
+      await expect(print).toBeEnabled();
+      await expect(page.locator('.preview-meta')).toHaveText('20問');
+      await expect(frames.locator('.word2-sheet')).toHaveCount(2);
+      await expect(frames.locator('.word2-sheet .w2-section')).toHaveCount(8);
+      await checkSheetFooters(frames);
+      const word2Form=page.locator('[data-mode-panel="word2"]');
+      await word2Form.locator('[name="book"]').selectOption('teppeki');
+      await word2Form.locator('[name="range"]').selectOption('10');
+      await expect(frames.first().locator('.w2-header')).toContainText('鉄壁　#46-50');
+      await expect(print).toBeEnabled();
+      await page.reload();
+      await expect(word2Form.locator('[name="book"]')).toHaveValue('teppeki');
+      await expect(word2Form.locator('[name="range"]')).toHaveValue('10');
+      await expect(print).toBeEnabled();
+      await print.click();
+      assert.match(await page.evaluate(()=>window.printedPreview),/担当：酒井/);
+      await page.emulateMedia({media:'print'});
+      await expect(page.locator('.print-form:visible')).toHaveCount(0);
+      await checkSheetFooters(frames);
+      const word2=Buffer.from(await page.pdf({preferCSSPageSize:true,path:new URL('word2-a4.pdf',out).pathname})).toString('latin1');
+      assert.equal([...word2.matchAll(/\/Type \/Page\b/g)].length,2);
+      assert.match(word2,/\/MediaBox \[0 0 59[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
       await page.emulateMedia({media:'screen'});
       assert.deepEqual(errors,[]);
     }
