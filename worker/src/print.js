@@ -4,6 +4,21 @@
 // クライアント側でシード付き乱数を使って行う。ここでは条件に合う全件を返す。
 
 const MAX_ROWS = 5000;
+const MAX_FIXED_TEST_BYTES = 2 * 1024 * 1024;
+
+async function readFixedTest(env, test, json, headers) {
+  // This is reached only after the shared print API verifies the owner browser session.
+  // Never expose a general R2 object path or a public URL for the source scans.
+  const object = await env.MATERIALS_BUCKET?.get(`print-grammar2-random-review-basic-v1/Test${test}.json`);
+  if (!object || object.size > MAX_FIXED_TEST_BYTES) {
+    return json({ error: "このテストの原本を取得できませんでした。" }, headers, 503);
+  }
+  return new Response(object.body, { headers: {
+    ...headers,
+    "Content-Type": "application/json; charset=utf-8",
+    "X-Content-Type-Options": "nosniff",
+  } });
+}
 
 async function readWordBooks(env) {
   const { results } = await env.DB.prepare(
@@ -127,6 +142,9 @@ export async function handlePrintRoutes(url, request, env, json, headers) {
   if (url.pathname === "/api/print/grammar-questions") {
     return json(await readGrammarQuestions(env, url.searchParams), headers);
   }
+
+  const fixed = url.pathname.match(/^\/api\/print\/grammar2\/random-review-basic\/(0[1-9]|10)$/);
+  if (fixed) return await readFixedTest(env, fixed[1], json, headers);
 
   return null;
 }

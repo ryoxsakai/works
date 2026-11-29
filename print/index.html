@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&amp;display=swap" />
   <link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-9396673" />
   <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
-  <link rel="stylesheet" href="/print/print.css?v=grammar-blank-1" />
+  <link rel="stylesheet" href="/print/print.css?v=fixed-grammar-2-1" />
   <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
   <style id="page-size-style">@page { size: A4 portrait; margin: 0; }</style>
 </head>
@@ -42,7 +42,7 @@
         <button type="button" class="page-tab-btn" data-mode="word1" aria-pressed="true">単語Ⅰ</button>
         <button type="button" class="page-tab-btn" data-mode="grammar1" aria-pressed="false">文法Ⅰ</button>
         <button type="button" class="page-tab-btn" data-mode="word2" aria-pressed="false" disabled title="準備中">単語Ⅱ</button>
-        <button type="button" class="page-tab-btn" data-mode="grammar2" aria-pressed="false" disabled title="準備中">文法Ⅱ</button>
+        <button type="button" class="page-tab-btn" data-mode="grammar2" aria-pressed="false">文法Ⅱ</button>
       </div>
 
       <!-- 出題入力欄: 単語Ⅰ -->
@@ -118,6 +118,26 @@
         <p class="hint form-summary"></p>
       </form>
 
+      <form class="print-form" data-mode-panel="grammar2" autocomplete="off" hidden>
+        <div class="form-grid">
+          <label class="field field-wide">
+            <span id="grammar2-test-label">テスト</span>
+            <select name="test" aria-labelledby="grammar2-test-label" aria-describedby="grammar2-series"></select>
+          </label>
+          <label class="field">
+            <span id="grammar2-paper-label">用紙</span>
+            <select name="paper" aria-labelledby="grammar2-paper-label">
+              <option value="A4">A4横</option>
+              <option value="A3">A3横</option>
+            </select>
+          </label>
+          <div class="field field-actions">
+            <label><input type="checkbox" name="withAnswer" checked /> 解答・解説も印刷</label>
+          </div>
+        </div>
+        <p id="grammar2-series" class="hint form-summary">ランダム総点検 基礎編。大問の構成・順番は原本どおりです。</p>
+      </form>
+
       <!-- 印刷プレビュー -->
       <div class="preview-panel">
         <div class="panel-header">
@@ -129,6 +149,6 @@
     </section>
   </main>
 
-  <script type="module" src="/shared/service-entry.mjs?v=test-print-256-1" data-service-app="/print/app.js?v=grammar-blank-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=test-print-256-1" data-service-app="/print/app.js?v=fixed-grammar-2-1"></script>
 </body>
 </html>

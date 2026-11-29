@@ -12,6 +12,7 @@ const STATE_KEY = "works_print_state";
 const ROWS_PER_COLUMN = 25;
 const WORD_MAX = 100;
 const GRAMMAR_MAX = 100;
+const FIXED_TESTS = Array.from({ length: 10 }, (_, i) => String(i + 1).padStart(2, "0"));
 const CIRCLED = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
 
 const els = {
@@ -27,6 +28,7 @@ const els = {
   modeTabs: document.querySelectorAll("[data-mode]"),
   wordForm: document.querySelector('[data-mode-panel="word1"]'),
   grammarForm: document.querySelector('[data-mode-panel="grammar1"]'),
+  grammar2Form: document.querySelector('[data-mode-panel="grammar2"]'),
   preview: document.querySelector("#preview"),
   previewMeta: document.querySelector("#preview-meta"),
   printBtn: document.querySelector("#print-btn"),
@@ -43,6 +45,7 @@ function loadState() {
     seed: newSeed(),
     word1: { book: "", from: "", to: "", count: 50, target: "all", direction: "spell", order: "seq", withAnswer: true },
     grammar1: { book: "", units: null, count: 20, order: "seq", withAnswer: true },
+    grammar2: { test: "01", paper: "A4", withAnswer: true },
   };
   try {
     const saved = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
@@ -52,6 +55,7 @@ function loadState() {
       ...saved,
       word1: { ...defaults.word1, ...saved.word1 },
       grammar1: { ...defaults.grammar1, ...saved.grammar1 },
+      grammar2: { ...defaults.grammar2, ...saved.grammar2 },
     };
   } catch {
     return defaults;
@@ -108,8 +112,8 @@ function pickQuestions(pool, n, order, seed) {
 
 const apiCache = new Map();
 
-async function apiGet(path) {
-  if (apiCache.has(path)) return apiCache.get(path);
+async function apiGet(path, { cache = true } = {}) {
+  if (cache && apiCache.has(path)) return apiCache.get(path);
   const token = getSessionToken();
   if (!token) throw new Error("not signed in");
   const res = await fetch(API_BASE + path, { headers: { Authorization: `Bearer ${token}` } });
@@ -123,7 +127,7 @@ async function apiGet(path) {
     throw new Error(body.error || "テストのデータを取得できませんでした。");
   }
   const data = await res.json();
-  apiCache.set(path, data);
+  if (cache) apiCache.set(path, data);
   return data;
 }
 
@@ -157,8 +161,8 @@ function clampInt(value, min, max, fallback) {
 
 // --- 紙面の共通部品 ---
 
-function setPageOrientation(orientation) {
-  els.pageSizeStyle.textContent = `@page { size: A4 ${orientation}; margin: 0; }`;
+function setPageOrientation(orientation, size = "A4") {
+  els.pageSizeStyle.textContent = `@page { size: ${size} ${orientation}; margin: 0; }`;
 }
 
 // 1枚目のヘッダー: 左上に教材名、右上に実施日・クラス・氏名・得点の記入欄
@@ -524,6 +528,61 @@ async function renderGrammar(isCurrent) {
   els.printBtn.disabled = false;
 }
 
+// --- 文法Ⅱ: 問題・解説の原本を固定順で印刷 ---
+let currentFixedBundle = null;
+function initGrammar2Form() {
+  const s = state.grammar2;
+  if (!FIXED_TESTS.includes(s.test)) s.test = "01";
+  if (s.paper !== "A3") s.paper = "A4";
+  if (typeof s.withAnswer !== "boolean") s.withAnswer = true;
+  els.grammar2Form.elements.test.replaceChildren(...FIXED_TESTS.map((no) => new Option(`Test ${no}`, no)));
+  writeForm(els.grammar2Form, s);
+}
+
+function fixedSheet(encoded, label) {
+  const img = h("img", "fixed-scan");
+  img.alt = label;
+  const ready = new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = () => reject(new Error("原本画像を表示できませんでした。"));
+    img.src = `data:image/png;base64,${encoded}`;
+  });
+  return { img, ready };
+}
+
+async function renderGrammar2(isCurrent) {
+  const { test, paper, withAnswer } = state.grammar2;
+  renderEmpty(`Test ${test} の原本を読み込んでいます…`);
+  const bundle = currentFixedBundle?.test === test ? currentFixedBundle
+    : await apiGet(`/print/grammar2/random-review-basic/${test}`, { cache: false });
+  if (!isCurrent()) return;
+  const validPng = (encoded) => typeof encoded === "string" &&
+    /^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(encoded);
+  if (bundle?.version !== 1 || bundle.test !== test ||
+      !Array.isArray(bundle.questions) || bundle.questions.length !== 2 ||
+      !Array.isArray(bundle.answers) || bundle.answers.length < 7 || bundle.answers.length > 9 ||
+      !bundle.questions.every(validPng) || !bundle.answers.every(validPng)) {
+    throw new Error("原本データが不完全です。");
+  }
+  const pages = [
+    ...bundle.questions.map((img, i) => fixedSheet(img, `Test ${test} 問題 ${i + 1}枚目`)),
+    ...(withAnswer ? bundle.answers.map((img, i) => fixedSheet(img, `Test ${test} 解答・解説 ${i + 1}枚目`)) : []),
+  ];
+  await Promise.all(pages.map(({ ready }) => ready));
+  if (!isCurrent()) return;
+  currentFixedBundle = bundle;
+  setPageOrientation("landscape", paper);
+  els.preview.replaceChildren();
+  for (const { img } of pages) {
+    const sheet = h("article", `sheet sheet-landscape fixed-sheet${paper === "A3" ? " fixed-sheet-a3" : ""}`);
+    sheet.append(img);
+    mountSheet(sheet);
+  }
+  fitPreview();
+  els.previewMeta.textContent = `${paper}横・${pages.length}枚（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
+  els.printBtn.disabled = false;
+}
+
 // --- フォームと状態の同期 ---
 
 function writeForm(form, s) {
@@ -560,6 +619,7 @@ async function render() {
     if (initErrors[state.mode]) throw initErrors[state.mode];
     if (state.mode === "word1") await renderWord(isCurrent);
     else if (state.mode === "grammar1") await renderGrammar(isCurrent);
+    else if (state.mode === "grammar2") await renderGrammar2(isCurrent);
   } catch (err) {
     if (token === renderToken) {
       showError(err);
@@ -631,6 +691,12 @@ els.grammarForm.querySelector("[data-units-toggle]").addEventListener("click", (
   render();
 });
 
+els.grammar2Form.addEventListener("input", () => {
+  readForm(els.grammar2Form, state.grammar2);
+  saveState();
+  scheduleRender();
+});
+
 document.querySelectorAll(".print-form").forEach((form) => form.addEventListener("submit", (e) => e.preventDefault()));
 
 document.querySelectorAll(".reshuffle-btn").forEach((btn) => {
@@ -691,9 +757,12 @@ watchAuth({
     const [words, grammar] = await Promise.allSettled([initWordForm(), initGrammarForm()]);
     initErrors.word1 = words.status === "rejected" ? words.reason : null;
     initErrors.grammar1 = grammar.status === "rejected" ? grammar.reason : null;
-    setMode(state.mode === "grammar1" ? "grammar1" : "word1");
+    initGrammar2Form();
+    setMode(["grammar1", "grammar2"].includes(state.mode) ? state.mode : "word1");
   },
   onSignedOut: (message) => {
+    currentFixedBundle = null;
+    ++renderToken;
     els.signedOut.hidden = false;
     els.signedIn.hidden = true;
     els.userBar.hidden = true;

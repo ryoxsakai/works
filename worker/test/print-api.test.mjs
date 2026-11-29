@@ -11,7 +11,7 @@ const sql = read('../migrations/0002_test_print.sql');
 const seed = read('../seed/print_dummy.sql');
 const email = 'teacher@example.invalid';
 const secret = 'synthetic-test-print-session-only';
-function fixture() {
+function fixture(extra = {}) {
   const db = new DatabaseSync(':memory:');
   const env = { ALLOWED_EMAIL: email, ALLOWED_ORIGIN: origin, SESSION_SECRET: secret, DB: {
     prepare(q) {
@@ -20,7 +20,7 @@ function fixture() {
         all: async () => ({ results: statement.all(...args) }),
       }) };
     }
-  } };
+  }, ...extra };
   function request(path, {method='GET', auth={}}={}) {
     const headers = { Origin: origin };
     if (auth !== null) {
@@ -75,5 +75,33 @@ test('Worker API uses the browser session, exposes only GET, and reads the inten
   assert.equal(entries2.length,50);
   assert.deepEqual(new Set(entries2.map(q=>q.type)),new Set(['choice','order','error','fill']));
   assert.equal((await request('grammar-questions?unit_ids='+Array.from({length:101},(_,i)=>i+1).join(','))).status,400);
+  db.close();
+});
+
+
+test('fixed Grammar II sheets use private, size-limited keys and are not readable without a browser session', async () => {
+  const keys = [];
+  const {db,request} = fixture({ MATERIALS_BUCKET: { async get(key) {
+    keys.push(key);
+    if (key.endsWith('Test10.json')) return null;
+    if (key.endsWith('Test09.json')) return {size: 3 * 1024 * 1024, body: 'oversized fixture'};
+    const data = JSON.stringify({version: 1, test: key.slice(-7,-5)});
+    return {size: data.length, body: data};
+  } } });
+  const path = n => 'grammar2/random-review-basic/' + n;
+  assert.equal((await request(path('01'), {auth: null})).status, 401);
+  assert.equal((await request(path('01'), {auth: {scope: 'read', aud: 'mcp'}})).status, 401);
+  assert.equal((await request(path('01'), {method: 'POST'})).status, 405);
+  for (const n of ['00','11','1','%30%31','01/unknown']) assert.equal((await request(path(n))).status, 404);
+  assert.deepEqual(keys, []);
+  const valid = await request(path('01') + '?key=outside-private-prefix');
+  assert.equal(valid.status, 200);
+  assert.match(valid.headers.get('Content-Type'), /^application\/json/);
+  assert.equal(valid.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.equal(valid.headers.get('Cache-Control'), 'private, no-store');
+  assert.deepEqual(await valid.json(), {version: 1, test: '01'});
+  assert.equal((await request(path('09'))).status, 503);
+  assert.equal((await request(path('10'))).status, 503);
+  assert.deepEqual(keys, ['01','09','10'].map(n => 'print-grammar2-random-review-basic-v1/Test' + n + '.json'));
   db.close();
 });

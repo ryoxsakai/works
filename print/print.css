@@ -471,6 +471,21 @@
   color: #333333;
 }
 
+/* Original landscape spreads are scaled proportionally, with room for printer margins. */
+.fixed-sheet {
+  padding: 5mm;
+}
+.fixed-sheet-a3 {
+  width: 420mm;
+  height: 296.5mm;
+}
+.fixed-scan {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 /* ===== 印刷時: 紙面だけを実寸で出す ===== */
 
 @media print {
