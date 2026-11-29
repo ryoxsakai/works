@@ -279,3 +279,42 @@ B: [452]','["hello","goodbye"]');
   assert.deepEqual(a.sections[0].questions.map(q=>q.no),[451,452]);
   db.close();
 });
+
+test('Grammar II J series preserves resetting source labels, grouped banks and 17 unit names', async () => {
+  const {db,request} = fixture();
+  db.exec(fixedSql);
+  const migration = read('../migrations/0005_fixed_grammar_print_format.sql');
+  db.exec(migration);
+  db.exec(migration);
+  const j = 'grammar2/j-grammar-a/text/17';
+  assert.equal((await request(j,{auth:null})).status,401);
+  assert.equal((await request('grammar2/j-grammar-a/text/18')).status,404);
+  assert.equal((await request('grammar2/random-review-basic/text/17')).status,404);
+  assert.equal((await request('grammar2/j-grammar-d/text/17')).status,404);
+  assert.equal((await request(j)).status,503);
+  db.exec(`INSERT INTO fixed_grammar_tests(id,series_key,series_title,test_no,expected_questions,ready)
+    VALUES(1,'j-grammar-a','Jシリーズ英文法 A問題',17,3,1);
+    INSERT INTO fixed_grammar_sections(id,test_id,position,directions)
+    VALUES(1,1,1,'共通の語群から選ぶ。'),(2,1,2,'二つ選ぶ。');
+    INSERT INTO fixed_grammar_section_format VALUES(1,'元の見出し','["One","Two"]','["a","b"]','after');
+    INSERT INTO fixed_grammar_questions(id,test_id,section_id,position,source_no,kind,stem,options,answer_label,answer_text,explanation)
+    VALUES(1,1,1,1,1,'choice','Pick ( ).','[]',1,'One','根拠'),
+          (2,1,1,2,2,'fill','( ) and ( )','[]',NULL,'One and Two','根拠'),
+          (3,1,2,1,3,'choice','[[options-only]]','["One","Two","Three"]',NULL,'One and Three','根拠');
+    INSERT INTO fixed_grammar_question_format VALUES(1,'1',NULL,NULL),(2,'2-a',NULL,NULL),(3,'1','["a","b","c"]','[1,3]');`);
+  const result=await request(j);
+  assert.equal(result.status,200);
+  assert.equal(result.headers.get('cache-control'),'private, no-store');
+  const b=await result.json();
+  assert.deepEqual([b.title,b.unitTitle,b.count],['Jシリーズ英文法 A問題','17 前置詞',3]);
+  assert.deepEqual(b.sections[0].sharedOptions,['One','Two']);
+  assert.deepEqual(b.sections[0].sharedOptionLabels,['a','b']);
+  assert.equal(b.sections[0].sharedOptionsPlacement,'after');
+  assert.equal(b.sections[0].label,'元の見出し');
+  assert.deepEqual(b.sections.flatMap(s=>s.questions.map(q=>[q.no,q.sourceLabel])),[[1,'1'],[2,'2-a'],[3,'1']]);
+  assert.deepEqual(b.sections[1].questions[0].answerLabels,[1,3]);
+  assert.equal(b.sections[1].questions[0].stem,'');
+  db.exec('DELETE FROM fixed_grammar_question_format WHERE question_id=3');
+  assert.equal((await request(j)).status,503);
+  db.close();
+});

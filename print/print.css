@@ -509,6 +509,11 @@
 
 .fixed-column { min-height: 0; min-width: 0; }
 .fixed-column .g-item { padding-block: 1.25mm; }
+/* Grammar II only: A3 leaves room for a little more writing and reading space. */
+.sheet-a3 .fixed-column .g-item { padding-block: 1.9mm; }
+.sheet-a3 .fixed-column .g-question,
+.sheet-a3 .fixed-column .fixed-explanation { line-height: 1.48; }
+.fixed-column .fixed-source-no { font-size: 9pt; overflow-wrap: anywhere; }
 .fixed-column .g-box { width: 9mm; height: 5.5mm; }
 .fixed-column .fixed-question { grid-template-columns: 10mm minmax(0, 1fr) 9mm; }
 .fixed-column .g-answer-item { grid-template-columns: 10mm minmax(0, 1fr); }
