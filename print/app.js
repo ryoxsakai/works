@@ -118,7 +118,10 @@ async function apiGet(path) {
     window.location.reload();
     throw new Error("セッションが切れました。再度ログインしてください。");
   }
-  if (!res.ok) throw new Error(`API error ${res.status}: ${await res.text()}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || "テストのデータを取得できませんでした。");
+  }
   const data = await res.json();
   apiCache.set(path, data);
   return data;
@@ -513,6 +516,7 @@ function readForm(form, s) {
   }
 }
 
+const initErrors = { word1: null, grammar1: null };
 let renderToken = 0;
 async function render() {
   const token = ++renderToken;
@@ -521,6 +525,7 @@ async function render() {
   const isCurrent = () => token === renderToken;
   try {
     showError(null);
+    if (initErrors[state.mode]) throw initErrors[state.mode];
     if (state.mode === "word1") await renderWord(isCurrent);
     else if (state.mode === "grammar1") await renderGrammar(isCurrent);
   } catch (err) {
@@ -649,11 +654,9 @@ watchAuth({
     els.userBar.hidden = false;
     els.signOutBtn.title = `${user.email} (クリックでログアウト)`;
     setUserAvatar(els.userAvatar, els.userAvatarFallback, user.picture);
-    try {
-      await Promise.all([initWordForm(), initGrammarForm()]);
-    } catch (err) {
-      showError(err);
-    }
+    const [words, grammar] = await Promise.allSettled([initWordForm(), initGrammarForm()]);
+    initErrors.word1 = words.status === "rejected" ? words.reason : null;
+    initErrors.grammar1 = grammar.status === "rejected" ? grammar.reason : null;
     setMode(state.mode === "grammar1" ? "grammar1" : "word1");
   },
   onSignedOut: (message) => {

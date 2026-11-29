@@ -57,6 +57,9 @@ test('Worker API uses the browser session, exposes only GET, and reads the inten
   assert.equal((await request('word-books',{auth:{aud:'mcp'}})).status,401);
   assert.equal((await request('word-books',{method:'POST'})).status,405);
   assert.equal((await request('missing')).status,404);
+  const unready = await request('word-books');
+  assert.equal(unready.status,503);
+  assert.doesNotMatch(JSON.stringify(await unready.json()),/no such table/i);
   db.exec(sql);
   db.exec(seed);
   const words = await request('word-books');
