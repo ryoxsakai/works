@@ -1,4 +1,5 @@
 import { J_GRAMMAR_SERIES, J_GRAMMAR_UNITS } from "../shared/print-grammar-j.mjs";
+import { WORD2_BOOKS, fillWord2Sheet, word2Ranges } from "./word2.mjs?v=1";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
 import { setUserAvatar } from "../shared/avatar.mjs";
 import {
@@ -37,6 +38,7 @@ const els = {
   actionError: document.querySelector("#action-error"),
   modeTabs: document.querySelectorAll("[data-mode]"),
   wordForm: document.querySelector('[data-mode-panel="word1"]'),
+  word2Form: document.querySelector('[data-mode-panel="word2"]'),
   grammarForm: document.querySelector('[data-mode-panel="grammar1"]'),
   grammar2Form: document.querySelector('[data-mode-panel="grammar2"]'),
   preview: document.querySelector("#preview"),
@@ -53,6 +55,7 @@ function loadState() {
   const defaults = {
     mode: "word1",
     word1: { seed: newSeed(), book: "", scopes: {}, scope: "range", sections: null, from: "", to: "", count: 50, target: "all", direction: "spell", order: "seq", withAnswer: true },
+    word2: { book: "target-head", range: "01", withAnswer: true },
     grammar1: { seed: newSeed(), book: "", units: null, count: 20, order: "seq", paper: "A4", withAnswer: true },
     grammar2: { series: DEFAULT_GRAMMAR_SERIES, test: "01", paper: "A4", withAnswer: true },
   };
@@ -63,6 +66,7 @@ function loadState() {
       ...defaults,
       mode: saved.mode ?? defaults.mode,
       word1: { ...defaults.word1, seed: saved.seed ?? defaults.word1.seed, ...saved.word1 },
+      word2: { ...defaults.word2, ...saved.word2 },
       grammar1: { ...defaults.grammar1, seed: saved.seed ?? defaults.grammar1.seed, ...saved.grammar1 },
       grammar2: { ...defaults.grammar2, ...saved.grammar2 },
     };
@@ -510,25 +514,35 @@ function buildGrammarAnswerItem(q, number) {
   return item;
 }
 
-// 問題を1問ずつ流し込み、用紙からはみ出したら次の用紙へ送る
-function paginate(items, headerOptions, { paper, compactAnswers = false } = {}) {
+// A3横は左段から右段へ流し、A4縦は従来どおり1段。
+function paginate(items, headerOptions, { paper, orientation, compactAnswers = false }) {
   const sheets = [];
-  let current = null;
-  const startSheet = () => {
-    const { sheet, body } = makeSheet("portrait", paper);
-    if (compactAnswers) body.classList.add("g-answers-compact");
-    sheet.append(sheetHeader({ ...headerOptions, continued: sheets.length > 0 }));
-    sheet.append(body);
-    mountSheet(sheet);
-    sheets.push(sheet);
-    current = body;
+  let columns = [];
+  let columnIndex = 0;
+  let current;
+  const nextColumn = () => {
+    if (columnIndex === columns.length) {
+      const { sheet, body } = makeSheet(orientation, paper);
+      columns = [body];
+      if (orientation === "landscape") {
+        body.classList.add("sampled-grammar-columns");
+        columns = [h("div", "sampled-grammar-column"), h("div", "sampled-grammar-column")];
+        body.append(...columns);
+      }
+      if (compactAnswers) body.classList.add("g-answers-compact");
+      sheet.append(sheetHeader({ ...headerOptions, continued: sheets.length > 0 }), body);
+      mountSheet(sheet);
+      sheets.push(sheet);
+      columnIndex = 0;
+    }
+    current = columns[columnIndex++];
   };
-  startSheet();
+  nextColumn();
   for (const item of items) {
     current.append(item);
-    if (current.scrollHeight > current.clientHeight + 1 && current.children.length > 1) {
+    if (current.scrollHeight > current.clientHeight + 1 && current.childElementCount > 1) {
       item.remove();
-      startSheet();
+      nextColumn();
       current.append(item);
     }
   }
@@ -586,33 +600,35 @@ async function renderGrammar(isCurrent) {
   const unitNames = book.units.filter((u) => s.units.includes(String(u.id))).map((u) => u.name);
   const subtitle = `${unitNames.join("・")}　${questions.length}題`;
   const { paper } = s;
-  setPageOrientation("portrait", paper);
+  const orientation = paper === "A3" ? "landscape" : "portrait";
+  const layout = { paper, orientation };
+  setPageOrientation(orientation, paper);
   els.preview.innerHTML = "";
   const header = { title: book.name, subtitle, total: questions.length };
   paginate(
     questions.map((q, i) => buildGrammarItem(q, i + 1)),
     { ...header, isAnswer: false },
-    { paper },
+    layout,
   );
   if (s.withAnswer) {
     const answerItems = questions.map((q, i) => buildGrammarAnswerItem(q, i + 1));
     const answerHeader = { ...header, isAnswer: true };
-    let answers = paginate(answerItems, answerHeader, { paper });
+    let answers = paginate(answerItems, answerHeader, layout);
     // 通常は標準間隔。20問以下で少しはみ出すときだけ余白を詰める。
     // それでも1枚に入らない長い解説は、読みやすい標準間隔で改ページする。
-    if (answerItems.length <= 20 && answers.length === 2
+    if (orientation === "portrait" && answerItems.length <= 20 && answers.length === 2
       && answers[1].querySelector(".sheet-body").childElementCount <= 2) {
       const remove = (pages) => pages.forEach((sheet) => sheet.parentElement.remove());
       remove(answers);
-      answers = paginate(answerItems, answerHeader, { paper, compactAnswers: true });
+      answers = paginate(answerItems, answerHeader, { ...layout, compactAnswers: true });
       if (answers.length > 1) {
         remove(answers);
-        answers = paginate(answerItems, answerHeader, { paper });
+        answers = paginate(answerItems, answerHeader, layout);
       }
     }
   }
   fitPreview();
-  els.previewMeta.textContent = `${paper}縦・${questions.length}題（${s.withAnswer ? "問題＋解答" : "問題のみ"}）`;
+  els.previewMeta.textContent = `${paper}${orientation === "landscape" ? "横" : "縦"}・${questions.length}題（${s.withAnswer ? "問題＋解答" : "問題のみ"}）`;
   els.printBtn.disabled = false;
 }
 
@@ -808,6 +824,31 @@ function readForm(form, s) {
   }
 }
 
+function initWord2Form() {
+  const s = state.word2;
+  const form = els.word2Form;
+  if (!Object.hasOwn(WORD2_BOOKS, s.book)) s.book = "target-head";
+  form.elements.book.replaceChildren(...Object.entries(WORD2_BOOKS).map(([value, data]) => new Option(data.title, value)));
+  const ranges = word2Ranges(s.book);
+  if (!ranges.some(({ value }) => value === s.range)) s.range = ranges[0].value;
+  form.elements.range.replaceChildren(...ranges.map(({ value, label }) => new Option(label, value)));
+  writeForm(form, s);
+}
+
+async function renderWord2(isCurrent) {
+  const { book, range, withAnswer } = state.word2;
+  const data = await apiGet(`/print/word2/${book}/${range}`);
+  if (!isCurrent()) return;
+  if (data.book !== book || data.range !== range) throw new Error("指定の範囲とデータが一致しません。");
+  setPageOrientation("portrait", "A4");
+  els.preview.replaceChildren();
+  mountSheet(fillWord2Sheet(makeSheet("portrait"), data, false));
+  if (withAnswer) mountSheet(fillWord2Sheet(makeSheet("portrait"), data, true));
+  fitPreview();
+  els.previewMeta.textContent = "20問";
+  els.printBtn.disabled = false;
+}
+
 const initErrors = { word1: null, grammar1: null };
 let renderToken = 0;
 async function render() {
@@ -819,6 +860,7 @@ async function render() {
     showError(null);
     if (initErrors[state.mode]) throw initErrors[state.mode];
     if (state.mode === "word1") await renderWord(isCurrent);
+    else if (state.mode === "word2") await renderWord2(isCurrent);
     else if (state.mode === "grammar1") await renderGrammar(isCurrent);
     else if (state.mode === "grammar2") await renderGrammar2(isCurrent);
   } catch (err) {
@@ -905,6 +947,16 @@ els.grammarForm.querySelector("[data-units-toggle]").addEventListener("click", (
   render();
 });
 
+els.word2Form.addEventListener("input", (event) => {
+  readForm(els.word2Form, state.word2);
+  if (event.target.name === "book") {
+    state.word2.range = "01";
+    initWord2Form();
+  }
+  saveState();
+  scheduleRender();
+});
+
 els.grammar2Form.addEventListener("input", (e) => {
   readForm(els.grammar2Form, state.grammar2);
   if (e.target === els.grammar2Form.elements.series) refreshFixedTestPicker();
@@ -969,8 +1021,9 @@ watchAuth({
     const [words, grammar] = await Promise.allSettled([initWordForm(), initGrammarForm()]);
     initErrors.word1 = words.status === "rejected" ? words.reason : null;
     initErrors.grammar1 = grammar.status === "rejected" ? grammar.reason : null;
+    initWord2Form();
     initGrammar2Form();
-    await setMode(["grammar1", "grammar2"].includes(state.mode) ? state.mode : "word1");
+    await setMode(["word2", "grammar1", "grammar2"].includes(state.mode) ? state.mode : "word1");
     document.body.dataset.serviceReady = "true";
   },
   onSignedOut: (message) => {

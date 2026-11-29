@@ -1,0 +1,48 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { isWord2Range, readFixedWord2, validWord2Payload } from '../src/print-fixed-word2.js';
+import { word2Ranges } from '../../print/word2.mjs';
+
+const make = () => ({
+  book:'target-head', range:'01', directions:Array(4).fill('設問'), matching:Array(8).fill('sample'),
+  meanings:Array(8).fill('意味'), context:Array(4).fill(['a','b','c',true,true]), initial:Array(4).fill('a ( b )'),
+  choice:Array(4).fill(['a ( )', ['yes', 'no', 'hi', 'bye']]),
+  keys:{matching:'abcdefgh',context:Array(4).fill('意味'),initial:Array(4).fill('begin'),choice:'abcd'},
+});
+
+test('Word II catalog scope is exact, and unavailable ranges are not queried',async()=>{
+  assert.equal(word2Ranges('target-head').length,19);
+  assert.equal(word2Ranges('target-derived').at(-1).label,'Section 19');
+  assert.deepEqual(word2Ranges('teppeki').at(-1),{value:'10',label:'#46-50'});
+  for(const range of [0,'00','1','20','x1',null]) assert.equal(isWord2Range('target-head',range),false);
+  assert.equal(await readFixedWord2({},'teppeki','11'),null);
+  assert.equal(await readFixedWord2({},'__proto__','01'),null);
+});
+
+test('Word II payload handles real missing-source answers without inventing a key',()=>{
+  const data=make();
+  assert.equal(validWord2Payload(data),true);
+  data.keys.matching='-bcdefgh';
+  assert.equal(validWord2Payload(data),false);
+  data.keys.notes={'1':'原本に正答がありません。'};
+  data.keys.excludeFromScoring=[1];
+  assert.equal(validWord2Payload(data),true);
+  data.choice[0][1].pop();
+  assert.equal(validWord2Payload(data),false);
+});
+
+test('authenticated Word II reads only the ready range and rejects mismatched payloads',async()=>{
+  const data=make();
+  let payload=JSON.stringify(data);
+  const env={DB:{prepare(sql){
+    assert.match(sql,/ready = 1/);
+    return{bind(book,number){
+      assert.equal(book,'target-head');
+      assert.equal(number,1);
+      return{first:async()=>({payload})};
+    }};
+  }}};
+  assert.deepEqual(await readFixedWord2(env,'target-head','01'),data);
+  payload=JSON.stringify({...data,range:'02'});
+  assert.equal(await readFixedWord2(env,'target-head','01'),null);
+});

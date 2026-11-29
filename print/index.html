@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&amp;display=swap" />
   <link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-9396673" />
   <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
-  <link rel="stylesheet" href="/print/print.css?v=grammar2-j-1" />
+  <link rel="stylesheet" href="/print/print.css?v=word2-grammar1-layout-1" />
   <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
   <style id="page-size-style">@page { size: A4 portrait; margin: 0; }</style>
 </head>
@@ -41,7 +41,7 @@
       <div class="page-tabs print-mode-tabs" role="group" aria-label="テストの種類">
         <button type="button" class="page-tab-btn" data-mode="word1" aria-pressed="true">単語Ⅰ</button>
         <button type="button" class="page-tab-btn" data-mode="grammar1" aria-pressed="false">文法Ⅰ</button>
-        <button type="button" class="page-tab-btn" data-mode="word2" aria-pressed="false" disabled title="準備中">単語Ⅱ</button>
+        <button type="button" class="page-tab-btn" data-mode="word2" aria-pressed="false">単語Ⅱ</button>
         <button type="button" class="page-tab-btn" data-mode="grammar2" aria-pressed="false">文法Ⅱ</button>
       </div>
 
@@ -114,7 +114,7 @@
             <span>用紙</span>
             <select name="paper">
               <option value="A4">A4縦</option>
-              <option value="A3">A3縦</option>
+              <option value="A3">A3横</option>
             </select>
           </label>
           <fieldset class="field">
@@ -132,6 +132,16 @@
           </fieldset>
         </div>
         <p class="hint form-summary"></p>
+      </form>
+
+      <form class="print-form" data-mode-panel="word2" autocomplete="off" hidden>
+        <div class="form-grid">
+          <label class="field"><span>単語帳</span><select name="book"></select></label>
+          <label class="field"><span>出題範囲</span><select name="range"></select></label>
+          <label class="field"><span>用紙</span><select name="paper" disabled><option>A4</option></select></label>
+        </div>
+        <label class="check"><input type="checkbox" name="withAnswer" checked /> 解答・解説をつける</label>
+        <p class="hint form-summary">確認テストの元の構成と順番で印刷します。</p>
       </form>
 
       <form class="print-form" data-mode-panel="grammar2" autocomplete="off" hidden>
@@ -169,6 +179,6 @@
     </section>
   </main>
 
-  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=grammar2-j-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=word2-grammar1-layout-1"></script>
 </body>
 </html>
