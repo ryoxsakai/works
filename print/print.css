@@ -456,6 +456,10 @@
   padding: 1.6mm 0;
 }
 
+.g-answers-compact .g-answer-item {
+  padding-block: 1mm;
+}
+
 .g-answer {
   font-weight: 700;
   color: var(--answer);
