@@ -8,11 +8,11 @@
 ```bash
 cd worker
 npm run db:migrate:print   # テーブル作成(何度実行しても安全)
-npm run db:seed:print      # ダミーデータ(単語50件・文法50題)を投入(任意)
+npx wrangler d1 execute tutor-db --local --file=./seed/print_dummy.sql # ローカル開発用・任意
 ```
 
 ダミーデータは「ダミー英単語帳」と「ダミー英文法問題集」という名前で入ります。
-再実行しても既存の行は上書き・削除しません。投入前に同名の教材・単元が重複していないことを確認し、実行後は対象の単語50件・文法50題だけを検証します。サンプルを削除する場合は投入とは別の操作として扱います。
+再実行しても既存の行は上書き・削除しません。投入前に同名の教材・単元が重複していないことを確認し、実行後は対象の単語50件・文法50題だけを検証します。サンプルは本番に再投入しません。
 
 ## 1. 単語
 
@@ -82,3 +82,16 @@ I (　　)(　　)(　　)(　　) three years.', '["have","English","for","stud
 - SQLの文字列中の `'` は `''` と2つ重ねてください（例：`don''t`）。
 - `book_id` や `unit_id` は、`(SELECT id FROM word_books WHERE name = '…')` のようにサブクエリで指定すると、IDに依存しません（`print_dummy.sql` を参照）。
 - 投入するには：`npx wrangler d1 execute tutor-db --remote --file=./seed/<ファイル名>.sql`
+
+
+## 4. 既存データの表示名の更新とダミーの整理（本番・一度のみ）
+
+対象の教材名と件数を確認してから、`worker` で実行してください。表示名だけを変え、既存の教材ID・設問番号・保存済みの設定を維持します。名前が重複している教材や、番号が欠けている教材は更新しません。
+
+```bash
+npx wrangler d1 execute tutor-db --remote --file=./migrations/0004_print_target_names.sql
+node ./seed/build-print-dummy-cleanup.mjs > /tmp/works-print-dummy-cleanup.sql
+npx wrangler d1 execute tutor-db --remote --file=/tmp/works-print-dummy-cleanup.sql
+```
+
+ダミー削除SQLは1ファイルとして実行します。対象は `print_dummy.sql` とすべての登録内容が一致する専用の単語帳・問題集だけです。同名でも中身や件数が異なる教材は残ります。残った場合は削除条件を緩めず、差分を調べてください。実行後に、3冊の新しい表示名、既存教材の件数、ダミー2冊が除かれたことを確認してください。

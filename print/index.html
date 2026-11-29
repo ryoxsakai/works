@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&amp;display=swap" />
   <link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-9396673" />
   <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
-  <link rel="stylesheet" href="/print/print.css?v=fixed-grammar-text-1" />
+  <link rel="stylesheet" href="/print/print.css?v=test-settings-1" />
   <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
   <style id="page-size-style">@page { size: A4 portrait; margin: 0; }</style>
 </head>
@@ -52,7 +52,16 @@
             <span>単語帳</span>
             <select name="book"></select>
           </label>
-          <div class="field">
+          <fieldset class="field">
+            <legend>出題範囲</legend>
+            <label><input type="radio" name="scope" value="sections" /> セクション選択</label>
+            <label><input type="radio" name="scope" value="range" checked /> 番号で範囲指定</label>
+          </fieldset>
+          <fieldset class="field field-full" data-word-scope="sections" hidden>
+            <legend>セクション <button type="button" class="works-heading-action" data-sections-toggle>すべて選択／解除</button></legend>
+            <div class="unit-checklist section-checklist"></div>
+          </fieldset>
+          <div class="field" data-word-scope="range">
             <span>範囲（No）</span>
             <div class="range-inputs">
               <input type="number" name="from" min="1" inputmode="numeric" aria-label="開始No" />
@@ -149,6 +158,6 @@
     </section>
   </main>
 
-  <script type="module" src="/shared/service-entry.mjs?v=test-print-256-1" data-service-app="/print/app.js?v=fixed-grammar-text-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=test-print-256-1" data-service-app="/print/app.js?v=test-settings-1"></script>
 </body>
 </html>

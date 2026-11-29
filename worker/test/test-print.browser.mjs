@@ -64,11 +64,23 @@ try {
         export const watchAuth=({onSignedIn})=>onSignedIn({email:'teacher@example.invalid',picture:''});
       `});
       if(url.pathname==='/api/print/word-books')
-        return route.fulfill({json:[{id:1,name:'テスト単語帳',entry_count:100,min_no:1,max_no:100}]});
+        return route.fulfill({json:[
+          {id:1,name:'テスト単語帳',entry_count:100,min_no:1,max_no:100},
+          ...[1900,1400,1000].map((max_no,i)=>({id:i+2,name:`${i===2?'英熟語':'英単語'}Target ${max_no}`,entry_count:max_no,min_no:1,max_no})),
+        ]});
       if(url.pathname==='/api/print/word-books/1/entries'){
         const from=Number(url.searchParams.get('from')), to=Number(url.searchParams.get('to'));
         if(from===2 && holdRange) await holdRange;
         return route.fulfill({json:vocabulary.filter(e=>e.no>=from&&e.no<=to)});
+      }
+      if (/^\/api\/print\/word-books\/[234]\/entries$/.test(url.pathname)) {
+        const max=[1900,1400,1000][Number(url.pathname.split('/')[4])-2];
+        const sections=url.searchParams.get('sections')?.split(',').map(Number);
+        const from=Number(url.searchParams.get('from')), to=Number(url.searchParams.get('to'));
+        const rows=Array.from({length:max},(_,i)=>({
+          id:i+1,no:i+1,sub_no:0,kind:'word',headword:`item ${i+1}`,meaning:`意味 ${i+1}`,
+        }));
+        return route.fulfill({json:rows.filter(e=>sections ? sections.includes(Math.ceil(e.no/100)) : e.no>=from&&e.no<=to)});
       }
       if(url.pathname==='/api/print/grammar-books')
         return route.fulfill({json:[{id:1,name:'テスト文法問題集',units:[{id:1,name:'文法',question_count:50}]}]});
@@ -119,6 +131,56 @@ try {
       await print.click();
       assert.match(await page.evaluate(()=>window.printedPreview),/No\.2〜100/);
       await page.screenshot({path:new URL('mobile.png',out).pathname});
+
+      const wordForm=page.locator('[data-mode-panel="word1"]');
+      const book=wordForm.locator('[name="book"]');
+      await book.selectOption('2');
+      await wordForm.getByRole('radio',{name:'セクション選択'}).check();
+      await expect(wordForm.locator('[name="sections"]')).toHaveCount(19);
+      await expect(wordForm.getByRole('checkbox',{name:/Section 19 No\.1801–1900/})).toBeChecked();
+      await expect(wordForm.locator('[name="from"]')).toBeHidden();
+      await wordForm.locator('[data-sections-toggle]').click();
+      await expect(print).toBeDisabled();
+      await expect(page.locator('#preview')).toContainText('セクションを1つ以上');
+      await wordForm.getByRole('checkbox',{name:/Section 02 /}).check();
+      await wordForm.getByRole('checkbox',{name:/Section 19 /}).check();
+      await expect(wordForm.locator('.form-summary')).toContainText('200 件');
+      await expect(frames.first().locator('.sheet-title')).toContainText('Section 02, 19');
+      await wordForm.getByRole('radio',{name:'ランダム'}).check();
+      await wordForm.getByRole('checkbox',{name:'解答も印刷'}).uncheck();
+      await expect(print).toBeEnabled();
+      await expect(frames).toHaveCount(1);
+      await print.click();
+      const preview = await page.evaluate(()=>window.printedPreview);
+      assert.match(preview,/Section 02, 19/);
+      assert.ok(await frames.locator('.wr-q').evaluateAll(rows=>rows.every(el=> {
+        const n=Number(el.textContent.match(/\d+/u)?.[0]);
+        return n>=101&&n<=200||n>=1801&&n<=1900;
+      })));
+      assert.ok(await frames.locator('.wr-q').count() > 0);
+      await page.reload();
+      await expect(print).toBeEnabled();
+      await expect(book).toHaveValue('2');
+      await expect(wordForm.getByRole('checkbox',{name:/Section 02 /})).toBeChecked();
+      await expect(wordForm.getByRole('checkbox',{name:/Section 19 /})).toBeChecked();
+      await expect(wordForm.locator('[name="sections"]:checked')).toHaveCount(2);
+      await expect(wordForm.getByRole('checkbox',{name:'解答も印刷'})).not.toBeChecked();
+      await print.click();
+      assert.equal(await page.evaluate(()=>window.printedPreview), preview);
+      await wordForm.getByRole('radio',{name:'番号で範囲指定'}).check();
+      await expect(wordForm.locator('[name="sections"]').first()).toBeHidden();
+      await wordForm.locator('[name="from"]').fill('205');
+      await wordForm.locator('[name="to"]').fill('209');
+      await expect(frames.first().locator('.sheet-title')).toContainText('No.205〜209');
+      await book.selectOption('3');
+      await wordForm.getByRole('radio',{name:'セクション選択'}).check();
+      await expect(wordForm.locator('[name="sections"]')).toHaveCount(14);
+      await book.selectOption('4');
+      await expect(wordForm.locator('[name="sections"]')).toHaveCount(10);
+      await book.selectOption('2');
+      await expect(wordForm.locator('[name="from"]')).toHaveValue('205');
+      await expect(wordForm.locator('[name="to"]')).toHaveValue('209');
+      assert.deepEqual(errors,[]);
     }
     if(width===1280) {
       await count.fill('100');
