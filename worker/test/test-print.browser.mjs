@@ -138,7 +138,9 @@ try {
           meanings:Array(8).fill('意味'),context:Array(4).fill(['The','example','is useful.',true,true]),
           initial:Array(4).fill('Use ( e ) as a sample.'),
           choice:Array(4).fill(['This is an ( ).',['answer','apple','orange','example']]),
-          keys:{matching:'abcdefgh',context:Array(4).fill('例'),initial:Array(4).fill('example'),choice:'abcd'},
+          keys:{matching:'abcdefgh',context:Array(4).fill('例'),initial:Array(4).fill('example'),choice:'abcd',
+            ...(book === 'teppeki' && range === '10' ? {matching:'-bcdefgh',excludeFromScoring:[1],notes:{1:'採点対象外の例'}} : {}),
+          },
         }});
       }
       if(url.pathname==='/api/print/grammar2/random-review-basic/text/01')
@@ -407,14 +409,23 @@ try {
       // Word II uses the same sheet/footer in real preview and print output.
       await page.getByRole('button',{name:'単語Ⅱ',exact:true}).click();
       await expect(print).toBeEnabled();
-      await expect(page.locator('.preview-meta')).toHaveText('20問');
+      await expect(page.locator('.preview-meta')).toHaveText('A4縦・20問（問題＋解答・解説）');
       await expect(frames.locator('.word2-sheet')).toHaveCount(2);
       await expect(frames.locator('.word2-sheet .w2-section')).toHaveCount(8);
+      await expect(frames.locator('.word2-sheet .sheet-title h1')).toHaveText(['英単語Target 1900','英単語Target 1900 解答']);
+      await expect(frames.locator('.word2-sheet .sheet-title p')).toHaveText(['見出し語 Section 01','見出し語 Section 01']);
+      await expect(frames.locator('.word2-sheet .sf > span')).toHaveText(['実施日','クラス','氏名','得点']);
+      await expect(frames.locator('.word2-sheet .sf-score b')).toHaveText('/ 100');
+      await expect(frames.locator('.w2-slots .w2-item')).toHaveCount(20);
+      assert.ok(await frames.locator('.w2-body').evaluateAll(bodies =>
+        bodies.every(body => body.scrollHeight <= body.clientHeight+1 && body.scrollWidth <= body.clientWidth+1)));
       await checkSheetFooters(frames);
       const word2Form=page.locator('[data-mode-panel="word2"]');
       await word2Form.locator('[name="book"]').selectOption('teppeki');
       await word2Form.locator('[name="range"]').selectOption('10');
-      await expect(frames.first().locator('.w2-header')).toContainText('鉄壁　#46-50');
+      await expect(frames.first().locator('.sheet-title h1')).toHaveText('鉄壁');
+      await expect(frames.first().locator('.sheet-title p')).toHaveText('#46-50');
+      await expect(frames.locator('.word2-sheet .sf-score b')).toHaveText('/ 95');
       await expect(print).toBeEnabled();
       await page.reload();
       await expect(word2Form.locator('[name="book"]')).toHaveValue('teppeki');

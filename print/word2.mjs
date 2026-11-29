@@ -1,8 +1,15 @@
 export const WORD2_BOOKS = Object.freeze({
-  "target-head": { title: "英単語Target 1900 見出し語", length: 19 },
-  "target-derived": { title: "英単語Target 1900 派生語", length: 19 },
+  "target-head": { title: "英単語Target 1900", edition: "見出し語", length: 19 },
+  "target-derived": { title: "英単語Target 1900", edition: "派生語", length: 19 },
   teppeki: { title: "鉄壁", length: 10 },
 });
+
+export const WORD2_QUESTION_COUNT = 20;
+export const WORD2_POINTS_PER_QUESTION = 5;
+
+export function word2MaxScore(data) {
+  return (WORD2_QUESTION_COUNT - (data.keys.excludeFromScoring?.length || 0)) * WORD2_POINTS_PER_QUESTION;
+}
 
 const NUMBERS = Array.from("①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳");
 const LETTERS = Array.from("⒜⒝⒞⒟⒠⒡⒢⒣");
@@ -32,7 +39,7 @@ function item(label, ...content) {
 function section(body, index, directions, answer) {
   const el = node("section", "w2-section");
   const title = node("h2", "w2-heading", `${index}. ${directions}`);
-  if (!answer) title.append(node("span", "w2-points", "〔各5点〕"));
+  if (!answer) title.append(node("span", "w2-points", `〔各${WORD2_POINTS_PER_QUESTION}点〕`));
   el.append(title);
   body.append(el);
   return el;
@@ -115,28 +122,21 @@ function questions(body, data) {
         item(LETTERS[j], node("span", "w2-text", option))));
     section4.append(row);
   });
-  body.append(node("h2", "w2-answer-title", "解答欄"),
+  const response = node("section", "w2-response");
+  response.append(node("h2", "w2-answer-title", "解答欄"),
     grid("w2-slots", NUMBERS, (n) => item(n)));
+  body.append(response);
 }
 
 export function fillWord2Sheet({ sheet, body }, data, isAnswer) {
-  const book = WORD2_BOOKS[data.book];
-  const range = word2Ranges(data.book).find(({ value }) => value === data.range);
   sheet.classList.add("word2-sheet");
-  body.classList.add("w2-body");
-  const header = node("header", "w2-header");
-  header.append(node("h1", "", `${book.title}　${range.label}${isAnswer ? "　解答・解説" : ""}`));
-  if (!isAnswer) {
-    const fields = node("div", "w2-fields");
-    fields.append(node("span", "w2-name", "名前："), node("span", "w2-score", "点数："));
-    header.append(fields);
-  }
+  body.classList.add("w2-body", isAnswer ? "w2-answers" : "w2-questions");
   if (isAnswer) {
     const unscored = data.keys.excludeFromScoring?.length || 0;
-    if (unscored) body.append(node("p", "w2-source-notice", `原本の不備による ${unscored} 問は採点対象外（${(20 - unscored) * 5} 点満点）。`));
+    if (unscored) body.append(node("p", "w2-source-notice", `原本の不備による ${unscored} 問は採点対象外（${word2MaxScore(data)} 点満点）。`));
     answers(body, data);
   }
   else questions(body, data);
-  sheet.append(header, body);
+  sheet.append(body);
   return sheet;
 }

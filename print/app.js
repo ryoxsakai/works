@@ -1,6 +1,6 @@
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
-import { WORD2_BOOKS, fillWord2Sheet, word2Ranges } from "./word2.mjs?v=1";
+import { WORD2_BOOKS, WORD2_QUESTION_COUNT, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=shared-sheet-1";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
 import { setUserAvatar } from "../shared/avatar.mjs";
 import {
@@ -842,7 +842,7 @@ function initWord2Form() {
   const s = state.word2;
   const form = els.word2Form;
   if (!Object.hasOwn(WORD2_BOOKS, s.book)) s.book = "target-head";
-  form.elements.book.replaceChildren(...Object.entries(WORD2_BOOKS).map(([value, data]) => new Option(data.title, value)));
+  form.elements.book.replaceChildren(...Object.entries(WORD2_BOOKS).map(([value, { title, edition }]) => new Option([title, edition].filter(Boolean).join(" "), value)));
   const ranges = word2Ranges(s.book);
   if (!ranges.some(({ value }) => value === s.range)) s.range = ranges[0].value;
   form.elements.range.replaceChildren(...ranges.map(({ value, label }) => new Option(label, value)));
@@ -856,10 +856,16 @@ async function renderWord2(isCurrent) {
   if (data.book !== book || data.range !== range) throw new Error("指定の範囲とデータが一致しません。");
   setPageOrientation("portrait", "A4");
   els.preview.replaceChildren();
-  mountSheet(fillWord2Sheet(makeSheet("portrait"), data, false));
-  if (withAnswer) mountSheet(fillWord2Sheet(makeSheet("portrait"), data, true));
+  const { title, edition } = WORD2_BOOKS[book];
+  const rangeLabel = word2Ranges(book).find(({ value }) => value === range).label;
+  const subtitle = [edition, rangeLabel].filter(Boolean).join(" ");
+  for (const isAnswer of withAnswer ? [false, true] : [false]) {
+    const page = makeSheet("portrait");
+    page.sheet.append(sheetHeader({ title, subtitle, total: word2MaxScore(data), isAnswer }));
+    mountSheet(fillWord2Sheet(page, data, isAnswer));
+  }
   fitPreview();
-  els.previewMeta.textContent = "20問";
+  els.previewMeta.textContent = `A4縦・${WORD2_QUESTION_COUNT}問（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
   els.printBtn.disabled = false;
 }
 
