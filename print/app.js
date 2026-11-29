@@ -42,9 +42,8 @@ const state = loadState();
 function loadState() {
   const defaults = {
     mode: "word1",
-    seed: newSeed(),
-    word1: { book: "", from: "", to: "", count: 50, target: "all", direction: "spell", order: "seq", withAnswer: true },
-    grammar1: { book: "", units: null, count: 20, order: "seq", withAnswer: true },
+    word1: { seed: newSeed(), book: "", scopes: {}, scope: "range", sections: null, from: "", to: "", count: 50, target: "all", direction: "spell", order: "seq", withAnswer: true },
+    grammar1: { seed: newSeed(), book: "", units: null, count: 20, order: "seq", withAnswer: true },
     grammar2: { test: "01", paper: "A4", withAnswer: true },
   };
   try {
@@ -52,9 +51,9 @@ function loadState() {
     if (!saved) return defaults;
     return {
       ...defaults,
-      ...saved,
-      word1: { ...defaults.word1, ...saved.word1 },
-      grammar1: { ...defaults.grammar1, ...saved.grammar1 },
+      mode: saved.mode ?? defaults.mode,
+      word1: { ...defaults.word1, seed: saved.seed ?? defaults.word1.seed, ...saved.word1 },
+      grammar1: { ...defaults.grammar1, seed: saved.seed ?? defaults.grammar1.seed, ...saved.grammar1 },
       grammar2: { ...defaults.grammar2, ...saved.grammar2 },
     };
   } catch {
@@ -318,11 +317,70 @@ async function initWordForm() {
     s.book = wordBooks[0] ? String(wordBooks[0].id) : "";
     s.from = "";
     s.to = "";
+    s.sections = null;
   }
-  const book = wordBooks.find((b) => String(b.id) === String(s.book));
-  if (book && s.from === "") s.from = book.min_no ?? "";
-  if (book && s.to === "") s.to = book.max_no ?? "";
+  applyWordScope(wordBooks.find((b) => String(b.id) === String(s.book)));
+}
+
+const formatSection = (number) => String(number).padStart(2, "0");
+
+function wordSections(book) {
+  if (!book?.min_no || !book.max_no) return [];
+  const first = Math.ceil(book.min_no / 100);
+  const last = Math.ceil(book.max_no / 100);
+  // 範囲のパラメーターはD1のクエリ上限まで。大きな教材は番号指定で扱う。
+  if (first < 1 || last - first >= 48 || last > 9999) return [];
+  return Array.from({ length: last - first + 1 }, (_, i) => first + i);
+}
+
+function showWordScope(book) {
+  els.wordForm.querySelectorAll("[data-word-scope]").forEach((el) => {
+    el.hidden = el.dataset.wordScope !== state.word1.scope;
+  });
+  els.wordForm.querySelector('[value="sections"]').disabled = wordSections(book).length === 0;
+}
+
+function applyWordScope(book, { reset = false } = {}) {
+  const s = state.word1;
+  if (reset) {
+    const saved = s.scopes?.[s.book];
+    s.scope = saved?.scope ?? s.scope;
+    s.from = saved?.from ?? book?.min_no ?? "";
+    s.to = saved?.to ?? book?.max_no ?? "";
+    s.sections = saved?.sections ?? null;
+  }
+  if (s.from === "") s.from = book?.min_no ?? "";
+  if (s.to === "") s.to = book?.max_no ?? "";
+  const sections = wordSections(book);
+  if (s.scope !== "sections" || sections.length === 0) s.scope = "range";
+  s.sections = Array.isArray(s.sections)
+    ? sections.filter((no) => s.sections.includes(no))
+    : sections;
+  els.wordForm.querySelector(".section-checklist").innerHTML = sections.map((no) => {
+    const from = Math.max(book.min_no, (no - 1) * 100 + 1);
+    const to = Math.min(book.max_no, no * 100);
+    return `<label><input type="checkbox" name="sections" value="${no}" ${s.sections.includes(no) ? "checked" : ""} />
+      Section ${formatSection(no)} <small>No.${from}–${to}</small></label>`;
+  }).join("");
   writeForm(els.wordForm, s);
+  showWordScope(book);
+}
+
+function saveWordScope() {
+  const s = state.word1;
+  if (!s.book) return;
+  s.scopes = { ...s.scopes, [s.book]: { scope: s.scope, sections: s.sections, from: s.from, to: s.to } };
+}
+
+function sectionLabel(sections) {
+  const groups = [];
+  for (const no of sections) {
+    const group = groups.at(-1);
+    if (group && no === group[1] + 1) group[1] = no;
+    else groups.push([no, no]);
+  }
+  return `Section ${groups.map(([first, last]) =>
+    first === last ? formatSection(first) : `${formatSection(first)}–${formatSection(last)}`).join(", ")}`;
 }
 
 async function renderWord(isCurrent) {
@@ -332,18 +390,33 @@ async function renderWord(isCurrent) {
 
   const from = clampInt(s.from, 1, 999999, book.min_no ?? 1);
   const to = clampInt(s.to, 1, 999999, book.max_no ?? from);
-  const params = new URLSearchParams({ from, to, target: s.target });
+  const bySections = s.scope === "sections";
+  const summary = els.wordForm.querySelector(".form-summary");
+  if (bySections && s.sections.length === 0) {
+    summary.textContent = "";
+    return renderEmpty("セクションを1つ以上選んでください。");
+  }
+  if (!bySections && from > to) {
+    summary.textContent = "";
+    return renderEmpty("終了Noには開始No以上の番号を指定してください。");
+  }
+  const params = new URLSearchParams({ target: s.target });
+  if (bySections) params.set("sections", s.sections.join(","));
+  else {
+    params.set("from", from);
+    params.set("to", to);
+  }
   const pool = await apiGet(`/print/word-books/${book.id}/entries?${params}`);
   if (!isCurrent()) return;
   const n = clampInt(s.count, 1, WORD_MAX, 50);
-  const questions = pickQuestions(pool, n, s.order, state.seed);
+  const questions = pickQuestions(pool, n, s.order, s.seed);
 
-  els.wordForm.querySelector(".form-summary").textContent =
+  summary.textContent =
     `範囲内の該当 ${pool.length} 件から ${questions.length} 問を出題します。` +
     (questions.length < n ? "（範囲内の件数が出題数より少ないため、全件を出題）" : "");
   if (questions.length === 0) return renderEmpty("指定の範囲に該当する単語がありません。");
 
-  const rangeLabel = `No.${from}〜${to}`;
+  const rangeLabel = bySections ? sectionLabel(s.sections) : `No.${from}〜${to}`;
   const { orientation } = wordLayout(questions.length);
   setPageOrientation(orientation);
   els.preview.innerHTML = "";
@@ -490,7 +563,7 @@ async function renderGrammar(isCurrent) {
   const pool = await apiGet(`/print/grammar-questions?unit_ids=${s.units.join(",")}`);
   if (!isCurrent()) return;
   const n = clampInt(s.count, 1, GRAMMAR_MAX, 20);
-  const questions = pickQuestions(pool, n, s.order, state.seed);
+  const questions = pickQuestions(pool, n, s.order, s.seed);
   els.grammarForm.querySelector(".form-summary").textContent =
     `選択した単元の ${pool.length} 題から ${questions.length} 題を出題します。` +
     (questions.length < n ? "（題数が出題数より少ないため、全題を出題）" : "");
@@ -648,16 +721,16 @@ async function renderGrammar2(isCurrent) {
 
 function writeForm(form, s) {
   for (const el of form.elements) {
-    if (!el.name || !(el.name in s)) continue;
+    if (!el.name || ["units", "sections"].includes(el.name) || !(el.name in s)) continue;
     if (el.type === "radio") el.checked = String(s[el.name]) === el.value;
-    else if (el.type === "checkbox" && el.name !== "units") el.checked = Boolean(s[el.name]);
+    else if (el.type === "checkbox") el.checked = Boolean(s[el.name]);
     else el.value = s[el.name] ?? "";
   }
 }
 
 function readForm(form, s) {
   for (const el of form.elements) {
-    if (!el.name || el.name === "units") continue;
+    if (!el.name || ["units", "sections"].includes(el.name)) continue;
     if (el.type === "radio") {
       if (el.checked) s[el.name] = el.value;
     } else if (el.type === "checkbox") {
@@ -716,16 +789,29 @@ els.modeTabs.forEach((btn) => {
 els.wordForm.addEventListener("input", (e) => {
   const s = state.word1;
   if (e.target.name === "book") {
-    // 単語帳を変えたら範囲はその単語帳の最初〜最後に戻す
+    saveWordScope();
     s.book = e.target.value;
-    const book = wordBooks.find((b) => String(b.id) === s.book);
-    s.from = book?.min_no ?? "";
-    s.to = book?.max_no ?? "";
-    writeForm(els.wordForm, s);
+    applyWordScope(wordBooks.find((b) => String(b.id) === s.book), { reset: true });
+  } else {
+    readForm(els.wordForm, s);
+    if (e.target.name === "sections") {
+      s.sections = [...els.wordForm.querySelectorAll('input[name="sections"]:checked')].map((el) => Number(el.value));
+    }
+    if (e.target.name === "scope") showWordScope(wordBooks.find((b) => String(b.id) === s.book));
   }
-  readForm(els.wordForm, s);
+  saveWordScope();
   saveState();
   scheduleRender();
+});
+
+els.wordForm.querySelector("[data-sections-toggle]").addEventListener("click", () => {
+  const boxes = [...els.wordForm.querySelectorAll('input[name="sections"]')];
+  const allChecked = boxes.every((b) => b.checked);
+  boxes.forEach((b) => (b.checked = !allChecked));
+  state.word1.sections = boxes.filter((b) => b.checked).map((b) => Number(b.value));
+  saveWordScope();
+  saveState();
+  render();
 });
 
 els.grammarForm.addEventListener("input", (e) => {
@@ -762,7 +848,7 @@ document.querySelectorAll(".print-form").forEach((form) => form.addEventListener
 
 document.querySelectorAll(".reshuffle-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    state.seed = newSeed();
+    state[btn.closest("[data-mode-panel]").dataset.modePanel].seed = newSeed();
     saveState();
     render();
   });

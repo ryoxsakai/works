@@ -47,11 +47,25 @@ async function readWordEntries(env, bookId, params) {
 
   const where = ["book_id = ?"];
   const binds = [bookId];
-  if (Number.isFinite(from)) {
+  if (params.has("sections")) {
+    const raw = params.get("sections");
+    if (!/^[1-9]\d{0,3}(,[1-9]\d{0,3}){0,47}$/.test(raw)) {
+      throw Object.assign(new Error("セクションの指定が正しくありません。"), { status: 400 });
+    }
+    const sections = [...new Set(raw.split(",").map(Number))].sort((a, b) => a - b);
+    const bounds = [];
+    for (const number of sections) {
+      const last = bounds.at(-1);
+      if (last && last[1] === (number - 1) * 100) last[1] = number * 100;
+      else bounds.push([(number - 1) * 100 + 1, number * 100]);
+    }
+    where.push(`(${bounds.map(() => "(no BETWEEN ? AND ?)").join(" OR ")})`);
+    binds.push(...bounds.flat());
+  } else if (Number.isFinite(from)) {
     where.push("no >= ?");
     binds.push(from);
   }
-  if (Number.isFinite(to)) {
+  if (!params.has("sections") && Number.isFinite(to)) {
     where.push("no <= ?");
     binds.push(to);
   }

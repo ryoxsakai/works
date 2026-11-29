@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHmac } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import worker from '../src/index.js';
 
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
@@ -10,6 +12,7 @@ const origin = 'https://example.invalid';
 const sql = read('../migrations/0002_test_print.sql');
 const seed = read('../seed/print_dummy.sql');
 const fixedSql = read('../migrations/0003_fixed_grammar_tests.sql');
+const namesSql = read('../migrations/0004_print_target_names.sql');
 const email = 'teacher@example.invalid';
 const secret = 'synthetic-test-print-session-only';
 function fixture(extra = {}) {
@@ -80,6 +83,75 @@ test('Worker API uses the browser session, exposes only GET, and reads the inten
   db.close();
 });
 
+
+test('word Sections follow the original book number; disjoint selection includes derivatives and not intervening numbers', async () => {
+  const {db,request} = fixture();
+  db.exec(sql);
+  db.exec(`INSERT INTO word_books (id, name) VALUES (5, 'Target 1900');
+    INSERT INTO word_entries (book_id, no, sub_no, headword, meaning) VALUES
+    (5,100,0,'w100','m'),(5,100,1,'d100','m'),(5,101,0,'w101','m'),(5,1800,0,'w1800','m'),
+    (5,1801,0,'w1801','m'),(5,1900,0,'w1900','m'),(5,1901,0,'w1901','m');`);
+  const entries = async query => (await (await request('word-books/5/entries?'+query)).json()).map(e=>e.headword);
+  assert.deepEqual(await entries('sections=19,1,19'), ['w100','d100','w1801','w1900']);
+  assert.deepEqual(await entries('sections=1,19&target=derived'), ['d100']);
+  assert.deepEqual(await entries('sections=1,2&target=head'), ['w100','w101']);
+  assert.deepEqual(await entries('from=100&to=101&target=head'), ['w100','w101']);
+  assert.deepEqual(await entries('sections=19&from=2&to=2'), ['w1801','w1900']);
+  for (const malformed of ['', '00','0','-1','1,+2','1,abc','10000', Array(49).fill(1).join(',')]) {
+    assert.equal((await request('word-books/5/entries?sections='+malformed)).status,400,malformed);
+  }
+  db.close();
+});
+
+test('Target names change only for unique books matching the expected headword run, without changing entries or IDs', () => {
+  const {db} = fixture();
+  db.exec(sql);
+  db.exec(`INSERT INTO word_books (id, name) VALUES
+    (1, 'Target 1900'),(2, 'Target 1400'),(3, 'Target 1000（熟語）'),(4, '別の教材');
+    WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<1900)
+    INSERT INTO word_entries (book_id,no,sub_no,headword,meaning)
+      SELECT b.id, n.x, 0, 'w' || n.x, 'm' FROM word_books b, n WHERE b.id<=3
+        AND n.x <= CASE b.id WHEN 1 THEN 1900 WHEN 2 THEN 1400 ELSE 1000 END;`);
+  db.exec(namesSql);
+  db.exec(namesSql);
+  assert.deepEqual(db.prepare('SELECT name FROM word_books ORDER BY id').all().map(x=>x.name),
+    ['英単語Target 1900','英単語Target 1400','英熟語Target 1000','別の教材']);
+  assert.equal(db.prepare('SELECT count(*) n FROM word_entries').get().n,4300);
+  db.exec(`UPDATE word_books SET name='Target 1900' WHERE id=1;
+    INSERT INTO word_books (id, name) VALUES (5, '英単語Target 1900'),(6,'Target 1400');
+    UPDATE word_books SET name='Target 1000' WHERE id=3;
+    DELETE FROM word_entries WHERE book_id=3 AND no=1000;`);
+  db.exec(namesSql);
+  assert.deepEqual(db.prepare('SELECT name FROM word_books WHERE id IN (1,3,6) ORDER BY id').all().map(x=>x.name),
+    ['Target 1900','Target 1000','Target 1400']);
+  db.close();
+});
+
+test('dummy cleanup deletes only exact unmodified seed collections and is repeatable', () => {
+  const {db} = fixture();
+  const cleanup = execFileSync(process.execPath,
+    [fileURLToPath(new URL('../seed/build-print-dummy-cleanup.mjs', import.meta.url))], {encoding:'utf8'});
+  db.exec(sql);
+  db.exec(seed);
+  db.exec(`INSERT INTO word_books (name) VALUES ('授業資料');
+    INSERT INTO grammar_books (name) VALUES ('別の文法問題集');
+    INSERT INTO word_entries (book_id,no,sub_no,headword,meaning) VALUES
+      ((SELECT id FROM word_books WHERE name='授業資料'),1,0,'safe','m');
+    UPDATE grammar_questions SET answer='保護' WHERE id=(SELECT MIN(id) FROM grammar_questions);`);
+  db.exec(cleanup);
+  db.exec(cleanup);
+  assert.deepEqual(db.prepare('SELECT name FROM word_books').all().map(x=>x.name),['授業資料']);
+  assert.equal(db.prepare('SELECT count(*) n FROM word_entries').get().n,1);
+  assert.equal(db.prepare('SELECT count(*) n FROM grammar_questions').get().n,50);
+  assert.equal(db.prepare("SELECT count(*) n FROM grammar_questions WHERE answer='保護'").get().n,1);
+  db.exec('DELETE FROM grammar_questions;');
+  db.exec(seed);
+  db.exec(cleanup);
+  assert.deepEqual(db.prepare('SELECT name FROM grammar_books').all().map(x=>x.name),['別の文法問題集']);
+  assert.equal(db.prepare('SELECT count(*) n FROM grammar_questions').get().n,0);
+  assert.equal(db.prepare('SELECT count(*) n FROM grammar_units').get().n,0);
+  db.close();
+});
 
 test('fixed Grammar II sheets use private, size-limited keys and are not readable without a browser session', async () => {
   const keys = [];

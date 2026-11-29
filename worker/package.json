@@ -8,7 +8,7 @@
     "db:migrate": "wrangler d1 execute tutor-db --remote --file=./schema.sql",
     "db:migrate:print": "wrangler d1 execute tutor-db --remote --file=./migrations/0002_test_print.sql",
     "db:migrate:print:fixed": "wrangler d1 execute tutor-db --remote --file=./migrations/0003_fixed_grammar_tests.sql",
-    "db:seed:print": "wrangler d1 execute tutor-db --remote --file=./seed/print_dummy.sql",
+    "db:seed:print": "wrangler d1 execute tutor-db --local --file=./seed/print_dummy.sql",
     "test": "node --test test/*.test.mjs",
     "test:browser": "node test/oauth-browser-session.browser.mjs",
     "test:kdp:browser": "node test/kdp-ui.browser.mjs",

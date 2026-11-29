@@ -111,6 +111,14 @@
   gap: 0.35rem 1rem;
 }
 
+.print-form [hidden] {
+  display: none;
+}
+
+.section-checklist label {
+  flex-wrap: wrap;
+}
+
 .unit-checklist small {
   color: var(--muted);
 }
