@@ -361,7 +361,7 @@ async function renderWord(isCurrent) {
 
 let grammarBooks = [];
 
-// 問題文の記法: 改行はそのまま改行、[u]…[/u] は下線。
+// 問題文の記法: 改行はそのまま改行、[u]…[/u] は下線。 ( ) は手書き用の空欄。
 // 正誤問題では下線部に①②③…の番号を自動で振る。
 function formatQuestionText(text, numberUnderlines) {
   let k = 0;
@@ -371,6 +371,7 @@ function formatQuestionText(text, numberUnderlines) {
       k++;
       return `<span class="u-seg">${label}<u>${inner}</u></span>`;
     })
+    .replace(/\([ \t]*\)/g, '<span class="g-blank">(　　)</span>')
     .replace(/\n/g, "<br>");
 }
 
@@ -420,11 +421,12 @@ function buildGrammarAnswerItem(q, number) {
 }
 
 // 問題を1問ずつ流し込み、用紙からはみ出したら次の用紙へ送る
-function paginate(items, headerOptions) {
+function paginate(items, headerOptions, { compactAnswers = false } = {}) {
   const sheets = [];
   let current = null;
   const startSheet = () => {
     const { sheet, body } = makeSheet("portrait");
+    if (compactAnswers) body.classList.add("g-answers-compact");
     sheet.append(sheetHeader({ ...headerOptions, continued: sheets.length > 0, page: sheets.length + 1 }));
     sheet.append(body);
     mountSheet(sheet);
@@ -500,12 +502,22 @@ async function renderGrammar(isCurrent) {
     { ...header, isAnswer: false }
   );
   if (s.withAnswer) {
-    sheets.push(
-      ...paginate(
-        questions.map((q, i) => buildGrammarAnswerItem(q, i + 1)),
-        { ...header, isAnswer: true }
-      )
-    );
+    const answerItems = questions.map((q, i) => buildGrammarAnswerItem(q, i + 1));
+    const answerHeader = { ...header, isAnswer: true };
+    let answers = paginate(answerItems, answerHeader);
+    // 通常は標準間隔。20問以下で少しはみ出すときだけ余白を詰める。
+    // それでも1枚に入らない長い解説は、読みやすい標準間隔で改ページする。
+    if (answerItems.length <= 20 && answers.length === 2
+      && answers[1].querySelector(".sheet-body").childElementCount <= 2) {
+      const remove = (pages) => pages.forEach((sheet) => sheet.parentElement.remove());
+      remove(answers);
+      answers = paginate(answerItems, answerHeader, { compactAnswers: true });
+      if (answers.length > 1) {
+        remove(answers);
+        answers = paginate(answerItems, answerHeader);
+      }
+    }
+    sheets.push(...answers);
   }
   fitPreview();
   els.previewMeta.textContent = `A4縦・${sheets.length}枚`;
