@@ -101,18 +101,24 @@ try {
       const css=selector=>getComputedStyle(selector?sheet.querySelector(selector):sheet);
       const page=css(), title=css(".student-chart-header"), content=css(".student-chart-content");
       const section=css(".student-chart-section"), heading=css(".student-chart-section h4");
+      const row=css(".student-chart-section-progress .student-chart-row:not(.student-chart-table-head)");
       const value=css(".student-chart-section-progress .student-chart-row:not(.student-chart-table-head) > span");
+      const header=css(".student-chart-section-progress .student-chart-table-head");
+      const schoolHeader=css(".student-chart-school + .student-chart-table-head");
       return {
         width:mm(page.width), height:mm(page.height),
         block:mm(page.paddingTop), inline:mm(page.paddingLeft), gap:content.columnGap==="normal"?null:mm(content.columnGap),
         leading:Number((parseFloat(page.lineHeight)/parseFloat(page.fontSize)).toFixed(2)),
         titleGap:mm(title.marginBottom), sectionGap:mm(section.marginBottom), headingGap:mm(heading.marginBottom),
+        rowBlock:mm(row.paddingTop), rowInline:mm(row.paddingLeft), rowGap:mm(row.columnGap),
+        headLeading:Number((parseFloat(header.lineHeight)/parseFloat(header.fontSize)).toFixed(2)),
+        schoolTableGap:mm(schoolHeader.marginTop),
         valuePadding:value.padding, valueBorder:value.borderWidth,
       };
     });
     assert.deepEqual(actual,size==="A3"
-      ? {width:420,height:296.7,block:12,inline:14,gap:10,leading:1.6,titleGap:5,sectionGap:4,headingGap:1.5,valuePadding:"0px",valueBorder:"0px"}
-      : {width:210,height:296.7,block:10,inline:11,gap:null,leading:1.58,titleGap:4,sectionGap:3,headingGap:1,valuePadding:"0px",valueBorder:"0px"});
+      ? {width:420,height:296.7,block:12,inline:14,gap:10,leading:2.4,titleGap:5,sectionGap:4.5,headingGap:1.8,rowBlock:.85,rowInline:1.5,rowGap:2.6,headLeading:1.65,schoolTableGap:1.1,valuePadding:"0px",valueBorder:"0px"}
+      : {width:210,height:296.7,block:10,inline:11,gap:null,leading:2.37,titleGap:4,sectionGap:3.5,headingGap:1.4,rowBlock:.65,rowInline:1.2,rowGap:2,headLeading:1.65,schoolTableGap:.9,valuePadding:"0px",valueBorder:"0px"});
   }
 
   async function pdfFor(size, pageBox) {
