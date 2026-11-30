@@ -1,0 +1,56 @@
+/* 生徒情報の画面は維持し、紙面専用の要素でプレビューと印刷を揃える。 */
+.student-chart-panel { grid-column: 1 / -1; margin-top: 18px; min-width: 0; }
+.student-chart-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.student-chart-toolbar [name="student-chart-paper"] { min-height: 44px; width: auto; font-size: 1rem; }
+.student-chart-toolbar button { min-height: 44px; }
+.student-chart-toolbar label { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.student-chart-hint { margin-block: 4px 10px; }
+.student-chart-preview { display: grid; justify-items: center; gap: 14px; min-width: 0; padding: 10px; background: var(--works-surface-sunken); border-radius: var(--works-radius, 8px); }
+.student-chart-preview:empty { display: none; }
+.student-chart-frame { position: relative; max-width: 100%; box-shadow: 0 3px 14px rgb(20 33 58 / .15); }
+.student-chart-frame > .student-chart-sheet { position: absolute; top: 0; left: 0; transform-origin: top left; }
+
+.student-chart-sheet, .student-chart-sheet * { box-sizing: border-box; }
+.student-chart-sheet {
+  --chart-blue: #1e4c93;
+  --chart-line: #c6d6eb;
+  --chart-ink: #1b273c;
+  background: #fff; color: var(--chart-ink);
+  display: flex; flex-direction: column; width: 210mm; height: 296.7mm; min-width: 0;
+  padding: 10mm 11mm; font-family: "M PLUS 2", "Noto Sans CJK JP", system-ui, sans-serif;
+  font-size: 8.5pt; line-height: 1.5; color-scheme: light;
+  overflow-wrap: anywhere;
+}
+.student-chart-sheet.student-chart-a3 { width: 420mm; padding-inline: 12mm; }
+.student-chart-header { flex: none; border-top: 1.2mm solid var(--chart-blue); border-bottom: 1px solid var(--chart-line); margin: 0 0 4mm; padding: 2mm 0 2.5mm; }
+.student-chart-header > * { margin: 0; }
+.student-chart-title { color: var(--chart-blue); font-weight: 800; font-size: 13pt; letter-spacing: .08em; }
+.student-chart-name { font-weight: 800; font-size: 18pt; line-height: 1.25; }
+.student-chart-meta { color: #465978; font-size: 8.5pt; }
+.student-chart-content { flex: 1; min-height: 0; display: grid; grid-template: minmax(0,1fr) / minmax(0,1fr); }
+.student-chart-a3 .student-chart-content { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); column-gap: 8mm; }
+.student-chart-column { min-width: 0; min-height: 0; }
+.student-chart-section { margin: 0 0 3mm; }
+.student-chart-section h4 { margin: 0 0 1mm; padding: 0 .8mm; border-left: 1mm solid var(--chart-blue); border-bottom: 1px solid var(--chart-line); color: var(--chart-blue); font-size: 10pt; line-height: 1.5; font-weight: 800; }
+.student-chart-line, .student-chart-label, .student-chart-school { margin: 0; padding: .45mm .9mm; white-space: pre-wrap; }
+.student-chart-label, .student-chart-school { font-weight: 700; margin-top: 1mm; color: var(--chart-blue); }
+.student-chart-school { display: flex; gap: 1.3mm; align-items: flex-start; border-bottom: 1px solid var(--chart-line); }
+.student-chart-ordinal { flex: none; display: inline-grid; place-items: center; width: 5mm; height: 5mm; border: 1px solid currentColor; color: var(--chart-ink); font-weight: 700; }
+.student-chart-row { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); border-bottom: 1px solid var(--chart-line); }
+.student-chart-section-progress .student-chart-row { grid-template-columns: .55fr .85fr repeat(4, minmax(0, 1.45fr)); }
+.student-chart-row > span { min-width: 0; padding: .62mm .85mm; white-space: pre-wrap; }
+.student-chart-section-progress .student-chart-row:not(.student-chart-table-head) > span { padding: 0; }
+.student-chart-table-head { color: var(--chart-blue); background: #eef4fc; font-weight: 700; }
+.student-chart-dialog form { display: grid; gap: 10px; }
+.student-chart-dialog form > label { display: grid; gap: 4px; }
+.student-chart-dialog input { width: 100%; font-size: 1rem; min-height: 44px; }
+.student-chart-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+@media print {
+  #works-student-chart-output .student-chart-sheet {
+    position: relative; display: flex; margin: 0; transform: none !important;
+    print-color-adjust: exact; -webkit-print-color-adjust: exact;
+    break-after: page; break-inside: avoid;
+  }
+  #works-student-chart-output .student-chart-sheet:last-child { break-after: auto; }
+}

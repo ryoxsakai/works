@@ -19,6 +19,7 @@ on:
       - 'worker/test/curriculum-term-scope.browser.mjs'
       - 'worker/test/student-school-primary-order.browser.mjs'
       - 'worker/test/student-school-periods.browser.mjs'
+      - 'worker/test/student-chart-print.browser.mjs'
       - 'worker/test/tutor-period-profiles*'
       - 'worker/src/tutor-period-profiles.js'
       - 'shared/tutor-period-display.mjs'
@@ -70,6 +71,11 @@ jobs:
       - name: Verify student lesson progress printing
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node worker/test/curriculum-term-scope.browser.mjs
+      - name: Verify A4/A3 student chart in direct and mobile app-shell routes
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: |
+          node worker/test/student-chart-print.browser.mjs
+          TEST_VIEWPORT_WIDTH=320 node worker/test/student-chart-print.browser.mjs
       - name: Check school period settings and compatibility
         run: node --test tutor/test/period-display.test.mjs worker/test/tutor-period-profiles.test.mjs
       - name: Check school period settings in Chromium

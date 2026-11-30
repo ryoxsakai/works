@@ -120,17 +120,18 @@ try {
   await expect(printed).toHaveCount(4);
   await expect(printed.first()).toBeHidden();
   await page.emulateMedia({media:'print'});
-  const columns=await printed.evaluateAll(fields=>fields.map(field=>{
+  const chart=page.locator("#works-student-chart-output .student-chart-section-progress");
+  const printedRow=chart.locator(".student-chart-row").filter({hasText:printValues[0]});
+  await expect(printedRow).toBeVisible();
+  const columns=await printedRow.locator("span").evaluateAll(fields=>fields.map(field=>{
     const style=getComputedStyle(field);
-    return {text:field.textContent,font:style.fontSize,padding:style.padding,border:style.borderTopWidth,wrap:style.whiteSpace,control:getComputedStyle(field.nextElementSibling).display,height:field.offsetHeight,lineHeight:parseFloat(style.lineHeight)};
+    return {text:field.textContent,font:style.fontSize,padding:style.padding,border:style.borderTopWidth,wrap:style.whiteSpace,height:field.offsetHeight,lineHeight:parseFloat(style.lineHeight)};
   }));
-  const dateFont=await dateCell.evaluate(cell=>getComputedStyle(cell).fontSize);
-  assert.deepEqual(columns.map(x=>x.text),printValues);
-  assert.ok(columns.every(x=>x.font===dateFont&&x.padding==='0px'&&x.border==='0px'&&x.wrap==='pre-wrap'&&x.control==='none'&&x.height>=2*x.lineHeight-1));
-  const numberedText=row(later).locator('[data-term-slot] .curriculum-print-text');
-  await expect(numberedText).toBeVisible();
-  assert.equal(await numberedText.textContent(),'回数別の授業予定1行目\n回数別の授業予定2行目');
-  await expect(numberedText).toHaveCSS('font-size',dateFont);
+  const dateFont=columns[1].font;
+  assert.deepEqual(columns.slice(2).map(x=>x.text),printValues);
+  assert.ok(columns.slice(2).every(x=>x.font===dateFont&&x.padding==='0px'&&x.border==='0px'&&x.wrap==='pre-wrap'&&x.height>=2*x.lineHeight-1));
+  await expect(chart.getByText('回数別の授業予定1行目 回数別の授業予定2行目',{exact:true})).toBeVisible();
+  await expect(chart.locator('textarea')).toHaveCount(0);
   const pdf=await page.pdf(process.env.CURRICULUM_PRINT_PDF ? {path:process.env.CURRICULUM_PRINT_PDF} : {});
   assert.ok(pdf.subarray(0,4).equals(Buffer.from('%PDF')));
   await page.emulateMedia({media:'screen'});

@@ -26,6 +26,7 @@
   <link rel="stylesheet" href="/tutor/dialogs.css?v=quick-winter-link-1">
     <link rel="stylesheet" href="/shared/works-dialogs.css?v=fb98327c" />
   <link rel="stylesheet" href="/tutor/refresh.css?v=schools-number-1" />
+  <link rel="stylesheet" href="/tutor/student-chart-print.css?v=1" />
   </head>
 <body class="tutor-bootstrap">
   <header class="page-header works-header">
@@ -130,7 +131,7 @@
               <a class="print-btn panel-header-link works-heading-action" href="/tutor/history.html" aria-label="生徒・クラスの全授業履歴" title="生徒・クラスの全授業履歴"><i class="bx bx-time-five"></i><span class="panel-action-label">全授業履歴</span></a>
               <button type="button" id="student-todo" class="print-btn works-heading-action" aria-label="この生徒に紐づくタスクを追加">＋ ToDo</button>
               <button type="button" id="open-curriculum-search-modal" class="print-btn works-heading-action works-heading-action--icon" aria-label="生徒情報の表示・印刷設定" title="表示・印刷設定"><i class="bx bx-cog"></i></button>
-              <button type="button" id="print-curriculum" class="print-btn works-heading-action works-heading-action--icon" aria-label="印刷"><i class="bx bx-printer"></i></button>
+
             </div>
           </div>
           <p id="curriculum-search-summary" class="sr-only" aria-live="polite">横にスライドして生徒・授業を選択してください。</p>
@@ -153,12 +154,12 @@
                 <input type="checkbox" class="section-print-checkbox" data-section-print="memo" aria-label="印刷に含める" />
                 <h3 class="section-toggle" data-section-toggle="memo" role="button" tabindex="0" aria-expanded="true">
                   <i class="bx bx-chevron-down section-chevron"></i>
-                  <i class="bx bx-note"></i> 生徒メモ
+                  <i class="bx bx-note"></i> メモ
                 </h3>
               </div>
             </div>
             <div id="student-memo-editor" class="accordion-body student-memo-editor" data-section-body="memo" data-student-name="">
-              <textarea id="student-memo" class="student-memo-input" rows="1" aria-label="生徒メモ" placeholder="この生徒についてのメモ(印刷されません)" disabled></textarea>
+              <textarea id="student-memo" class="student-memo-input" rows="1" aria-label="メモ" placeholder="この生徒についてのメモ" disabled></textarea>
               <div class="student-memo-feedback"><small class="student-memo-status" role="status" aria-live="polite"></small><button type="button" class="student-memo-retry" hidden>再試行</button></div>
             </div>
           </div>
@@ -269,6 +270,35 @@
               </div>
             </div>
           </div>
+
+          <section id="student-chart-panel" class="student-chart-panel" aria-labelledby="student-chart-preview-title">
+            <h3 id="student-chart-preview-title">印刷プレビュー</h3>
+            <div class="student-chart-toolbar">
+              <label>用紙
+                <select name="student-chart-paper">
+                  <option value="A4">A4縦</option>
+                  <option value="A3">A3横</option>
+                </select>
+              </label>
+              <button type="button" data-chart-edit class="works-heading-action" disabled>見出しを編集</button>
+              <button type="button" id="print-curriculum" class="print-btn works-heading-action" disabled><i class="bx bx-printer" aria-hidden="true"></i> 印刷</button>
+            </div>
+            <p class="hint student-chart-hint">紙面のタイトル・生徒名はダブルクリック、または「見出しを編集」で変更できます。</p>
+            <p class="hint" data-chart-status role="status">生徒・授業を選ぶと、印刷プレビューが表示されます。</p>
+            <div class="student-chart-preview"></div>
+            <dialog class="student-chart-dialog" aria-labelledby="student-chart-edit-title">
+              <form>
+                <h3 id="student-chart-edit-title">印刷用の見出しを編集</h3>
+                <label>タイトル <input type="text" name="title" maxlength="72" required /></label>
+                <label>生徒名 <input type="text" name="name" maxlength="72" required /></label>
+                <p class="hint">今回の印刷だけに使います。生徒情報は変更しません。</p>
+                <div class="student-chart-dialog-actions">
+                  <button type="button" data-chart-cancel class="works-heading-action">キャンセル</button>
+                  <button type="submit" class="works-heading-action">反映</button>
+                </div>
+              </form>
+            </dialog>
+          </section>
         </div>
       </div>
     </section>
@@ -574,7 +604,7 @@
     </div>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/tutor/app.js?v=schools-number-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/tutor/app.js?v=student-chart-1"></script>
 </body>
 </html>
 
