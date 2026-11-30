@@ -114,10 +114,10 @@ try{
      console.log('PASS automatic winter progress linking, stale student scope, late lesson edits and cross-view readback');
    }else{
      const row=page.locator('#curriculum-tbody tr[data-unassigned-progress]').first();
-     await expect(row.locator('textarea[aria-label$="の確認テスト（未紐付けのため編集不可）"]')).toBeDisabled();
-     await expect(row.getByRole('link',{name:'紐づけて入力'})).toBeVisible();
+     await expect(row.locator('textarea[aria-label$="の確認テスト（保存先未確認）"]')).toBeDisabled();
+     await expect(row.getByRole('link',{name:'生徒・クラスの紐づけを確認'})).toBeVisible();
      assert.equal(starts,0,'nonwinter must not auto-bind');assert.deepEqual(attempts,[]);
-     await row.getByRole('link',{name:'紐づけて入力'}).click();
+     await row.getByRole('link',{name:'生徒・クラスの紐づけを確認'}).click();
      await expect(dialog).toContainText(term.label+'・'+firstName+'（5回）');
      await expect(dialog.getByRole('button',{name:'確定してメモを使う'})).toBeVisible();
      await page.keyboard.press('Escape');await expect(dialog).toBeHidden();

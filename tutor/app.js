@@ -1,3 +1,4 @@
+import { bindOccurrenceFields, occurrenceMarkup } from './occurrence-fields.mjs?v=2';
 import { connectStudentChart } from "./student-chart-print.mjs?v=1";
 import { placeServiceTabs } from "../shared/service-heading-tabs.mjs?v=1";
 import {termLessonPositions,termPosition,termUsesNumberedPlans} from '../shared/term-lesson-plan.mjs';
@@ -807,7 +808,7 @@ const quickLessonBinding=installQuickLessonBinding({
   request:(path,options={})=>apiFetch('/lesson-history'+path,options,null),
   getKind:target=>curriculumGroupForCalendar(target.title,target.calendar_id).includes('集団') ? 'class' : 'student',
   isWinter:termId=>terms.some(t=>Number(t.id)===termId&&/冬期|冬季/.test(t.label||t.name||'')),
-  hasEdits:()=>termPlans.hasEdits()||recordDrafts.size>0||ownerMemos.hasEdits(),
+  hasEdits:()=>termPlans.hasEdits()||recordDrafts.size>0||ownerMemos.hasEdits()||occurrenceNotes.hasEdits(),
   refresh:trigger=>{
     if (trigger?.closest("#curriculum-tbody")) {
       recordNeedsBindingRefresh = true;
@@ -2980,6 +2981,16 @@ function eventInTerm(ev, term) {
   return Number.isFinite(start) && start >= lower && start < upper;
 }
 
+const occurrenceNotes = bindOccurrenceFields(els.curriculumTbody, data =>
+  apiFetch('/lesson-history/occurrence-fields', {method:'PUT',body:JSON.stringify(data)}, null),
+  async (target, context) => {
+    const [record]=await apiFetch('/lesson-records',{method:'POST',body:JSON.stringify({targets:[target]})},null);
+    if (!record?.record_read_target||!sameLessonEvent(target,record.record_read_target)||
+        !['owner_unassigned','confirmed'].includes(record.attribution_status)) return null;
+    const latest=record.occurrence_fields;
+    if (latest?.context!==context||!occurrenceMarkup(latest,target,escapeHtml)) return null;
+    return latest;
+  });
 async function renderCurriculumTable(events, context = captureStudentContext(), countEvents = events, term = null, displayTerms = []) {
   const numberedTerms = Array.isArray(term) ? term : term ? [term] : [];
   assertStudentContext(context);
@@ -3032,32 +3043,36 @@ async function renderCurriculumTable(events, context = captureStudentContext(), 
       const numberedUnassigned = !!term && saved.attribution_status==='owner_unassigned';
       const slotEditor = slot ? termPlans.markup(slot,`第${slot.ordinal}回の授業予定`,numberedUnassigned ? unassigned?.lessonPlan : saved.lesson_plan || '') : '';
       const numberedEditor = numberedUnassigned ? slotEditor || '<small role="status">学期内の予定を再確認してください。</small>'+previousEventPlan(saved,ref) : '';
-      if (unassigned && (!retained || numberedUnassigned)) {
+      const occurrence = occurrenceMarkup(saved.occurrence_fields, ref, escapeHtml, saved.attribution_status === 'confirmed');
+      const occurrenceHooks = occurrence ? occurrence.hooks + ` data-occurrence-initial="${escapeHtml(JSON.stringify({
+        confirmation_test:saved.occurrence_fields.confirmation_test,homework:saved.occurrence_fields.homework,lesson_memo:saved.occurrence_fields.lesson_memo
+      }))}"` : '';
+      if (unassigned && (!retained || numberedUnassigned || occurrence)) {
         const label = escapeHtml(ev.summary || '授業');
         const binding = new URLSearchParams({calendar_id:ref.calendar_id,event_id:ref.id});
         const quickHooks = ownTerm ? ` data-quick-target="${escapeHtml(JSON.stringify(ref))}" data-quick-term="${escapeHtml(String(ownTerm.id))}"${numberedUnassigned && position && !retained ? " data-quick-auto" : ""}` : '';
         if (ownTerm) binding.set("series_start","1");
-        const help = `<div class="curriculum-binding-help"><small>確認テスト・宿題・授業メモは紐づけ後に入力できます。</small><a class="pending-bind-link" href="/tutor/history.html?${escapeHtml(binding.toString())}"${quickHooks}>紐づけて入力</a></div>`;
-        const legacyHooks = numberedUnassigned ? '' : ` data-pending-key="${escapeHtml(key)}" data-pending-target="${escapeHtml(JSON.stringify(ref))}" data-pending-context="${escapeHtml(unassigned.pendingContext)}"`;
-        return `<tr data-unassigned-progress${legacyHooks}>
+        const help = `<div class="curriculum-binding-help">${occurrence ? '<small>内容はこの予定に保存します。</small>'+occurrence.status : ""}<a class="pending-bind-link" href="/tutor/history.html?${escapeHtml(binding.toString())}"${quickHooks}>生徒・クラスの紐づけを確認</a></div>`;
+        const legacyHooks = numberedUnassigned || occurrence ? '' : ` data-pending-key="${escapeHtml(key)}" data-pending-target="${escapeHtml(JSON.stringify(ref))}" data-pending-context="${escapeHtml(unassigned.pendingContext)}"`;
+        return `<tr data-unassigned-progress${legacyHooks}${occurrenceHooks}>
           <td>${position?.current.ordinal ?? count.n}/${position?.total ?? count.m}回</td><td data-lesson-period="curriculum" data-period-start="${escapeHtml(start)}" data-period-calendar="${escapeHtml(ev._calendarId || "")}">${escapeHtml(formatCurriculumDate(start, ev._calendarId))}</td>
-          <td>${numberedUnassigned ? numberedEditor : `<textarea data-legacy-pending-plan rows="2" disabled aria-label="${label}の授業予定（未紐付けのため編集不可）">${escapeHtml(unassigned.lessonPlan)}</textarea>`}${help}</td>
-          ${['確認テスト','宿題','授業メモ'].map(field=>`<td><textarea rows="1" disabled aria-label="${label}の${field}（未紐付けのため編集不可）"></textarea></td>`).join('')}</tr>`;
+          <td>${numberedUnassigned ? numberedEditor : occurrence ? lessonPlanEditor(ref,ev.summary || '授業','pending-record-plan','') : `<textarea data-legacy-pending-plan rows="2" disabled aria-label="${label}の授業予定（未紐付けのため編集不可）">${escapeHtml(unassigned.lessonPlan)}</textarea>`}${help}</td>
+          ${occurrence ? occurrence.fieldMarkup.map(html=>`<td>${html}</td>`).join('') : ['確認テスト','宿題','授業メモ'].map(field=>`<td><textarea rows="1" disabled aria-label="${label}の${field}（保存先未確認）"></textarea></td>`).join('')}</tr>`;
       }
       if (lessonRecordNeedsReview(saved)) return lessonReviewRow(lessonEventRef(ev),saved,ev.summary || "授業",formatCurriculumDate(start, ev._calendarId), "curriculum",numberedUnassigned)
         .replace('</strong>', `</strong> <small class="semester-candidate-count">${position?.current.ordinal ?? count.n}/${position?.total ?? count.m}回（同名予定・所属未確定）</small>`)
         .replace('</td>',(numberedUnassigned ? numberedEditor : slotEditor)+'</td>');
       lessonPlans.seed(ref, saved.lesson_plan || "", planReadVersion, saved.record_revision,saved.attribution_status,saved.owner_id||null);
-      return `<tr data-event-id="${escapeHtml(ev.id)}" data-record-ref="${escapeHtml(JSON.stringify(ref))}" data-record-revision="${saved.record_revision}" data-record-owner="${escapeHtml(saved.owner_id||'')}" data-completed="${saved.completed ? 1 : 0}">
-        <td>${position?.current.ordinal ?? (term?'—':count.n)}/${position?.total ?? (term?'—':count.m)}回${lessonAttributionNotice(saved)}</td>
+      return `<tr data-event-id="${escapeHtml(ev.id)}" data-record-ref="${escapeHtml(JSON.stringify(ref))}" data-record-revision="${saved.record_revision}" data-record-owner="${escapeHtml(saved.owner_id||'')}" data-completed="${saved.completed ? 1 : 0}"${occurrenceHooks}>
+        <td>${position?.current.ordinal ?? (term?'—':count.n)}/${position?.total ?? (term?'—':count.m)}回${lessonAttributionNotice(saved)}${occurrence ? occurrence.status : ""}</td>
         <td data-lesson-period="curriculum" data-period-start="${escapeHtml(start)}" data-period-calendar="${escapeHtml(ev._calendarId || "")}">${escapeHtml(formatCurriculumDate(start, ev._calendarId))}</td>
         <td>${slotEditor || (term ? '<small role="status">学期内の予定を再確認してください。</small>' : lessonPlanEditor(ref, ev.summary || "授業", "curriculum-plan",saved.owner_id||""))}</td>
-        <td><textarea class="curriculum-test" rows="1" aria-label="確認テスト">${escapeHtml(saved.confirmation_test || "")}</textarea></td>
-        <td><textarea class="curriculum-homework" rows="1" aria-label="宿題">${escapeHtml(saved.homework || "")}</textarea></td>
-        <td><textarea class="curriculum-memo" rows="1" aria-label="授業メモ">${escapeHtml(saved.lesson_memo || "")}</textarea></td>
+        <td><textarea class="curriculum-test" rows="1" aria-label="確認テスト">${escapeHtml(saved.confirmation_test || "")}</textarea>${occurrence ? `<details><summary>予定単位の入力</summary>${occurrence.fieldMarkup[0]}</details>` : ""}</td>
+        <td><textarea class="curriculum-homework" rows="1" aria-label="宿題">${escapeHtml(saved.homework || "")}</textarea>${occurrence ? `<details><summary>予定単位の入力</summary>${occurrence.fieldMarkup[1]}</details>` : ""}</td>
+        <td><textarea class="curriculum-memo" rows="1" aria-label="授業メモ">${escapeHtml(saved.lesson_memo || "")}</textarea>${occurrence ? `<details><summary>予定単位の入力</summary>${occurrence.fieldMarkup[2]}</details>` : ""}</td>
       </tr>`;
   }
-  restoreRecordDraftRows(els.curriculumTbody);showRetainedRecordDrafts();
+  restoreRecordDraftRows(els.curriculumTbody);occurrenceNotes.restore();showRetainedRecordDrafts();
   renderLessonPlans();
   updateCurriculumProgressSummary();
   if(termSlots.length)void termPlans.load(termSlots);
@@ -3165,7 +3180,7 @@ function resizeCurriculumInputs() {
 
 els.curriculumTbody.addEventListener("input",e=>{if(e.target.matches("textarea"))resizeRecordInput(e.target);});
 els.curriculumTbody.addEventListener("input",e=>{if(e.target.matches('.curriculum-test,.curriculum-homework,.curriculum-memo')){rememberRecordDraft(e.target.closest('tr[data-event-id]'));showRetainedRecordDrafts();}});
-els.curriculumTbody.addEventListener("change",e=>{if(e.target.matches('.linked-lesson-plan')||e.target.closest('.owner-memo-editor'))return;const row=e.target.closest('tr[data-event-id]');if(row)saveRecordFields(row);});
+els.curriculumTbody.addEventListener("change",e=>{if(e.target.matches('.linked-lesson-plan,[data-occurrence-field]')||e.target.closest('.owner-memo-editor'))return;const row=e.target.closest('tr[data-event-id]');if(row)saveRecordFields(row);});
 document.querySelector("#curriculum-carousel-nav")?.addEventListener("click", (event) => {
   if (event.target.closest("[data-carousel-prev]")) moveCurriculumCarousel(-1);
   else if (event.target.closest("[data-carousel-next]")) moveCurriculumCarousel(1);

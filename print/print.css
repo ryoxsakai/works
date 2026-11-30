@@ -752,21 +752,3 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.3mm 2mm;
 }
-
-/* 直前語彙テスト: 文脈熟語 8 問、医学用語 8 問、共通空所 4 問。 */
-.w2-lm-body {
-  gap: 2.5mm;
-  font-size: 9.8pt;
-  line-height: 1.34;
-}
-.w2-lm-body.w2-questions .w2-grid:not(.w2-slots),
-.w2-lm-body.w2-answers .w2-grid { row-gap: 2.4mm; }
-.w2-lm-body .w2-blank {
-  white-space: nowrap;
-  overflow-wrap: normal;
-  word-break: keep-all;
-}
-.w2-lm-pair { min-width: 0; }
-.w2-lm-pair .w2-text { display: block; }
-.w2-lm-pair .w2-text + .w2-text { margin-top: 1mm; }
-.w2-lm-body .w2-slots .w2-item { min-height: 8mm; }
