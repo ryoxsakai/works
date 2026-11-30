@@ -56,6 +56,7 @@ const ACTIVE_PAGE_TAB_KEY = "works_active_page_tab";
 const CURRICULUM_STATE_KEY = "works_curriculum_state";
 const COLLAPSED_SECTIONS_KEY = "works_collapsed_sections";
 const PRINT_SECTIONS_KEY = "works_print_sections";
+const SCHOOLS_GENERAL_ONLY_KEY = "works_schools_general_only";
 const DEFAULT_PRINT_SECTIONS = ["goals", "schools", "progress", "materials"];
 const WEEKDAY_LABELS = ["日", "月", "火", "水", "木", "金", "土"];
 const TOKEN_DELIMITER_RE = /([\s　()（）【】\[\]・/,、:：\-])/;
@@ -210,6 +211,7 @@ const els = {
   schoolsModal: document.querySelector("#schools-modal"),
   schoolsModalCloseBtn: document.querySelector("#schools-modal-close"),
   schoolsSummary: document.querySelector("#schools-summary"),
+  schoolsGeneralOnly: document.querySelector("#schools-general-only"),
   schoolsTabPanels: document.querySelectorAll("[data-schools-tab-panel]"),
   privateSchoolChecklist: document.querySelector("#private-school-checklist"),
   addNationalSchoolForm: document.querySelector("#add-national-school-form"),
@@ -3613,6 +3615,19 @@ function renderAdmissionStageCell(dates, today) {
 
 // スマホでは大学名だけを並べ、タップした学校の日程を開く(開閉状態は画面内で保持)。
 const openSchoolIds = new Set();
+try {
+  els.schoolsGeneralOnly.checked = localStorage.getItem(SCHOOLS_GENERAL_ONLY_KEY) === "true";
+} catch {
+  // 表示の設定は保存できなくても切り替えられる。
+}
+els.schoolsGeneralOnly.addEventListener("change", () => {
+  try {
+    localStorage.setItem(SCHOOLS_GENERAL_ONLY_KEY, String(els.schoolsGeneralOnly.checked));
+  } catch {
+    // 表示の設定は保存できなくても切り替えられる。
+  }
+  renderSchoolsSummary();
+});
 els.schoolsSummary.addEventListener("click", (event) => {
   const toggle = event.target.closest("[data-school-toggle]");
   if (!toggle) return;
@@ -3656,23 +3671,27 @@ function renderSchoolsSummary() {
   const head = `<div class="school-schedule-row school-schedule-head" aria-hidden="true">
       <span>方式</span>${ADMISSION_STAGES.map(([, label]) => `<span>${label}</span>`).join("")}
     </div>`;
+  const generalOnly = els.schoolsGeneralOnly.checked;
   const rows = ordered
     .map(({ school, programs }) => {
+      const visiblePrograms = generalOnly ? programs.filter((program) => program.type === "general") : programs;
       const rankBadge = school.rank
         ? `<span class="school-rank school-rank-${school.rank}">第${school.rank}志望</span>`
         : "";
       const typeLabel = school.school_type === "national" ? "国公立" : "私立";
       const open = openSchoolIds.has(String(school.id));
       const nameCell = `<button type="button" class="school-name" data-school-toggle="${escapeHtml(String(school.id))}" aria-expanded="${open}">${rankBadge}<strong>${escapeHtml(school.school_name)}</strong><span class="school-type">${typeLabel}</span><i class="bx bx-chevron-down school-chevron" aria-hidden="true"></i></button>`;
-      if (!programs.length) {
+      if (!visiblePrograms.length) {
         const note = !admissionEventsState.loaded
           ? "日程を読み込み中…"
           : admissionEventsState.failed
             ? "入試日程を読み込めませんでした"
-            : "入試管理に日程が登録されていません";
+            : generalOnly
+              ? "一般選抜の日程は登録されていません"
+              : "入試管理に日程が登録されていません";
         return `<div class="school-schedule-group" data-open="${open}">${nameCell}<p class="school-schedule-note">${note}</p></div>`;
       }
-      return `<div class="school-schedule-group" data-open="${open}">${nameCell}${programs
+      return `<div class="school-schedule-group" data-open="${open}">${nameCell}${visiblePrograms
         .map(
           (program) => `<div class="school-schedule-row">
             <span class="school-program">${escapeHtml(program.label)}</span>

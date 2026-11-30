@@ -18,6 +18,8 @@ try {
     event(2,`${season}-01-21`),
     event(3,`${season-1}-01-01`),
     event(4,`${season}-01-07`,'primary','recommendation'),
+    event(0,`${season}-02-19`,'primary','regional','（一般）'),
+    event(4,`${season}-01-09`,'primary','comprehensive'),
     event(6,`${season}-02-18`,'primary','general','（後期）'),
     event(6,`${season}-01-21`,'primary','general','（前期）'),
     event(6,`${season}-01-22`,'primary','general','（前期）'),
@@ -52,11 +54,67 @@ try {
   await expect(list.locator('[data-school-toggle="7"]')).toHaveAttribute('aria-expanded','true');
   await expect(list.locator('.school-schedule-group[data-open=true] [data-stage="primary"] time')).toHaveCount(3);
   await expect(list.locator('.school-schedule-group[data-open=true] [data-stage="primary"] time').first()).toHaveAttribute('datetime',`${season}-01-21`);
+
+  const general=page.getByRole('checkbox',{name:'一般のみ表示'});
+  const include=page.locator('[data-section-print="schools"]');
+  const section=page.locator('.schools-section');
+  const visiblePrograms=list.locator('.school-program');
+  await expect(general).not.toBeChecked();
+  await expect(include).toBeChecked();
+  await expect(visiblePrograms).toHaveText(['一般','前期','後期','一般','推薦','地域枠・一般','共テ利用','一般','推薦','総合型']);
+  const readPills=()=>section.locator('[data-section-print="schools"],#schools-general-only').evaluateAll(els=>els.map(el=>{
+    const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+    const label=getComputedStyle(el,'::before');
+    return {left:r.left,right:r.right,top:r.top,height:r.height,display:s.display,radius:s.borderRadius,label:label.content,color:label.color};
+  }));
+  await page.setViewportSize({width:320,height:844});
+  const narrowPills=await readPills();
+  assert.ok(narrowPills[0].right <= narrowPills[1].left && Math.abs(narrowPills[0].top-narrowPills[1].top)<1,JSON.stringify(narrowPills));
+  await page.setViewportSize({width:390,height:844});
+  const pills=await readPills();
+  assert.equal(pills[0].height,pills[1].height);
+  assert.equal(pills[0].radius,pills[1].radius);
+  assert.equal(pills[0].display,pills[1].display);
+  assert.ok(pills[0].right <= pills[1].left && Math.abs(pills[0].top-pills[1].top)<1,JSON.stringify(pills));
+  assert.equal(pills[1].label,'"一般のみ表示"');
+
+  await general.check();
+  await expect(include).toBeChecked();
+  await expect(visiblePrograms).toHaveText(['一般','前期','後期','一般','一般']);
+  await expect(displayedNames).toHaveText(order);
+  await expect(list.locator('[data-school-toggle="7"]')).toHaveAttribute('aria-expanded','true');
+  await expect(list.locator('.school-schedule-note')).toHaveText(Array(3).fill('一般選抜の日程は登録されていません'));
+  await expect(list.locator('time[datetime$="-02-19"]')).toHaveCount(0); // 地域枠 is classified by selection_type, not the '(一般)' label.
+  const activeColor=await general.evaluate(el=>getComputedStyle(el,'::before').color);
+  assert.equal(activeColor,pills[0].color);
+
+  await page.emulateMedia({media:'print'});
+  await expect(general).toBeHidden();
+  await expect(include).toBeHidden();
+  await expect(visiblePrograms).toHaveText(['一般','前期','後期','一般','一般']);
+  assert.ok((await page.pdf(process.env.SCHOOLS_PRINT_PDF ? {path:process.env.SCHOOLS_PRINT_PDF} : {})).subarray(0,4).equals(Buffer.from('%PDF')));
+  await page.emulateMedia({media:'screen'});
+  await include.uncheck();
+  await expect(general).toBeChecked();
+  await expect(section).toBeVisible();
+  await page.emulateMedia({media:'print'});
+  await expect(section).toBeHidden();
+  await page.emulateMedia({media:'screen'});
+  await include.check();
+  await general.uncheck();
+  await expect(visiblePrograms).toHaveText(['一般','前期','後期','一般','推薦','地域枠・一般','共テ利用','一般','推薦','総合型']);
+
   await page.setViewportSize({width:1280,height:900});
   await expect(displayedNames).toHaveText(order);
   assert.deepEqual(writes,[]);
   assert.equal(reads.filter(path=>path==='/api/admissions').length,1);
-  console.log('PASS student exam schools: earliest current-season general primary, stable same-day ties, other methods/old seasons and undated at end, unchanged preference badges.');
+  await general.check();
+  await page.reload();
+  await expect(general).toBeChecked();
+  await expect(visiblePrograms).toHaveText(['一般','前期','後期','一般','一般']);
+  await expect(include).toBeChecked();
+  assert.deepEqual(writes,[]);
+  console.log('PASS student exam schools: earliest current-season general primary, stable ordering, adjacent matching general-only and print toggles, general-only print and browser persistence, unchanged preference badges.');
 } finally {
   releaseAdmissions?.();
   await browser?.close();
