@@ -61,11 +61,36 @@ try {
   const numberedStatus=event=>row(event).locator('[data-term-slot] [role=status]');
   const rowScope=async event=>assert.equal(await heading(event),event===later?'冬期':'後期');
 
+  async function editorGeometry(event) {
+    const controls=row(event).locator('td:nth-child(n+3) textarea');
+    await expect(controls).toHaveCount(4);
+    const geometry=await controls.evaluateAll(fields=>fields.map(field=>{
+      const style=getComputedStyle(field),cell=field.closest('td');
+      const box=field.getBoundingClientRect(),c=cell.getBoundingClientRect();
+      return {
+        offset:box.top-c.top, top:box.top, height:box.height,
+        font:style.fontSize, line:style.lineHeight,
+        fontFamily:style.fontFamily, fontWeight:style.fontWeight,
+        padding:style.padding, border:style.borderWidth, boxSizing:style.boxSizing,
+      };
+    }));
+    assert.ok(geometry.every(box=>Math.abs(box.offset-geometry[0].offset)<1),JSON.stringify({width,geometry}));
+    if(width>=720) assert.ok(geometry.every(box=>Math.abs(box.top-geometry[0].top)<1),JSON.stringify({width,geometry}));
+    const appearance=({font,line,fontFamily,fontWeight,padding,border,boxSizing})=>({font,line,fontFamily,fontWeight,padding,border,boxSizing});
+    assert.deepEqual(geometry.map(appearance),Array(4).fill(appearance(geometry[0])));
+    return geometry;
+  }
+
   await open(earlier);
   await expect(row(overlap)).toBeVisible();
   await rowScope(overlap);
   await rowScope(later);
   await expect(row(overlap).locator('[data-term-slot]')).toHaveCount(0);
+  const eventDrift=await editorGeometry(overlap);
+  const numberedDrift=await editorGeometry(later);
+  assert.ok(numberedDrift.every(box=>Math.abs(box.height-numberedDrift[0].height)<1),JSON.stringify({width,numberedDrift}));
+  assert.ok(Math.abs(numberedDrift[0].height-eventDrift[0].height)<1,JSON.stringify({width,numberedDrift,eventDrift}));
+
 
   // Date and time are separate lines. Printed values are plain text, not resized controls.
   const printRow=row(overlap);
@@ -124,7 +149,11 @@ try {
   const stored=await fixture.DB.prepare('SELECT lesson_plan FROM curriculum_entries WHERE calendar_event_id=?').bind(overlap.id).first();
   assert.equal(stored?.lesson_plan,'後期の予定だけ更新');
   assert.deepEqual(numberedWrites,[]);
-  await save(numbered(later,2),numberedStatus(later),'冬期第2回を更新');
+  const multiLinePlan='冬期第2回を更新\n確認した次の内容\n最終行';
+  await save(numbered(later,2),numberedStatus(later),multiLinePlan);
+  const longer=await editorGeometry(later);
+  assert.ok(longer[0].height>numberedDrift[0].height+8,'multiline plan should auto-grow');
+  assert.ok(longer.slice(1).every((box,i)=>Math.abs(box.height-numberedDrift[i+1].height)<1),'other boxes must retain their own one-line height');
   assert.deepEqual(numberedWrites.map(body=>body.slot),[termSlot(winter.id,2)]);
 
   // Both terms numbered: the displayed fall row is saved as fall, not winter.
@@ -139,7 +168,7 @@ try {
   selected=[winter.id];
   await open(overlap);
   await expect(row(earlier)).toHaveCount(0);
-  await expect(numbered(later,2)).toHaveValue('冬期第2回を更新');
+  await expect(numbered(later,2)).toHaveValue(multiLinePlan);
   await expect(numbered(overlap,1)).toHaveValue('');
   await save(numbered(overlap,1),numberedStatus(overlap),'冬期第1回を更新');
   assert.deepEqual(numberedWrites.map(body=>body.slot),[termSlot(winter.id,2),termSlot(fall.id,2),termSlot(winter.id,1)]);

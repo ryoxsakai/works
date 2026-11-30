@@ -1,0 +1,7 @@
+/* Progress uses column headings (and mobile card labels), not the labeled
+   control stack used on daily records. Keep their inputs on the same baseline. */
+@media screen {
+  .curriculum-panel #curriculum-table tr > td:nth-child(n+3) textarea {
+    margin-block: 0;
+  }
+}
