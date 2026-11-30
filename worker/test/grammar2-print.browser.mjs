@@ -410,6 +410,7 @@ try {
           if (width===1280 && (paperOut || no==='01')) {
             const count=await page.locator('.sheet-frame').count();
             await page.emulateMedia({media:'print'});
+            assert.ok(await page.locator('.fixed-column').evaluateAll(es=>es.every(e=>e.scrollHeight<=e.clientHeight+1)),no+' '+selectedPaper+' printed vertical fit');
             const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path:paperOut && `${paperOut}/${series}-${no}-${selectedPaper}.pdf`})).toString('latin1');
             await page.emulateMedia({media:'screen'});
             assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,count,no+' print page count');
