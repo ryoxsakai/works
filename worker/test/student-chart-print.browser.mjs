@@ -50,7 +50,7 @@ try {
     if (url.pathname==="/api/admissions") return route.fulfill({json:[
       {university:"合成大学",selection_type:"general",stage:"primary",schedule_date:`${season}-02-12`},
       {university:"合成大学（3月日程）",selection_type:"regional",stage:"primary",schedule_date:`${season}-03-15`},
-      {university:"日程あり大学",selection_type:"general",stage:"primary",schedule_date:`${season}-02-25`},
+      {university:"日程あり大学",selection_type:"general",stage:"primary",schedule_date:`${season}-02-26`},
       {university:"日程あり大学",selection_type:"general",stage:"final_result",schedule_date:`${season}-03-03`},
     ]});
     if (url.pathname==="/api/goals") {
@@ -91,6 +91,7 @@ try {
     await expect(rows.nth(0).locator("[role=cell]").first()).toContainText("2/12");
     await expect(rows.nth(1).locator("[role=rowheader]")).toContainText("3月日程");
     await expect(rows.nth(1).locator(".student-chart-school-name")).toHaveCount(0);
+    await expect(rows.nth(2).locator("[role=cell]").first()).toContainText("2/26");
     await expect(rows.nth(2).locator("[role=cell]").last()).toContainText("3/3");
     await expect(rows.nth(3).locator("[role=cell]")).toHaveAttribute("aria-colspan","4");
     await expect(rows.nth(3).locator("[role=cell]")).toContainText("入試管理に日程が登録されていません");
@@ -103,10 +104,14 @@ try {
   await ui.getByRole("checkbox",{name:"後期",exact:true}).check();
   await expect(preview).toContainText("3月日程");
   await expect(schoolTable).not.toContainText("2/12");
+  await expect(schoolTable).toContainText("2/26");
   await expect(schoolTable.locator(".student-chart-school-row").first().locator("[role=rowheader]")).toContainText("3月日程");
   await expect(schoolTable).toContainText("選択した時期に該当する一次試験の日程はありません");
   await ui.getByRole("checkbox",{name:"後期",exact:true}).uncheck();
   await expect(preview.locator(".student-chart-section-schools")).toContainText("2/12");
+  await ui.getByRole("checkbox",{name:"前期",exact:true}).check();
+  await expect(schoolTable).not.toContainText("2/26");
+  await ui.getByRole("checkbox",{name:"前期",exact:true}).uncheck();
 
   if (!resident) await title.dblclick();
   else await edit.click();

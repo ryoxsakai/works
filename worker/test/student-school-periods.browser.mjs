@@ -13,12 +13,13 @@ try {
     university:names[i]+"医学部"+qualifier, schedule_date:`${season}-${day}`, stage, selection_type,
   });
   const events = [
-    event(0,"02-28","primary","general","（前期）"),
+    event(0,"02-25","primary","general","（前期）"),
     event(0,"03-02","first_result","general","（前期）"),
     event(0,"03-03","secondary","general","（前期）"),
     event(1,"02-01","application_end","general","（後期）"),
     event(1,"03-05","primary","general","（後期）"),
     event(1,"03-12","final_result","general","（後期）"),
+    event(2,"02-25"),
     event(2,"02-26"),
     event(2,"03-06"),
     event(3,"01-20","application_end","general","（前期）"),
@@ -29,7 +30,8 @@ try {
     { ...event(6,"11-20","primary","recommendation"), schedule_date:`${season-1}-11-20` },
     event(6,"01-07","application_end","recommendation"),
     event(7,"02-21","primary","ct"),
-    event(8,"03-01","primary","regional"),
+    event(8,"02-28","primary","regional"),
+    event(8,"03-31","primary","regional"),
   ];
   const writes=[];
   browser = await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE || undefined});
@@ -71,42 +73,42 @@ try {
   await expect(early).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(late).toBeFocused();
-  assert.deepEqual(await dates(school(2)),[date("02-26"),date("03-06")]);
+  assert.deepEqual(await dates(school(2)),[date("02-25"),date("02-26"),date("03-06")]);
   assert.deepEqual(await dates(school(5)),[date("04-01")]);
 
   await early.check();
-  assert.deepEqual(await dates(school(0)),[date("02-28")]);
+  assert.deepEqual(await dates(school(0)),[date("02-25")]);
   assert.deepEqual(await dates(school(1)),[]); // February application date is not an exam.
-  assert.deepEqual(await dates(school(2)),[date("02-26")]);
+  assert.deepEqual(await dates(school(2)),[date("02-25")]);
   assert.equal(await school(0).locator('[data-stage="first_result"] time').getAttribute("datetime"),date("03-02"));
   assert.equal(await school(0).locator('[data-stage="secondary"] time').getAttribute("datetime"),date("03-03"));
   await expect(school(3).locator(".school-schedule-note")).toContainText("一次試験");
   await expect(school(5).locator(".school-schedule-note")).toBeAttached();
 
   await late.check();
-  assert.deepEqual(await dates(school(0)),[date("02-28")]);
+  assert.deepEqual(await dates(school(0)),[date("02-25")]);
   assert.deepEqual(await dates(school(1)),[date("03-05")]);
-  assert.deepEqual(await dates(school(2)),[date("02-26"),date("03-06")]);
+  assert.deepEqual(await dates(school(2)),[date("02-25"),date("02-26"),date("03-06")]);
   assert.deepEqual(await dates(school(4)),[date("03-10")]);
   assert.deepEqual(await dates(school(5)),[]);
   await early.uncheck();
   assert.deepEqual(await dates(school(0)),[]); // March result and secondary do not classify a February admission.
   assert.deepEqual(await dates(school(1)),[date("03-05")]);
-  assert.deepEqual(await dates(school(2)),[date("03-06")]);
+  assert.deepEqual(await dates(school(2)),[date("02-26"),date("03-06")]);
   await expect(school(3).locator(".school-schedule-note")).toBeAttached();
 
   await general.check();
   assert.deepEqual(await dates(school(4)),[date("03-10")]); // Spring dates are eligible regardless of recorded method.
-  assert.deepEqual(await dates(school(8)),[date("03-01")]);
+  assert.deepEqual(await dates(school(8)),[date("02-28"),date("03-31")]);
   await expect(school(8).locator(".school-program")).toHaveText(["地域枠"]);
-  assert.deepEqual(await dates(school(7)),[]); // March filter still excludes February CT.
+  assert.deepEqual(await dates(school(7)),[]); // Late filter still excludes CT held before February 26.
   assert.deepEqual(await dates(school(6)),[]);
   assert.deepEqual(await namesOnly(),allNames); // saved schools and their ordering are unchanged.
   await expect(list.locator(".school-ordinal")).toHaveText(allNames.map((_,i)=>String(i+1)));
   await expect(school(0).locator(".school-rank")).toHaveText("第1志望");
   await page.emulateMedia({media:"print"});
   for (const pill of [general,early,late]) await expect(pill).toBeHidden();
-  assert.deepEqual(await list.locator('[data-stage="primary"] time').evaluateAll(nodes=>nodes.map(n=>n.dateTime).sort()),[date("03-01"),date("03-05"),date("03-06"),date("03-10")]);
+  assert.deepEqual(await list.locator('[data-stage="primary"] time').evaluateAll(nodes=>nodes.map(n=>n.dateTime).sort()),[date("02-26"),date("02-28"),date("03-05"),date("03-06"),date("03-10"),date("03-31")]);
   const pdf=await page.pdf(process.env.SCHOOLS_PERIODS_PDF ? {path:process.env.SCHOOLS_PERIODS_PDF} : {});
   assert.ok(pdf.subarray(0,4).equals(Buffer.from("%PDF")));
   await page.emulateMedia({media:"screen"});
