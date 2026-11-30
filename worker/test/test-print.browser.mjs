@@ -471,7 +471,7 @@ try {
       await expect(frames.locator('.w2-answers .w2-translation')).toHaveText([
         ...Array(4).fill('和訳：その例は役に立ちます。'), ...Array(4).fill('和訳：これは答えです。'),
       ]);
-      await expect(frames.locator('.w2-choice-glosses span')).toHaveText(
+      await expect(frames.locator('.w2-choice-gloss')).toHaveText(
         Array.from({length:4}, () => ['(a) 答え','(b) リンゴ','(c) オレンジ','(d) 例']).flat());
 
       assert.ok(await frames.locator('.w2-body').evaluateAll(bodies =>

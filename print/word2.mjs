@@ -85,7 +85,7 @@ function answerCell(label, answer, explanation, details) {
     const meanings = node("div", "w2-note w2-choice-glosses");
     details.glosses.forEach((gloss, i) => {
       const entry = node("span", "w2-choice-gloss");
-      entry.append(node("span", "w2-choice-gloss-label", CHOICE_GLOSS_LABELS[i]),
+      entry.append(node("span", "w2-choice-gloss-label", CHOICE_GLOSS_LABELS[i]), " ",
         node("span", "w2-choice-gloss-text", gloss));
       meanings.append(entry);
     });
