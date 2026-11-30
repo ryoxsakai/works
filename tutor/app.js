@@ -13,7 +13,7 @@ import {createOwnerMemoEditors} from '../shared/owner-memo.mjs?v=2-autosave';
 import {boundedRead,precedingLegacyEvents,precedingOwnerEvents,recordTermScope,studentNavigationEvent} from './record-read.mjs?v=3-navigation';
 import {readNextLessonWithTemplate} from "../shared/next-lesson-read.mjs?v=1";
 import { lessonRecordRows, renderPlanEditors, renderMemoEditors, previousOwnerRecord } from "../shared/lesson-record-view.mjs?v=quick-winter-link-1";
-import { installQuickLessonBinding } from "./quick-lesson-binding.mjs?v=1";
+import { installQuickLessonBinding } from "./quick-lesson-binding.mjs?v=curriculum-input-1";
 import { setUserAvatar } from "../shared/avatar.mjs?v=1";
 import { attachRecordCarousel } from "./record-carousel.mjs?v=4";
 import { attachRecordToasts } from "./record-toasts.mjs?v=3-name";
@@ -327,6 +327,9 @@ let linkedRecordId = recordLinkParams.get('todo_event');
 const linkedCalendarId = recordLinkParams.get('todo_calendar');
 let selectedRecordDate = /^\d{4}-\d{2}-\d{2}$/.test(requestedRecordDate||'')&&Number.isFinite(Date.parse(requestedRecordDate))&&new Date(requestedRecordDate).toISOString().slice(0,10)===requestedRecordDate?requestedRecordDate:tokyoDateKey();
 let recordTableRequest = 0;
+let curriculumBindingContext = null;
+let recordNeedsBindingRefresh = false;
+let curriculumNeedsBindingRefresh = false;
 let recordRequestedTermScope=null;
 const recordDrafts=new Map();
 function recordRecoveryContext(draft){return draft.ownerId?'owner-record:'+draft.ownerId+':'+lessonEventKey(draft.ref):null;}
@@ -431,6 +434,7 @@ function toggleSection(id) {
   }
   localStorage.setItem(COLLAPSED_SECTIONS_KEY, JSON.stringify([...collapsedSections]));
   applySectionState(id);
+  if (id === "progress" && !collapsedSections.has(id)) resumeCurriculumWinterBinding();
 }
 
 document.querySelectorAll("[data-section-toggle]").forEach((toggle) => {
@@ -539,7 +543,19 @@ function setActivePageTab(tab) {
   });
   focusedTab?.focus({preventScroll: true});
   localStorage.setItem(ACTIVE_PAGE_TAB_KEY, target);
-  requestAnimationFrame(() => { resizeRecordInputs(); renderStudentMemos(); renderLessonPlans(); termPlans.repaint(); });
+  requestAnimationFrame(() => {
+    resizeRecordInputs(); renderStudentMemos(); renderLessonPlans(); termPlans.repaint();
+    if (target === "curriculum") {
+      if (curriculumNeedsBindingRefresh && curriculumBindingContext && isCurrentStudentContext(curriculumBindingContext)
+        && !termPlans.hasEdits() && !recordDrafts.size && !ownerMemos.hasEdits()) {
+        curriculumNeedsBindingRefresh = false;
+        void loadCurriculumEvents(curriculumBindingContext).catch(showActionError);
+      } else resumeCurriculumWinterBinding();
+    } else if (target === "record" && recordNeedsBindingRefresh && !termPlans.hasEdits() && !recordDrafts.size && !ownerMemos.hasEdits()) {
+      recordNeedsBindingRefresh = false;
+      void loadRecordTable().catch(showActionError);
+    }
+  });
 }
 
 setActivePageTab(studentTodos.requested ? "curriculum" : new URLSearchParams(location.search).has("todo_event") ? "record" : localStorage.getItem(ACTIVE_PAGE_TAB_KEY) || "record");
@@ -756,7 +772,13 @@ function lessonPlanDate(ref) {
   const end = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit" }).format(new Date(ref.end));
   return `${start}–${end}`;
 }
+function resumeCurriculumWinterBinding() {
+  const context = curriculumBindingContext;
+  if (!context || !isCurrentStudentContext(context)) return;
+  void quickLessonBinding.resumeWinter(els.curriculumTbody,()=>isCurrentStudentContext(context));
+}
 function refreshVisibleNextLessons(){
+  resumeCurriculumWinterBinding();
   if(window.frameElement?.inert||document.visibilityState!=='visible'||!getSessionToken()||els.recordTbody.closest('[hidden]'))return;
   void quickLessonBinding.resumeWinter();
   if(els.recordTbody.querySelector('[data-term-record]') && !termPlans.hasEdits()
@@ -777,13 +799,21 @@ window.addEventListener('focus',refreshVisibleNextLessons);
 
 const quickLessonBinding=installQuickLessonBinding({
   root:els.recordTbody,
+  manualRoots:[els.curriculumTbody],
   dialog:document.querySelector('#quick-lesson-binding'),
   request:(path,options={})=>apiFetch('/lesson-history'+path,options,null),
   getKind:target=>curriculumGroupForCalendar(target.title,target.calendar_id).includes('集団') ? 'class' : 'student',
   isWinter:termId=>terms.some(t=>Number(t.id)===termId&&/冬期|冬季/.test(t.label||t.name||'')),
   hasEdits:()=>termPlans.hasEdits()||recordDrafts.size>0||ownerMemos.hasEdits(),
-  refresh:loadRecordTable,
-  onRefreshError:()=>showActionError('紐づけは保存済みです。授業記録を再読み込みしてください。'),
+  refresh:trigger=>{
+    if (trigger?.closest("#curriculum-tbody")) {
+      recordNeedsBindingRefresh = true;
+      return loadCurriculumEvents(curriculumBindingContext || captureStudentContext());
+    }
+    curriculumNeedsBindingRefresh = true;
+    return loadRecordTable();
+  },
+  onRefreshError:()=>showActionError('紐づけは保存済みです。画面を再読み込みしてください。'),
 });
 
 function renderLessonPlans() {
@@ -2852,6 +2882,7 @@ async function refreshStudentDetails({ closeSettings = false } = {}) {
     renderCurriculumNameSuggestions();
     document.querySelectorAll("[data-page-tab-panel=curriculum] .collapsible-section").forEach((section) => { section.inert = false; });
     if (closeSettings) els.curriculumSearchModal.close();
+    resumeCurriculumWinterBinding();
   } catch (err) {
     if (isCurrentStudentContext(context)) {
       clearStudentDetails();
@@ -2945,6 +2976,7 @@ function eventInTerm(ev, term) {
 async function renderCurriculumTable(events, context = captureStudentContext(), countEvents = events, term = null, displayTerms = []) {
   const numberedTerms = Array.isArray(term) ? term : term ? [term] : [];
   assertStudentContext(context);
+  curriculumBindingContext = null;
   if (events.length === 0) {
     studentTodos.reset();
     els.curriculumTbody.innerHTML = `<tr><td colspan="6">該当する予定がありません</td></tr>`;
@@ -2975,10 +3007,10 @@ async function renderCurriculumTable(events, context = captureStudentContext(), 
         ? `<tr class="curriculum-term-heading"><th colspan="6" scope="rowgroup">${escapeHtml(displayTerm.label)}</th></tr>` : "";
       if (displayTerm) previousTermId = displayTerm.id;
       const termCountEvents = ownTerm && displayTerms.length > 1 ? countEvents.filter((item) => eventInTerm(item, ownTerm)) : countEvents;
-      return termHeading + curriculumRowMarkup(ev, term, termCountEvents);
+      return termHeading + curriculumRowMarkup(ev, term, termCountEvents, ownTerm);
     })
     .join("");
-  function curriculumRowMarkup(ev, term, termCountEvents) {
+  function curriculumRowMarkup(ev, term, termCountEvents, ownTerm) {
       const saved = attributedLessonRecord(entryMap.get(ev.id), lessonEventRef(ev));
       const start = ev.start?.dateTime || ev.start?.date || "";
       const count = sameNameLessonCount(ev, termCountEvents, [...excludedTitles]);
@@ -2995,10 +3027,14 @@ async function renderCurriculumTable(events, context = captureStudentContext(), 
       const numberedEditor = numberedUnassigned ? slotEditor || '<small role="status">学期内の予定を再確認してください。</small>'+previousEventPlan(saved,ref) : '';
       if (unassigned && (!retained || numberedUnassigned)) {
         const label = escapeHtml(ev.summary || '授業');
+        const binding = new URLSearchParams({calendar_id:ref.calendar_id,event_id:ref.id});
+        const quickHooks = ownTerm ? ` data-quick-target="${escapeHtml(JSON.stringify(ref))}" data-quick-term="${escapeHtml(String(ownTerm.id))}"${numberedUnassigned && position && !retained ? " data-quick-auto" : ""}` : '';
+        if (ownTerm) binding.set("series_start","1");
+        const help = `<div class="curriculum-binding-help"><small>確認テスト・宿題・授業メモは紐づけ後に入力できます。</small><a class="pending-bind-link" href="/tutor/history.html?${escapeHtml(binding.toString())}"${quickHooks}>紐づけて入力</a></div>`;
         const legacyHooks = numberedUnassigned ? '' : ` data-pending-key="${escapeHtml(key)}" data-pending-target="${escapeHtml(JSON.stringify(ref))}" data-pending-context="${escapeHtml(unassigned.pendingContext)}"`;
         return `<tr data-unassigned-progress${legacyHooks}>
           <td>${position?.current.ordinal ?? count.n}/${position?.total ?? count.m}回</td><td data-lesson-period="curriculum" data-period-start="${escapeHtml(start)}" data-period-calendar="${escapeHtml(ev._calendarId || "")}">${escapeHtml(formatCurriculumDate(start, ev._calendarId))}</td>
-          <td>${numberedUnassigned ? numberedEditor : `<textarea data-legacy-pending-plan rows="2" disabled aria-label="${label}の授業予定（未紐付けのため編集不可）">${escapeHtml(unassigned.lessonPlan)}</textarea>`}</td>
+          <td>${numberedUnassigned ? numberedEditor : `<textarea data-legacy-pending-plan rows="2" disabled aria-label="${label}の授業予定（未紐付けのため編集不可）">${escapeHtml(unassigned.lessonPlan)}</textarea>`}${help}</td>
           ${['確認テスト','宿題','授業メモ'].map(field=>`<td><textarea rows="1" disabled aria-label="${label}の${field}（未紐付けのため編集不可）"></textarea></td>`).join('')}</tr>`;
       }
       if (lessonRecordNeedsReview(saved)) return lessonReviewRow(lessonEventRef(ev),saved,ev.summary || "授業",formatCurriculumDate(start, ev._calendarId), "curriculum",numberedUnassigned)
@@ -3018,6 +3054,8 @@ async function renderCurriculumTable(events, context = captureStudentContext(), 
   renderLessonPlans();
   updateCurriculumProgressSummary();
   if(termSlots.length)void termPlans.load(termSlots);
+  curriculumBindingContext = context;
+  queueMicrotask(resumeCurriculumWinterBinding);
 }
 
 // 授業進行の上部に「実施済みの回数・次回」を表示し、次回の行を強調する(表示のみ。保存処理には関与しない)。
