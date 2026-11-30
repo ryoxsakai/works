@@ -256,6 +256,36 @@ try {
     await expect(paper).toHaveValue('A3');
     await expect(answer).not.toBeChecked();
     await verify('10',false);
+    await answer.check();
+    await box('01').check();
+    await expect(print).toBeEnabled();
+    const titles=page.locator('.sheet-edit-title'), subtitles=page.locator('.sheet-title p');
+    const originalSubtitles=await subtitles.allTextContents();
+    await titles.last().press('Enter');
+    const batchDialog=page.getByRole('dialog',{name:'印刷文字を編集'});
+    await expect(batchDialog).toContainText('プレビュー内の全2セットに適用します。');
+    await batchDialog.getByLabel('テスト名',{exact:true}).fill('固定文法タイトル');
+    await batchDialog.getByLabel('生徒名',{exact:true}).fill('固定文法の生徒');
+    await batchDialog.getByRole('button',{name:'適用',exact:true}).click();
+    await expect(titles).toHaveText(Array(originalSubtitles.length).fill('固定文法タイトル'));
+    await expect(subtitles).toHaveText(originalSubtitles);
+    assert.ok(await page.locator('.sheet-answer-name').count()>0);
+    await expect(page.locator('.sheet-answer-name').first()).toHaveText('氏名：固定文法の生徒');
+    await print.click();
+    assert.match(await page.evaluate(()=>window.printedSheet),/氏名：固定文法の生徒/);
+    if (width===1280) {
+      const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true})).toString('latin1');
+      assert.match(pdf,/\/MediaBox \[0 0 119[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
+      assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,originalSubtitles.length);
+    }
+    await page.reload();
+    await expect(titles).toHaveText(Array(originalSubtitles.length).fill('固定文法タイトル'));
+    await titles.first().press('Enter');
+    await batchDialog.getByRole('button',{name:'既定に戻す',exact:true}).click();
+    await expect(titles).toHaveText(Array(originalSubtitles.length).fill('ランダム総点検'));
+    await expect(page.locator('.sheet-answer-name')).toHaveCount(0);
+    await chooseOne('10');
+    await answer.uncheck();
     // Same test number, different source: verify no cached basic test can replace advanced.
     await seriesSelect.selectOption(advancedKey);
     await chooseOne('10');

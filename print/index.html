@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&amp;display=swap" />
   <link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-9396673" />
   <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
-  <link rel="stylesheet" href="/print/print.css?v=last-minute-vocab-1" />
+  <link rel="stylesheet" href="/print/print.css?v=sheet-text-batch-1" />
   <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
   <style id="page-size-style">@page { size: A4 portrait; margin: 0; }</style>
 </head>
@@ -192,7 +192,8 @@
   <dialog id="sheet-text-dialog" class="sheet-text-dialog" aria-labelledby="sheet-text-heading">
     <form>
       <h2 id="sheet-text-heading">印刷文字を編集</h2>
-      <p id="sheet-text-help">このテストだけに適用し、このブラウザーに保存します。空欄で元のタイトル・空の氏名欄に戻ります。</p>
+      <p id="sheet-text-scope"></p>
+      <p id="sheet-text-help">編集した項目だけを、このブラウザーに保存します。変更した欄を空にすると既定に戻ります。</p>
       <label for="sheet-text-title">テスト名</label>
       <input id="sheet-text-title" type="text" maxlength="48" autocomplete="off" aria-describedby="sheet-text-help" />
       <label for="sheet-text-name">生徒名</label>
@@ -205,6 +206,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=last-minute-vocab-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=sheet-text-batch-1"></script>
 </body>
 </html>
