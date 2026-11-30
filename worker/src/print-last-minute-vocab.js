@@ -6,12 +6,12 @@ const bounded = (value, limit = 180) => typeof value === "string" && value.lengt
   && !/[\r\n\t]/.test(value);
 const text = (value, limit) => bounded(value, limit) && value.trim().length > 0;
 const labels = "ABCDEFGH";
-const blanks = (s) => Array.from(s.matchAll(/\[\[([a-z])\]\]/g), (m) => m[1]);
+const blanks = (s) => Array.from(s.matchAll(/\[\[([A-Za-z])\]\]/g), (m) => m[1]);
 function plain(s, limit) {
   return text(s, limit) && !/\[\[|\]\]/.test(s);
 }
 function cloze(s) {
-  return text(s, 160) && !/\[\[|\]\]/.test(s.replace(/\[\[[a-z]\]\]/g, ""));
+  return text(s, 160) && !/\[\[|\]\]/.test(s.replace(/\[\[[A-Za-z]\]\]/g, ""));
 }
 
 export function validLastMinutePayload(data) {
@@ -39,9 +39,9 @@ export function validLastMinutePayload(data) {
       keys.add(item.answer);
       return true;
     }
-    if (item.kind !== "pair" || !cloze(item.first) || !cloze(item.second) || !/^[a-z][a-z'-]*$/i.test(item.answer)) return false;
+    if (item.kind !== "pair" || !cloze(item.first) || !cloze(item.second) || !/^[A-Za-z][a-z'-]*$/i.test(item.answer)) return false;
     const first = blanks(item.first), second = blanks(item.second);
-    return first.length === 1 && second.length === 1 && first[0] === second[0] && first[0] === item.answer[0].toLowerCase();
+    return first.length === 1 && second.length === 1 && first[0].toLowerCase() === second[0].toLowerCase() && first[0].toLowerCase() === item.answer[0].toLowerCase();
   });
 }
 

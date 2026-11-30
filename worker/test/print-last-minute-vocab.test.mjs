@@ -25,6 +25,9 @@ test("new 20 named rounds and 100-point scoring leave existing book ranges uncha
 test("validates source shape, numbered sections, bank bijection, and both initial-letter hints", () => {
   assert.ok(validLastMinutePayload(round("01")));
   assert.ok(validLastMinutePayload(round("20")));
+  const mixed = round("20");
+  mixed.items[16].first = "([[T]]) starts the sample.";
+  assert.ok(validLastMinutePayload(mixed));
   for (const change of [
     (x) => { x.items.length = 19; },
     (x) => { delete x.items[0]; },

@@ -147,7 +147,7 @@ function questions(body, data) {
 function lastMinuteCloze(text) {
   const el = node("span", "w2-text");
   let offset = 0;
-  for (const match of text.matchAll(/\[\[([a-z])\]\]/g)) {
+  for (const match of text.matchAll(/\[\[([A-Za-z])\]\]/g)) {
     el.append(text.slice(offset, match.index), node("span", "w2-blank w2-lm-blank", `( ${match[1]}　　 )`));
     offset = match.index + match[0].length;
   }

@@ -10,7 +10,7 @@ session and returns them with `Cache-Control: private, no-store`.
    `bank` entries `{label, text}` in A–H order. Item keys besides `number`,
    `kind` and `answer` are: `before/focus/after` for gloss (1–4),
    `sentence/prompt` for idiom (5–8), `term` for medical (9–16), and
-   `first/second` for pair (17–20). Use `[[a]]` for a lowercase initial-letter
+   `first/second` for pair (17–20). Use `[[a]]` for a uppercase or lowercase initial-letter
    blank and an optional `note` for the answer page.
 2. In a private working directory with `umask 077`, run
    `node /path/to/worker/scripts/last-minute-vocab-import.mjs stage <private-rounds.json> > stage.sql`.
