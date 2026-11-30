@@ -1,3 +1,4 @@
+import {handleChartHeadings} from "../src/student-chart-headings.js";
 import {loadCalendarStorageState,overlayCalendarLessonRecord,writeCalendarLessonRecord,reconcileCalendarLessonRecord} from "../src/calendar-lesson-records.js";
 import {replaceCalendarRecord} from "../../shared/calendar-lesson-record.mjs";
 import {readLinkedProfile,writeLinkedProfile} from "../src/teaching-linked.js";
@@ -94,6 +95,11 @@ const server=http.createServer(async(req,res)=>{
       const prepared=await prepareRecordWrite(env,value.target,Object.fromEntries(['completed','confirmation_test','homework','lesson_memo'].filter(f=>Object.hasOwn(value,f)).map(f=>[f,value[f]])),value.record_revision);
       await commitRecords(env,prepared.statements);
       return json(await readCommittedRecord(env,value.target,prepared));
+    }
+    if(key==='student-chart-headings'){
+      const base='http://'+req.headers.host;
+      const body=req.method==='PUT'?JSON.stringify(await readBody()):undefined;
+      return json(await handleChartHeadings(new Request(base+url.pathname+url.search,{method:req.method,headers:req.headers,body}),{...env,ALLOWED_ORIGIN:base},{email:'qa@example.invalid'}));
     }
     if(key==='student-prefs/guarded'){
       const linkedDeps={target:async ref=>(await readLessonPlan(env,ref.calendar_id,ref.id,deps)).target,excluded:async()=>settings.excluded_titles};

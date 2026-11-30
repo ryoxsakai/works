@@ -26,7 +26,7 @@
   <link rel="stylesheet" href="/tutor/dialogs.css?v=quick-winter-link-1">
     <link rel="stylesheet" href="/shared/works-dialogs.css?v=fb98327c" />
   <link rel="stylesheet" href="/tutor/refresh.css?v=schools-number-1" />
-  <link rel="stylesheet" href="/tutor/student-chart-print.css?v=student-chart-school-table-1" />
+  <link rel="stylesheet" href="/tutor/student-chart-print.css?v=student-chart-saved-1" />
   </head>
 <body class="tutor-bootstrap">
   <header class="page-header works-header">
@@ -283,18 +283,20 @@
               <button type="button" data-chart-edit class="works-heading-action" disabled>見出しを編集</button>
               <button type="button" id="print-curriculum" class="print-btn works-heading-action" disabled><i class="bx bx-printer" aria-hidden="true"></i> 印刷</button>
             </div>
-            <p class="hint student-chart-hint">紙面のタイトル・生徒名はダブルクリック、または「見出しを編集」で変更できます。</p>
+            <p class="hint student-chart-hint">紙面のタイトル・生徒名はダブルクリック、または「見出しを編集」で変更・保存できます。</p>
             <p class="hint" data-chart-status role="status">生徒・授業を選ぶと、印刷プレビューが表示されます。</p>
+            <button type="button" data-chart-reload class="works-heading-action" hidden>設定を再読み込み</button>
             <div class="student-chart-preview"></div>
             <dialog class="student-chart-dialog" aria-labelledby="student-chart-edit-title">
               <form>
                 <h3 id="student-chart-edit-title">印刷用の見出しを編集</h3>
-                <label>タイトル <input type="text" name="title" maxlength="72" required /></label>
-                <label>生徒名 <input type="text" name="name" maxlength="72" required /></label>
-                <p class="hint">今回の印刷だけに使います。生徒情報は変更しません。</p>
+                <label>タイトル <input type="text" name="title" maxlength="72" /></label>
+                <label>生徒名 <input type="text" name="name" maxlength="72" /></label>
+                <p class="hint">この生徒・授業のカルテ専用です。保存すると他の端末にも反映されます。空欄は標準の表記に戻ります。</p>
+                <p class="hint" data-chart-save-status role="status" hidden></p>
                 <div class="student-chart-dialog-actions">
                   <button type="button" data-chart-cancel class="works-heading-action">キャンセル</button>
-                  <button type="submit" class="works-heading-action">反映</button>
+                  <button type="submit" class="works-heading-action">保存</button>
                 </div>
               </form>
             </dialog>
@@ -604,7 +606,7 @@
     </div>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/tutor/app.js?v=student-chart-school-table-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/tutor/app.js?v=student-chart-saved-1"></script>
 </body>
 </html>
 

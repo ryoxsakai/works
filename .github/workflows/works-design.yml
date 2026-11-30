@@ -77,6 +77,7 @@ jobs:
       - name: Verify A4/A3 student chart in direct and mobile app-shell routes
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: |
+          node --test worker/test/student-chart-headings.test.mjs
           node worker/test/student-chart-print.browser.mjs
           TEST_VIEWPORT_WIDTH=320 node worker/test/student-chart-print.browser.mjs
       - name: Verify event-scoped curriculum input with and without linkage
