@@ -465,3 +465,15 @@ body.tutor-bootstrap .curriculum-panel .student-term-chip[aria-pressed="true"] {
 body.tutor-bootstrap .curriculum-panel .student-term-chip[aria-pressed="true"]::before { content: "✓"; font-size: .76rem; }
 body.tutor-bootstrap .curriculum-panel .student-term-empty { font-size: .78rem; color: var(--works-ink-3); }
 body.tutor-bootstrap .curriculum-panel .student-picker #student-groups { border-bottom: 0; padding-bottom: 4px; }
+
+/* Student-information memo: screen-only and distinct from the printable policy. */
+.curriculum-panel .profile-shared-memo {
+  margin-top: .875rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--works-line, #ddd);
+  min-width: 0;
+}
+.curriculum-panel .profile-shared-memo h4 { margin: 0 0 .5rem; font-size: .9rem; font-weight: 650; }
+.curriculum-panel .profile-shared-memo textarea { display: block; width: 100%; box-sizing: border-box; }
+.curriculum-panel .profile-shared-memo small { display: block; }
+@media print { .curriculum-panel .profile-shared-memo { display: none !important; } }
