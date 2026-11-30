@@ -37,11 +37,21 @@ function sample(test, series = basicKey) {
     };
   }
   if (J_GRAMMAR_SERIES.has(series)) {
+    const writing = series === 'j-grammar-a' ? [
+      {no:4,sourceLabel:"3",kind:"fill",stem:"(a) Complete ( ) and (b ). Keep (note).",options:[],
+        answerLabel:null,answer:"① S、② V、③ M",explanation:"記入式。"},
+      {no:5,sourceLabel:"4",kind:"fill",stem:"Complete （　）.",options:[],
+        answerLabel:null,answer:"第1文型。彼は今、会社にいる。",explanation:"記入式。"},
+      {no:6,sourceLabel:"5",kind:"order",stem:"She ( ).",options:["the","door","opened"],
+        answerLabel:null,answer:"opened the door",explanation:"整序。"},
+      {no:7,sourceLabel:"6",kind:"order",stem:"She [ it / tried ].",options:[],
+        answerLabel:null,answer:"tried it",explanation:"整序。"},
+    ] : [];
     const combinations = series === 'j-grammar-b'
       ? [{no:4,sourceLabel:"3",kind:"fill",stem:"Use (a / b / c) and (x / y / z).",options:[],
           answerLabel:null,answer:"b; z",explanation:"組み合わせの根拠。"}] : [];
     return jsamples[series]?.find(x=>x.test===test) ?? {
-      version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3+combinations.length,
+      version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3+combinations.length+writing.length+(writing.length?1:0),
       sections:[
         {position:1,directions:"共通語群",sharedOptions:["foo","bar"],sharedOptionLabels:["a","b"],sharedOptionsPlacement:"after",questions:[
           {no:1,sourceLabel:"1",kind:"choice",stem:"Choose ( ).",options:[],answerLabel:2,answer:"bar",explanation:"根拠。"}
@@ -49,8 +59,12 @@ function sample(test, series = basicKey) {
         {position:2,directions:"下線",questions:[
           {no:2,sourceLabel:"1-a",kind:"error_choice",stem:"Read [[ua:one]] [[ub:extra]].",options:[],answerLabel:1,answer:"one",explanation:"根拠。"},
           {no:3,sourceLabel:"2",kind:"choice",stem:"",options:["one","two","three"],optionLabels:["a","b","c"],answerLabels:[1,3],answerLabel:null,answer:"one and three",explanation:"根拠。"},
-          ...combinations,
-        ]}
+          ...combinations, ...writing,
+        ]},
+        ...(writing.length?[{position:3,directions:"次の英文の下線部を強調する文をつくりなさい。",questions:[
+          {no:8,sourceLabel:"1",kind:"fill",stem:"It ( ).",options:[],answerLabel:null,
+            answer:"was the door that she opened earlier this morning",explanation:"強調。"}
+        ]}]:[]),
       ],
     };
   }
@@ -380,6 +394,51 @@ try {
       await expect(entries).toHaveText([...J_GRAMMAR_UNITS.values()]);
       await verify('01',true,series);
       await expect(page.locator('.sheet-title').first()).toContainText('01 文型');
+      if (series === 'j-grammar-a') {
+        const verifyWriting = async (no, selectedPaper) => {
+          await verify(no,true,series);
+          const qs = sample(no,series).sections.flatMap(section=>section.questions);
+          const blankRe = /[（(](?:[ \t　]*|[ \t　]+[a-zA-Z][ \t　]*|[a-zA-Z][ \t　]+)[）)]/g;
+          const written = qs.flatMap(q=>q.kind==='fill'?[...q.stem.matchAll(blankRe)]:[]);
+          const expectedOrders = qs.filter(q=>q.kind==='order').length;
+          await expect(page.locator('.j-a-writing-space')).toHaveCount(written.length);
+          await expect(page.getByRole('img',{name:'整序の解答欄'})).toHaveCount(expectedOrders);
+          assert.ok(await page.locator('.j-a-writing-space').evaluateAll(es=>es.every(e=>e.offsetWidth>=90)));
+          assert.ok(await page.locator('.j-a-order-line').evaluateAll(es=>es.every(e=>e.offsetHeight>=24)));
+          await expect(page.locator('.g-answer-item .j-a-writing-space,.g-answer-item .j-a-order-line,.g-choice .j-a-writing-space')).toHaveCount(0);
+          assert.ok(await page.locator('.fixed-question .g-content').evaluateAll(es=>es.every(e=>e.scrollWidth<=e.clientWidth+1)),no+' horizontal fit');
+          if (width===1280 && (paperOut || no==='01')) {
+            const count=await page.locator('.sheet-frame').count();
+            const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path:paperOut && `${paperOut}/${series}-${no}-${selectedPaper}.pdf`})).toString('latin1');
+            assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,count,no+' print page count');
+          }
+        };
+        for (const selectedPaper of ['A4','A3']) {
+          await paper.selectOption(selectedPaper);
+          for (const each of (width===1280 ? jsamples[series]||[] : []).map(b=>b.test).concat('01').filter((x,i,a)=>a.indexOf(x)===i)) {
+            await chooseOne(each);
+            await verifyWriting(each,selectedPaper);
+          }
+        }
+        await chooseOne('01');
+        await verify('01',true,series);
+        if (!jsamples[series]?.length) {
+          const fill = page.locator('.fixed-question').nth(3);
+          await expect(fill).toContainText('(a) Complete');
+          await expect(fill).toContainText('(note)');
+          await expect(fill.locator('.j-a-writing-space').nth(1)).toHaveText('b');
+          await expect(fill.locator('.g-line')).toHaveCount(0);
+          await expect(page.locator('.fixed-question').nth(4).locator('.j-a-inline-blank.is-wide')).toHaveCount(1);
+          await expect(page.locator('.fixed-question').nth(5).locator('.g-words + .j-a-order-line')).toHaveCount(1);
+          const sentence = page.locator('.j-a-inline-blank.is-sentence .j-a-writing-space');
+          await expect(sentence).toHaveCount(1);
+          assert.ok(await sentence.evaluate(e=>e.offsetWidth>400));
+          await expect(page.locator('.g-answer').nth(3)).toHaveText('① S / ② V / ③ M');
+          await expect(page.locator('.g-answer').nth(4)).toHaveText('第1文型 / 彼は今、会社にいる。');
+        }
+      } else {
+        await expect(page.locator('.j-a-writing-space,.j-a-order-line')).toHaveCount(0);
+      }
       if (!jsamples[series]?.length) {
         await expect(page.locator('.fixed-shared-options span')).toHaveText(['(a) foo','(b) bar']);
         assert.equal(await page.locator('.fixed-shared-options').evaluate(e=>e.previousElementSibling.querySelector('.g-no').textContent),'1');
@@ -396,7 +455,7 @@ try {
           await expect(combined.locator('.g-question')).not.toContainText('a / b / c');
           await expect(page.locator('.g-answer').last()).toHaveText('⑥ b / z');
         }
-      } else if(width===1280) {
+      } else if(width===1280 && series!=='j-grammar-a') {
         for (const bundle of jsamples[series]) {
           await chooseOne(bundle.test);
           await verify(bundle.test,true,series);
