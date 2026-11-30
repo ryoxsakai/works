@@ -274,8 +274,8 @@
 }
 .sf-name > b[data-sheet-edit] { justify-content: flex-start; }
 .sf-name > b.sheet-edit-fit > span { flex: none; }
-.sheet-answer-name { flex: 0 0 45mm; font-size: 8.5pt; }
-.sheet-landscape .sheet-answer-name { flex-basis: 60mm; }
+.sheet-compact-name { flex: 0 0 45mm; font-size: 8.5pt; }
+.sheet-landscape .sheet-compact-name { flex-basis: 60mm; }
 
 @media screen {
   .sheet [data-sheet-edit] { cursor: text; touch-action: manipulation; }
@@ -317,6 +317,7 @@
   border: 0.3mm solid var(--answer);
   border-radius: 1mm;
   vertical-align: middle;
+  transform: translateY(-.65mm); /* line-box baseline sits below the visible title center */
 }
 
 .sheet-fields {

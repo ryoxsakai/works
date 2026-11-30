@@ -205,6 +205,17 @@ try {
     await expect(page.locator('.sheet:not(.sheet-portrait)')).toHaveCount(0);
     await expect(page.locator('.preview-meta')).toContainText('A4縦');
     assert.ok(await page.locator('.fixed-columns').evaluateAll(bodies=>bodies.every(body=>body.children.length===1)));
+    const assertAnswerBadgeAlignment=async()=>{
+      const offsets=await page.locator('.answer-badge').evaluateAll(elements=>elements.map(badge=>{
+        const text=document.createRange();
+        text.selectNodeContents(badge.parentNode.querySelector('.sheet-edit-title'));
+        const title=text.getBoundingClientRect(), box=badge.getBoundingClientRect(), sheet=badge.closest('.sheet');
+        const scale=sheet.getBoundingClientRect().width/sheet.offsetWidth;
+        return ((box.top+box.bottom)-(title.top+title.bottom))/2/scale;
+      }));
+      assert.ok(offsets.length>0 && offsets.every(offset=>Math.abs(offset)<=1.5),JSON.stringify(offsets));
+    };
+    await assertAnswerBadgeAlignment();
     const readPadding=()=>page.locator('.fixed-question').first().evaluate(e=>parseFloat(getComputedStyle(e).paddingTop));
     const compactPadding=await readPadding();
     if (!real.length) {
@@ -269,13 +280,22 @@ try {
     await batchDialog.getByRole('button',{name:'適用',exact:true}).click();
     await expect(titles).toHaveText(Array(originalSubtitles.length).fill('固定文法タイトル'));
     await expect(subtitles).toHaveText(originalSubtitles);
-    assert.ok(await page.locator('.sheet-answer-name').count()>0);
-    await expect(page.locator('.sheet-answer-name').first()).toHaveText('氏名：固定文法の生徒');
+    const nameCount=async()=>page.locator('.sheet-frame').evaluateAll(frames=>frames.map(frame=>{
+      const field=frame.querySelector('.sheet-head :is(.sheet-compact-name,.sf-name > b)');
+      const value=field?.firstElementChild;
+      if (!field || !value) return {text:null,fits:false};
+      const a=field.getBoundingClientRect(), b=value.getBoundingClientRect();
+      return {text:value.textContent?.replace(/^氏名：/,''),fits:b.left>=a.left-1&&b.right<=a.right+1&&b.top>=a.top-1&&b.bottom<=a.bottom+1};
+    }));
+    assert.deepEqual(await nameCount(),Array(originalSubtitles.length).fill({text:'固定文法の生徒',fits:true}));
+    await assertAnswerBadgeAlignment();
     await print.click();
     assert.match(await page.evaluate(()=>window.printedSheet),/氏名：固定文法の生徒/);
     if (width===1280) {
       await page.emulateMedia({media:'print'});
-      const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true})).toString('latin1');
+      await assertAnswerBadgeAlignment();
+      const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path:paperOut && paperOut+'/text-a3-batch.pdf'})).toString('latin1');
+      assert.deepEqual(await nameCount(),Array(originalSubtitles.length).fill({text:'固定文法の生徒',fits:true}));
       await page.emulateMedia({media:'screen'});
       assert.match(pdf,/\/MediaBox \[0 0 119[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
       assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,originalSubtitles.length);
@@ -285,7 +305,7 @@ try {
     await titles.first().press('Enter');
     await batchDialog.getByRole('button',{name:'既定に戻す',exact:true}).click();
     await expect(titles).toHaveText(Array(originalSubtitles.length).fill('ランダム総点検'));
-    await expect(page.locator('.sheet-answer-name')).toHaveCount(0);
+    await expect(page.locator('.sheet-compact-name')).toHaveCount(0);
     await chooseOne('10');
     await answer.uncheck();
     // Same test number, different source: verify no cached basic test can replace advanced.

@@ -333,8 +333,8 @@ function sheetHeader({ title, subtitle, total, isAnswer, continued, sheetText })
   head.append(titleBox);
 
   const name = sheetText?.values.name;
-  if (isAnswer && name) {
-    const nameField = sheetEditable(h("div", "sheet-answer-name sheet-edit-fit"), "name", `生徒名を編集：${name}`, sheetText);
+  if ((isAnswer || continued) && name) {
+    const nameField = sheetEditable(h("div", "sheet-compact-name sheet-edit-fit"), "name", `生徒名を編集：${name}`, sheetText);
     const text = h("span");
     text.textContent = `氏名：${name}`;
     nameField.append(text);

@@ -102,7 +102,7 @@ async function checkSheetText(service, openBy = 'dblclick') {
   await expect(print).toBeEnabled();
   await expect(name).toHaveText(savedSampleName);
   await expect(name).toHaveCount(1);
-  assert.ok((await preview.locator('.sheet-answer-name').allTextContents()).every(t=>t === '氏名：'+savedSampleName));
+  assert.ok((await preview.locator('.sheet-compact-name').allTextContents()).every(t=>t === '氏名：'+savedSampleName));
   assert.ok(await preview.locator('.sheet-edit-fit').evaluateAll(els=>els.every(el=>{
     const width=el.getBoundingClientRect();
     const text=el.firstElementChild.getBoundingClientRect();
@@ -540,14 +540,14 @@ try {
       await expect(frames.locator('.sheet-title p')).toHaveText(['#41-45','#46-50','#41-45','#46-50']);
       await expect(frames.locator('.sheet-edit-title')).toHaveText(Array(4).fill('冬期単語確認'));
       await expect(frames.locator('.answer-badge')).toHaveText(['解答','解答']);
-      await expect(frames.locator('.sheet-answer-name')).toHaveText(['氏名：一括記入の生徒','氏名：一括記入の生徒']);
+      await expect(frames.locator('.sheet-compact-name')).toHaveText(['氏名：一括記入の生徒','氏名：一括記入の生徒']);
       await page.locator('#print-btn').click();
       assert.match(await page.evaluate(()=>window.printedPreview),/氏名：一括記入の生徒/);
       await frames.nth(1).locator('.sheet-edit-title').dblclick();
       await editDialog.getByRole('button',{name:'既定に戻す',exact:true}).click();
       await expect(frames.locator('.sheet-edit-title')).toHaveText(Array(4).fill('鉄壁'));
       await expect(frames.locator('.sf-name > b')).toHaveText(['','']);
-      await expect(frames.locator('.sheet-answer-name')).toHaveCount(0);
+      await expect(frames.locator('.sheet-compact-name')).toHaveCount(0);
       const checkboxMetrics=await page.locator('.print-answer-toggle').evaluateAll(es=>es.map(e=>{
         const label=getComputedStyle(e), box=getComputedStyle(e.querySelector('input'));
         return [label.gap,label.margin,label.minHeight,label.fontSize,box.inlineSize,box.blockSize,box.margin];

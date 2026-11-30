@@ -84,7 +84,7 @@ try {
     await expect(print).toBeEnabled();
     await expect(sheets.locator('.sheet-edit-title')).toHaveText(Array(4).fill(title));
     await expect(sheets.locator('.sf-name > b')).toHaveText([name,name]);
-    await expect(sheets.locator('.sheet-answer-name')).toHaveText(Array(2).fill('氏名：'+name));
+    await expect(sheets.locator('.sheet-compact-name')).toHaveText(Array(2).fill('氏名：'+name));
   };
 
   await expect(print).toBeEnabled();
