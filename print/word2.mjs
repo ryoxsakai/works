@@ -2,7 +2,7 @@ export const WORD2_BOOKS = Object.freeze({
   "target-head": { title: "英単語Target 1900", edition: "見出し語", length: 19 },
   "target-derived": { title: "英単語Target 1900", edition: "派生語", length: 19 },
   teppeki: { title: "鉄壁", length: 10 },
-  "last-minute-vocab": { title: "直前語彙テスト", length: 20 },
+  "last-minute-vocab": { title: "医学部入試直前語彙テスト", length: 20 },
 });
 
 export const WORD2_QUESTION_COUNT = 20;
@@ -81,9 +81,14 @@ function answerCell(label, answer, explanation, details) {
     box.append(translation);
   }
   if (details?.glosses?.length === CHOICE_GLOSS_LABELS.length) {
+    box.classList.add("w2-choice-detail");
     const meanings = node("div", "w2-note w2-choice-glosses");
-    details.glosses.forEach((gloss, i) =>
-      meanings.append(node("span", "", `${CHOICE_GLOSS_LABELS[i]} ${gloss}`)));
+    details.glosses.forEach((gloss, i) => {
+      const entry = node("span", "w2-choice-gloss");
+      entry.append(node("span", "w2-choice-gloss-label", CHOICE_GLOSS_LABELS[i]), " ",
+        node("span", "w2-choice-gloss-text", gloss));
+      meanings.append(entry);
+    });
     box.append(meanings);
   }
   return item(label, box);
@@ -155,12 +160,23 @@ function lastMinuteCloze(text) {
   return el;
 }
 
+function lastMinutePairMode(data) {
+  const count = data.items.slice(16).filter((item) => item.third).length;
+  return count === 4 ? "three" : count ? "mixed" : "two";
+}
+
 function lastMinuteQuestions(body, data) {
+  const pairMode = lastMinutePairMode(data);
+  const pairDirection = {
+    three: "3つの英文に共通して入る語を、頭文字に続けて書きなさい。",
+    mixed: "各問の英文すべてに共通して入る語を、頭文字に続けて書きなさい。",
+    two: "両方の英文に共通して入る語を、頭文字に続けて書きなさい。",
+  }[pairMode];
   const [gloss, idiom, medical, pair] = [
     [1, "下線部の熟語の意味を日本語で書きなさい。"],
     [2, "日本語の意味に合うように、頭文字に続けて英語を書きなさい。"],
     [3, "医学用語の意味を A〜H から選び、記号で答えなさい。"],
-    [4, "両方の英文に共通して入る語を、頭文字に続けて書きなさい。"],
+    [4, pairDirection],
   ];
   const add = ([i, directions], start, end, columns, render) =>
     section(body, i, directions).append(grid(columns, data.items.slice(start - 1, end),
@@ -180,7 +196,7 @@ function lastMinuteQuestions(body, data) {
     (option) => item(option.label, node("span", "w2-text", option.text))));
   add(pair, 17, 20, "w2-two", (row) => {
     const el = node("div", "w2-lm-pair");
-    el.append(lastMinuteCloze(row.first), lastMinuteCloze(row.second));
+    [row.first, row.second, row.third].filter(Boolean).forEach((value) => el.append(lastMinuteCloze(value)));
     return el;
   });
   const response = node("section", "w2-response");
@@ -196,13 +212,25 @@ function lastMinuteAnswers(body, data) {
       value += `　${data.bank.find(({ label }) => label === row.answer).text}`;
       detail ||= row.term;
     } else if (row.kind === "gloss") detail ||= row.focus;
-    return answerCell(NUMBERS[row.number - 1], value, detail);
+    const answer = answerCell(NUMBERS[row.number - 1], value, detail);
+    if (row.kind === "pair" && row.senses?.length === 3) {
+      const list = node("div", "w2-lm-senses");
+      row.senses.forEach((sense, i) => {
+        const line = node("div", "w2-lm-sense");
+        line.append(node("b", "", NUMBERS[i]), node("span", "", sense));
+        list.append(line);
+      });
+      const content = answer.querySelector(".w2-text");
+      content.insertBefore(list, content.querySelector(".w2-note"));
+      if (row.thirdNote) content.append(node("div", "w2-note w2-lm-third-note", `③ ${row.thirdNote}`));
+    }
+    return answer;
   };
   [
     ["下線部の熟語（解答例）", 0, 4, "w2-two"],
     ["頭文字つき熟語", 4, 8, "w2-two"],
     ["医学用語の意味", 8, 16, "w2-answer-four"],
-    ["両方の英文に入る語", 16, 20, "w2-two"],
+    [{ three: "3つの英文に共通する語と意味", mixed: "各英文に共通する語と意味", two: "両方の英文に入る語" }[lastMinutePairMode(data)], 16, 20, "w2-two"],
   ].forEach(([title, start, end, columns], i) =>
     section(body, i + 1, title, true).append(grid(columns, data.items.slice(start, end), answerFor)));
 }
@@ -212,6 +240,7 @@ export function fillWord2Sheet({ sheet, body }, data, isAnswer) {
   body.classList.add("w2-body", isAnswer ? "w2-answers" : "w2-questions");
   if (data.book === "last-minute-vocab") {
     body.classList.add("w2-lm-body");
+    if (lastMinutePairMode(data) !== "two") body.classList.add("w2-lm-expanded-pairs");
     (isAnswer ? lastMinuteAnswers : lastMinuteQuestions)(body, data);
   } else if (isAnswer) {
     const unscored = data.keys.excludeFromScoring?.length || 0;
@@ -221,4 +250,25 @@ export function fillWord2Sheet({ sheet, body }, data, isAnswer) {
   else questions(body, data);
   sheet.append(body);
   return sheet;
+}
+
+
+/* Expand each complete A4 page without reducing any existing book's type size or leading.
+ * Do writes for all trial pages before measuring them so batches do not thrash layout. */
+export function expandWord2Spacing(bodies) {
+  let remaining = [...bodies];
+  for (const level of [6, 5, 4, 3, 2, 1]) {
+    for (const body of remaining) {
+      body.setAttribute("data-w2-spacing", String(level));
+      body.style.setProperty("--w2-leading-extra", String(level * 0.065));
+      body.style.setProperty("--w2-rows-extra", `${level * 0.68}mm`);
+    }
+    remaining = remaining.filter((body) => body.scrollHeight > body.clientHeight);
+    if (!remaining.length) return;
+  }
+  for (const body of remaining) {
+    body.removeAttribute("data-w2-spacing");
+    body.style.removeProperty("--w2-leading-extra");
+    body.style.removeProperty("--w2-rows-extra");
+  }
 }

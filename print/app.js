@@ -1,7 +1,7 @@
 import { buildSampledSets, grammarUnitBatches } from "./sampled-sets.mjs?v=1";
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
-import { WORD2_BOOKS, WORD2_QUESTION_COUNT, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=last-minute-vocab-1";
+import { WORD2_BOOKS, WORD2_QUESTION_COUNT, expandWord2Spacing, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=last-minute-vocab-3";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
 import { setUserAvatar } from "../shared/avatar.mjs";
 import {
@@ -1164,13 +1164,18 @@ async function renderWord2(isCurrent) {
     subtitle: [edition, choices.get(data.range)].filter(Boolean).join(" "),
     sheetText: getSheetText(["word2", book, data.range], title),
   }));
+  const bodies = [];
   for (const isAnswer of withAnswer ? [false, true] : [false]) {
     for (const { data, subtitle, sheetText } of sets) {
       const page = makeSheet("portrait");
       page.sheet.append(sheetHeader({ title, subtitle, sheetText, total: word2MaxScore(data), isAnswer }));
       mountSheet(fillWord2Sheet(page, data, isAnswer));
+      bodies.push(page.body);
     }
   }
+  await document.fonts?.ready;
+  if (!isCurrent()) return;
+  expandWord2Spacing(bodies);
   fitSheetText();
   fitPreview();
   els.previewMeta.textContent = `A4縦・${fixedSetCountLabel(ranges, WORD2_QUESTION_COUNT * ranges.length, "問")}（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
