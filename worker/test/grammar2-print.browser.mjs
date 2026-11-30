@@ -274,7 +274,9 @@ try {
     await print.click();
     assert.match(await page.evaluate(()=>window.printedSheet),/氏名：固定文法の生徒/);
     if (width===1280) {
+      await page.emulateMedia({media:'print'});
       const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true})).toString('latin1');
+      await page.emulateMedia({media:'screen'});
       assert.match(pdf,/\/MediaBox \[0 0 119[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
       assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,originalSubtitles.length);
     }
