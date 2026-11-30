@@ -193,7 +193,7 @@ const sheetTextFallback = new Map();
 let activeSheetText = null;
 let sheetTextEdit = null;
 
-function beginSheetText(identity, title) {
+function getSheetText(identity, title) {
   const key = JSON.stringify(identity);
   let saved = sheetTextFallback.get(key);
   if (!saved && sheetTextAccount) {
@@ -202,7 +202,7 @@ function beginSheetText(identity, title) {
       saved = entries?.[key];
     } catch { /* localStorage unavailable */ }
   }
-  activeSheetText = {
+  return {
     key, title,
     values: { title: normalizeSheetText(saved?.title, 48), name: normalizeSheetText(saved?.name, 28) },
   };
@@ -309,11 +309,11 @@ els.sheetTextDialog.querySelector("form").addEventListener("submit", async (even
 });
 
 // 1枚目のヘッダー: 左上に教材名、右上に実施日・クラス・氏名・得点の記入欄
-function sheetHeader({ title, subtitle, total, isAnswer, continued }) {
+function sheetHeader({ title, subtitle, total, isAnswer, continued, sheetText }) {
   const head = h("header", "sheet-head");
   const titleBox = h("div", "sheet-title");
   const heading = h("h1");
-  const customTitle = activeSheetText?.values.title;
+  const customTitle = sheetText?.values.title;
   const titleText = sheetEditable(h("span", "sheet-edit-title"), "title", `テスト名を編集：${customTitle || title}`);
   if (customTitle) {
     heading.classList.add("has-custom-title");
@@ -346,7 +346,7 @@ function sheetHeader({ title, subtitle, total, isAnswer, continued }) {
       )
     );
     const field = sheetEditable(head.querySelector(".sf-name > b"), "name", "生徒名を編集");
-    const name = activeSheetText?.values.name;
+    const name = sheetText?.values.name;
     if (name) {
       field.classList.add("sheet-edit-fit");
       field.setAttribute("aria-label", `生徒名を編集：${name}`);
@@ -437,13 +437,14 @@ function entryLabel(e) {
   return e.sub_no > 0 ? `${e.no}-${e.sub_no}` : String(e.no);
 }
 
-function buildWordSheet({ book, questions, s, isAnswer, rangeLabel }) {
+function buildWordSheet({ book, questions, s, isAnswer, rangeLabel, sheetText }) {
   const { cols, orientation } = wordLayout(questions.length);
   const { sheet, body } = makeSheet(orientation);
   const directionLabel = s.direction === "spell" ? "スペル出題" : "意味出題";
   sheet.append(
     sheetHeader({
       title: book.name,
+      sheetText,
       subtitle: `${rangeLabel}　${directionLabel}　${questions.length}問`,
       total: questions.length,
       isAnswer,
@@ -585,13 +586,13 @@ async function renderWord(isCurrent) {
     (questions.length < n ? "（範囲内の件数が出題数より少ないため、全件を出題）" : "");
   if (questions.length === 0) return renderEmpty("指定の範囲に該当する単語がありません。");
 
-  beginSheetText(["word1", String(book.id), bySections ? [...s.sections].sort((a, b) => a - b) : [from, to], bySections, s.direction, n], book.name);
+  const sheetText = activeSheetText = getSheetText(["word1", String(book.id), bySections ? [...s.sections].sort((a, b) => a - b) : [from, to], bySections, s.direction, n], book.name);
   const rangeLabel = bySections ? sectionLabel(s.sections) : `No.${from}〜${to}`;
   const { orientation } = wordLayout(questions.length);
   setPageOrientation(orientation);
   els.preview.innerHTML = "";
-  const sheets = [buildWordSheet({ book, questions, s, isAnswer: false, rangeLabel })];
-  if (s.withAnswer) sheets.push(buildWordSheet({ book, questions, s, isAnswer: true, rangeLabel }));
+  const sheets = [buildWordSheet({ book, questions, s, isAnswer: false, rangeLabel, sheetText })];
+  if (s.withAnswer) sheets.push(buildWordSheet({ book, questions, s, isAnswer: true, rangeLabel, sheetText }));
   sheets.forEach(mountSheet);
   fitWordSheets();
   if (document.fonts?.status === "loading") {
@@ -761,7 +762,7 @@ async function renderGrammar(isCurrent) {
     (questions.length < n ? "（題数が出題数より少ないため、全題を出題）" : "");
   if (questions.length === 0) return renderEmpty("選択した単元に問題がありません。");
 
-  beginSheetText(["grammar1", String(book.id), [...s.units].map(String).sort(), n], book.name);
+  const sheetText = activeSheetText = getSheetText(["grammar1", String(book.id), [...s.units].map(String).sort(), n], book.name);
   const unitNames = book.units.filter((u) => s.units.includes(String(u.id))).map((u) => u.name);
   const subtitle = `${unitNames.join("・")}　${questions.length}題`;
   const { paper } = s;
@@ -769,7 +770,7 @@ async function renderGrammar(isCurrent) {
   const layout = { paper, orientation };
   setPageOrientation(orientation, paper);
   els.preview.innerHTML = "";
-  const header = { title: book.name, subtitle, total: questions.length };
+  const header = { title: book.name, subtitle, sheetText, total: questions.length };
   paginate(
     questions.map((q, i) => buildGrammarItem(q, i + 1)),
     { ...header, isAnswer: false },
@@ -894,7 +895,7 @@ function fixedAnswer(q, section) {
   return item;
 }
 
-function paginateFixed(bundle, { paper, orientation, series }, isAnswer) {
+function paginateFixed(bundle, { paper, orientation, series, sheetText }, isAnswer) {
   const [title, edition] = FIXED_GRAMMAR_SERIES.get(series);
   const subtitle = [edition, bundle.unitTitle || `Test ${bundle.test}`].filter(Boolean).join(" ");
   const columnCount = orientation === "landscape" ? 2 : 1;
@@ -910,7 +911,7 @@ function paginateFixed(bundle, { paper, orientation, series }, isAnswer) {
       cols = Array.from({ length: columnCount }, () => h("div", "fixed-column"));
       body.append(...cols);
       sheet.append(sheetHeader({
-        title, subtitle,
+        title, subtitle, sheetText,
         total: bundle.count, isAnswer, continued: count > 0,
       }), body);
       mountSheet(sheet);
@@ -979,9 +980,9 @@ async function renderGrammar2(isCurrent) {
     throw new Error("テストデータが不完全です。");
   }
   currentFixedBundle = { path, bundle };
-  beginSheetText(["grammar2", series, test], FIXED_GRAMMAR_SERIES.get(series)[0]);
+  const sheetText = activeSheetText = getSheetText(["grammar2", series, test], FIXED_GRAMMAR_SERIES.get(series)[0]);
   const orientation = paper === "A3" ? "landscape" : "portrait";
-  const layout = { paper, orientation, series };
+  const layout = { paper, orientation, series, sheetText };
   setPageOrientation(orientation, paper);
   els.preview.replaceChildren();
   paginateFixed(bundle, layout, false);
@@ -1035,12 +1036,12 @@ async function renderWord2(isCurrent) {
   setPageOrientation("portrait", "A4");
   els.preview.replaceChildren();
   const { title, edition } = WORD2_BOOKS[book];
-  beginSheetText(["word2", book, range], title);
+  const sheetText = activeSheetText = getSheetText(["word2", book, range], title);
   const rangeLabel = word2Ranges(book).find(({ value }) => value === range).label;
   const subtitle = [edition, rangeLabel].filter(Boolean).join(" ");
   for (const isAnswer of withAnswer ? [false, true] : [false]) {
     const page = makeSheet("portrait");
-    page.sheet.append(sheetHeader({ title, subtitle, total: word2MaxScore(data), isAnswer }));
+    page.sheet.append(sheetHeader({ title, subtitle, sheetText, total: word2MaxScore(data), isAnswer }));
     mountSheet(fillWord2Sheet(page, data, isAnswer));
   }
   fitPreview();
