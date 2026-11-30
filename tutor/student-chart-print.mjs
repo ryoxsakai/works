@@ -2,7 +2,7 @@ const PAPER_KEY = "works_student_chart_paper";
 const DEFAULT_TITLE = "生徒カルテ";
 const PRINT_OUTPUT_ID = "works-student-chart-output";
 const SECTION_META = {
-  memo: ["メモ", "left"],
+  memo: ["授業方針", "left"],
   goals: ["目標", "left"],
   schools: ["受験校・志望校", "left"],
   progress: ["授業進行", "right"],
@@ -61,7 +61,7 @@ function extract(chartSource) {
     if (!root || root.closest(".no-print")) continue;
     let blocks;
     if (key === "memo") {
-      blocks = line(root.querySelector("#student-memo")?.value || "メモはありません。");
+      blocks = line(root.querySelector("#student-memo")?.value || "授業方針は未入力です。");
     } else if (key === "goals") {
       blocks = nodes(root, ".goals-column").flatMap(column => [
         ...line(text(column.querySelector("h4")), "label"),

@@ -65,8 +65,10 @@ try {
   await expect(print).toBeEnabled({timeout:15000});
   await expect(title).toHaveText("生徒カルテ");
   await expect(name).toHaveText("印刷サンプル");
-  await expect(ui.locator('[data-section-toggle="memo"]')).toHaveText("メモ");
+  await expect(ui.locator('[data-section-toggle="memo"]')).toHaveText("授業方針");
+  await expect(ui.getByRole("textbox", {name:"授業方針",exact:true})).toHaveValue("既存の生徒メモ");
   await expect(preview).not.toContainText("既存の生徒メモ");
+  await expect(preview.locator(".student-chart-section-memo")).toHaveCount(0);
   await expect(preview).toContainText("✓ 合成目標のみ");
   await expect(preview).toContainText("✓ 第1章確認");
   await expect(preview).toContainText("合成大学");
@@ -135,6 +137,8 @@ try {
     const staged=page.locator("#works-student-chart-output");
     await expect(staged.locator("article.student-chart-sheet")).toHaveCount(n);
     await expect(staged.locator(".student-chart-name").first()).toHaveText("印刷用だけの名前");
+    await expect(staged.locator(".student-chart-section-memo h4")).toHaveText("授業方針");
+    await expect(staged.locator(".student-chart-section-memo")).toContainText("既存の生徒メモ");
     await expect(staged.locator(".student-chart-footer")).toHaveText(Array(n).fill("担当：酒井"));
     const path=process.env.SCHOOLS_CHART_FILES && `${process.env.SCHOOLS_CHART_FILES}-${width}-${size}.pdf`;
     const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path})).toString("latin1");
@@ -146,7 +150,7 @@ try {
   await pdfFor("A4",/\/MediaBox \[0 0 59[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
   await paper.selectOption("A3");
   await expect(sheets.first()).toHaveClass(/student-chart-a3/);
-  await expect(sheets.first().locator(".student-chart-left h4")).toHaveText(["メモ","目標","受験校・志望校"]);
+  await expect(sheets.first().locator(".student-chart-left h4")).toHaveText(["授業方針","目標","受験校・志望校"]);
   await expect(sheets.first().locator(".student-chart-right h4").first()).toHaveText("授業進行");
   await expect(sheets.locator(".student-chart-right .student-chart-section-materials h4")).toHaveText("教材・提出物進捗");
   await pdfFor("A3",/\/MediaBox \[0 0 119[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
@@ -162,6 +166,7 @@ try {
   await expect(name).toHaveText(second);
   await expect(title).toHaveText("生徒カルテ");
   await expect(preview).toContainText("別生徒目標");
+  await expect(preview.locator(".student-chart-section-memo")).toContainText("別生徒のメモ");
   await expect(preview).not.toContainText("合成目標のみ");
   await ui.locator('#student-selector [data-student-index]').filter({hasText:primary}).click();
   await expect(name).toHaveText("印刷用だけの名前");
