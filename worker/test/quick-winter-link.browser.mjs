@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium,expect} from '@playwright/test';
 import {createFixture} from './next-lesson-fixture.mjs';
-import {createLessonOwner,handleOwnerHistory,readEventOwnerRecord,writeEventOwnerRecord,previewSemesterStart,startSemesterSeries} from '../src/lesson-owner-history.js';
+import {createLessonOwner,changeLessonBinding,handleOwnerHistory,readEventOwnerRecord,writeEventOwnerRecord,previewSemesterStart,startSemesterSeries} from '../src/lesson-owner-history.js';
 import {handleTermLessonPlans} from '../src/term-lesson-plans.js';
 import {lessonEventRef} from '../../shared/lesson-plan.js';
 
@@ -19,6 +19,7 @@ try{
  const day=n=>new Date(Date.parse(f.today+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
  const automatic=process.env.TEST_WINTER_AUTO==='1';
  const progress=process.env.TEST_START_PROGRESS==='1';
+ const prior=automatic&&!progress&&process.env.TEST_WINTER_PRIOR_OWNER==='1';
  const term={id:2,year_id:1,label:automatic?'冬期':'特別講習',start_date:day(-2),end_date:day(20)};
  await f.DB.prepare("INSERT INTO terms VALUES(2,?,?,?)").bind(term.label,term.start_date,term.end_date).run();
  const name='A7A8 QA';
@@ -28,14 +29,21 @@ try{
  const placeholders=[0,1,3,5,9].map((n,i)=>make('availability-'+i,n,'冬○'));
  f.events.splice(0,f.events.length,...series,other,old,conflict,...placeholders);
  await createLessonOwner(f.env,{request_id:crypto.randomUUID(),name:conflict.summary,kind:'student'});
+ let previousOwner;
+ if(prior){
+  previousOwner=(await createLessonOwner(f.env,{request_id:crypto.randomUUID(),name,kind:'class'})).owner;
+  await changeLessonBinding(f.env,{request_id:crypto.randomUUID(),target:lessonEventRef(old),link_revision:0,
+   decision:'new',owner_id:previousOwner.id,owner_revision:previousOwner.revision},f.deps);
+  await f.DB.prepare("INSERT INTO lesson_owner_memos VALUES(?,'前学期だけのメモ',1,?)").bind(previousOwner.id,day(-3)).run();
+ }
  const target=lessonEventRef(series[0]);
- const previewArgs={target,term_id:2,new_owner:{name,kind:'class'},quick_start:true};
+ const previewArgs={target,term_id:2,new_owner:{name,kind:'class'},quick_start:true,...(prior?{winter_auto:true}:{})};
  const initial=await previewSemesterStart(f.env,previewArgs,f.deps);
  await assert.rejects(startSemesterSeries(f.env,{preview:initial,request_id:crypto.randomUUID(),confirm_new_history:false},f.deps));
  // Moving one occurrence after review must invalidate the entire batch.
  series[1].etag='"moved"';series[1].start.dateTime=day(3)+'T14:30:00+09:00';series[1].end.dateTime=day(3)+'T15:50:00+09:00';
  await assert.rejects(startSemesterSeries(f.env,{preview:initial,request_id:crypto.randomUUID(),confirm_new_history:true},f.deps));
- assert.equal((await f.DB.prepare("SELECT COUNT(*) AS n FROM lesson_event_links").first()).n,0);
+ assert.equal((await f.DB.prepare("SELECT COUNT(*) AS n FROM lesson_event_links").first()).n,prior?1:0);
 
  browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE||undefined,args:['--no-sandbox']});
  const width=Number(process.env.TEST_VIEWPORT_WIDTH||390);
@@ -143,7 +151,7 @@ try{
   await expect(page.getByRole('textbox',{name:'生徒メモ',exact:true})).toBeEnabled();
   await expect(dialog).toBeHidden();
  }
- const rows=(await f.DB.prepare("SELECT r.owner_id,l.event_id FROM lesson_event_links l JOIN lesson_history_records r ON r.id=l.record_id ORDER BY l.event_id").all()).results;
+ const rows=(await f.DB.prepare("SELECT r.owner_id,l.event_id FROM lesson_event_links l JOIN lesson_history_records r ON r.id=l.record_id WHERE l.event_id<>'last-term' ORDER BY l.event_id").all()).results;
  assert.deepEqual(rows.map(r=>r.event_id),series.map(e=>e.id));assert.equal(new Set(rows.map(r=>r.owner_id)).size,1);
  assert.deepEqual(await startSemesterSeries(f.env,lastStart,f.deps),lastResponse,'exact request is idempotent');
  if(loseResponse)await dialog.getByRole('button',{name:'保存結果を確認'}).click();
@@ -151,7 +159,13 @@ try{
  assert.equal(starts,1);
  assert.match(page.url(),/\/tutor\/\?record_date=/);
  const memo=page.getByRole('textbox',{name:'生徒メモ',exact:true});
- await expect(memo).toBeEnabled();await memo.fill('冬期クラスの共有メモ');await memo.press('Tab');
+ await expect(memo).toBeEnabled();
+ if(prior){
+  assert.notEqual(rows[0].owner_id,previousOwner.id);
+  await expect(memo).toHaveValue('');
+  assert.equal((await f.DB.prepare('SELECT memo FROM lesson_owner_memos WHERE owner_id=?').bind(previousOwner.id).first()).memo,'前学期だけのメモ');
+ }
+ await memo.fill('冬期クラスの共有メモ');await memo.press('Tab');
  await expect(page.locator('.owner-memo-status')).toHaveText('共有メモを保存しました');
  if(automatic){
   const extra=make('winter-late',1);
@@ -172,7 +186,13 @@ try{
  await expect(dialog.getByRole('link',{name:'詳しい紐づけ画面を開く'})).toBeVisible();
  await expect(dialog.getByRole('button',{name:'確定してメモを使う'})).toBeHidden();
  assert.equal(starts,automatic?2:1);assert.deepEqual(errors,[]);
- if(automatic){
+ if(prior){
+  await open(5);
+  await expect(page.getByRole('link',{name:'生徒・クラスの紐づけを確認'})).toBeVisible();
+  await page.getByRole('link',{name:'生徒・クラスの紐づけを確認'}).click();
+  await expect(dialog).toContainText('同名の生徒・クラスがあります');
+  assert.equal(starts,2);
+ }else if(automatic){
   await open(5);
   await expect(page.getByRole('textbox',{name:'生徒メモ',exact:true})).toBeEnabled();
   await expect(page.getByRole('textbox',{name:'生徒メモ',exact:true})).toHaveValue('');
