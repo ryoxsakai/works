@@ -25,7 +25,7 @@
   <link rel="stylesheet" href="/tutor/student-todos.css?v=1">
   <link rel="stylesheet" href="/tutor/dialogs.css?v=quick-winter-link-1">
     <link rel="stylesheet" href="/shared/works-dialogs.css?v=fb98327c" />
-  <link rel="stylesheet" href="/tutor/refresh.css?v=schools-number-1" />
+  <link rel="stylesheet" href="/tutor/refresh.css?v=profile-shared-memo-1" />
   <link rel="stylesheet" href="/tutor/student-chart-print.css?v=student-chart-half-1" />
   </head>
 <body class="tutor-bootstrap">
@@ -158,9 +158,17 @@
                 </h3>
               </div>
             </div>
-            <div id="student-memo-editor" class="accordion-body student-memo-editor" data-section-body="memo" data-student-name="">
-              <textarea id="student-memo" class="student-memo-input" rows="1" aria-label="授業方針" placeholder="この生徒の授業方針" disabled></textarea>
-              <div class="student-memo-feedback"><small class="student-memo-status" role="status" aria-live="polite"></small><button type="button" class="student-memo-retry" hidden>再試行</button></div>
+            <div class="accordion-body" data-section-body="memo">
+              <div id="student-memo-editor" class="student-memo-editor" data-student-name="">
+                <textarea id="student-memo" class="student-memo-input" rows="1" aria-label="授業方針" placeholder="この生徒の授業方針" disabled></textarea>
+                <div class="student-memo-feedback"><small class="student-memo-status" role="status" aria-live="polite"></small><button type="button" class="student-memo-retry" hidden>再試行</button></div>
+              </div>
+              <section class="profile-shared-memo" aria-labelledby="profile-shared-memo-heading">
+                <h4 id="profile-shared-memo-heading">生徒メモ</h4>
+                <div id="profile-shared-memo-editor">
+                  <textarea aria-label="生徒メモ" rows="2" disabled></textarea>
+                </div>
+              </section>
             </div>
           </div>
 
@@ -606,7 +614,7 @@
     </div>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/tutor/app.js?v=school-period-feb26-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/tutor/app.js?v=profile-shared-memo-1"></script>
 </body>
 </html>
 

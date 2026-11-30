@@ -20,6 +20,7 @@ on:
       - 'worker/test/student-school-primary-order.browser.mjs'
       - 'worker/test/student-school-periods.browser.mjs'
       - 'worker/test/student-chart-print.browser.mjs'
+      - 'worker/test/profile-shared-memo.browser.mjs'
       - 'worker/test/lesson-event-fields.browser.mjs'
       - 'worker/src/lesson-owner-history.js'
       - 'worker/migrations/lesson-event-fields.sql'
@@ -80,6 +81,8 @@ jobs:
           node --test worker/test/student-chart-headings.test.mjs
           node worker/test/student-chart-print.browser.mjs
           TEST_VIEWPORT_WIDTH=320 node worker/test/student-chart-print.browser.mjs
+      - name: Verify student memo synchronizes between record and profile
+        run: node worker/test/profile-shared-memo.browser.mjs
       - name: Verify event-scoped curriculum input with and without linkage
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node worker/test/lesson-event-fields.browser.mjs
