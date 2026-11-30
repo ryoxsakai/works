@@ -25,7 +25,7 @@ export function validLastMinutePayload(data) {
     const n = i + 1;
     if (!record(item) || item.number !== n || !plain(item.answer, 120)
       || (item.note != null && !plain(item.note, 150))) return false;
-    if (n <= 16 && ["third", "senses", "thirdNote"].some((key) => Object.hasOwn(item, key))) return false;
+    if (n <= 16 && ["third", "senses", "thirdNote", "translations"].some((key) => Object.hasOwn(item, key))) return false;
     if (n <= 4) {
       return item.kind === "gloss" && bounded(item.before, 130) && bounded(item.after, 130)
         && plain(item.focus, 70) && item.before.length + item.focus.length + item.after.length <= 160;
@@ -45,13 +45,15 @@ export function validLastMinutePayload(data) {
     const initial = item.answer[0].toLowerCase();
     if (first.length !== 1 || second.length !== 1
       || first[0].toLowerCase() !== initial || second[0].toLowerCase() !== initial) return false;
-    if (!Object.hasOwn(item, "third")) return !Object.hasOwn(item, "senses") && !Object.hasOwn(item, "thirdNote");
+    if (!Object.hasOwn(item, "third")) return !Object.hasOwn(item, "senses") && !Object.hasOwn(item, "thirdNote") && !Object.hasOwn(item, "translations");
     if (!cloze(item.third)) return false;
     const third = blanks(item.third);
     return third.length === 1 && third[0].toLowerCase() === initial
       && Array.isArray(item.senses) && item.senses.length === 3
       && Array.from(item.senses).every((sense) => plain(sense, 45))
-      && (!Object.hasOwn(item, "thirdNote") || plain(item.thirdNote, 100));
+      && (!Object.hasOwn(item, "thirdNote") || plain(item.thirdNote, 100))
+      && (!Object.hasOwn(item, "translations") || (Array.isArray(item.translations)
+        && item.translations.length === 3 && Array.from(item.translations).every((value) => plain(value, 120))));
   });
 }
 

@@ -37,6 +37,8 @@ try {
           item.third="[[T]] results made the synthetic case clearer.";
           item.senses=["模擬の試し","受ける試験","診断の検査"];
           item.thirdNote="第三の文の模擬訳。";
+          item.note="重複を避けるため表示しない旧形式の模擬訳。";
+          item.translations=["第一の文の模擬訳。","第二の文の模擬訳。",item.thirdNote];
         }
         return route.fulfill({json:data});
       }
@@ -85,6 +87,12 @@ try {
     await expect(sheets.nth(2).locator(".w2-section strong")).toHaveCount(20);
     await expect(sheets.nth(3).locator(".w2-lm-sense")).toHaveCount(12);
     await expect(sheets.nth(3).locator(".w2-lm-senses").first().locator("b")).toHaveText(["①","②","③"]);
+    const firstTranslations = sheets.nth(3).locator(".w2-lm-translations").first();
+    await expect(firstTranslations.locator(".w2-lm-translation")).toHaveText([
+      "①第一の文の模擬訳。","②第二の文の模擬訳。","③第三の文の模擬訳。",
+    ]);
+    await expect(sheets.nth(3).locator(".w2-lm-translation")).toHaveCount(12);
+    await expect(sheets.nth(3)).not.toContainText("重複を避けるため");
     await expect(sheets.nth(2)).toContainText("let me know");
     assert.deepEqual([...new Set(got)].sort(),["01","20"]);
     assert.ok(await sheets.evaluateAll(nodes=>nodes.every(sheet => {

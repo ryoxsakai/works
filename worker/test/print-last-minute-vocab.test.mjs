@@ -135,6 +135,16 @@ test("third sentences retain native initial casing and require three ordered mea
     const copy=structuredClone(x);Object.assign(copy.items[16],patch);
     assert.equal(validLastMinutePayload(copy),false);
   }
+  const complete = structuredClone(x);
+  complete.items[16].translations = ["第一の文の訳。", "第二の文の訳。", item.thirdNote];
+  assert.ok(validLastMinutePayload(complete));
+  for (const translations of [[], ["一", "二"], ["一", "", "三"], ["一", "二", {}], ["一", "x".repeat(121), "三"]]) {
+    const copy = structuredClone(complete);
+    copy.items[16].translations = translations;
+    assert.equal(validLastMinutePayload(copy), false);
+  }
+  complete.items[0].translations = ["一", "二", "三"];
+  assert.equal(validLastMinutePayload(complete), false);
   const missing=structuredClone(x);delete missing.items[16].third;
   assert.equal(validLastMinutePayload(missing),false);
 });

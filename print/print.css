@@ -781,6 +781,10 @@
 .w2-lm-expanded-pairs .w2-lm-sense b { flex: none; }
 .w2-lm-expanded-pairs .w2-lm-senses ~ .w2-note { font-size: 8.5pt; line-height: 1.3; }
 
+.w2-lm-translations { margin-top: 0.65mm; }
+.w2-lm-translation { display: flex; gap: 0.9mm; }
+.w2-lm-translation-label { flex: none; }
+
 /* The largest fitting Word II leading/row spacing is measured per page.
    A page cannot become denser than the existing baseline. */
 .w2-body[data-w2-spacing] {
