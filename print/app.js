@@ -654,7 +654,7 @@ let grammarBooks = [];
 
 // 問題文の記法: 改行はそのまま改行、[u]…[/u] は下線。 ( ) は手書き用の空欄。
 // 正誤問題では下線部に①②③…の番号を自動で振る。
-function formatQuestionText(text, numberUnderlines, grammar1000 = false) {
+function formatQuestionText(text, numberUnderlines, grammar1000 = false, writingBlanks = false) {
   if (grammar1000) {
     // Legacy single-line underline markup from this series. The common
     // formatter escapes the text before introducing any markup.
@@ -662,7 +662,10 @@ function formatQuestionText(text, numberUnderlines, grammar1000 = false) {
   }
   const initials = grammar1000 ? /[（(](?:[ \t\u3000]+([a-zA-Z])[ \t\u3000]*|([a-zA-Z])[ \t\u3000]+)[)）]/g : /$^/g;
   let k = 0;
-  return escapeHtml(text)
+  const writing = /([（(])([ \t\u3000]*|[ \t\u3000]+[A-Za-z][ \t\u3000]*|[A-Za-z][ \t\u3000]+)([）)])/g;
+  const single = writingBlanks && Array.from(text.matchAll(writing)).length === 1;
+  const blankSize = single ? writingBlanks === "sentence" ? " is-sentence" : " is-wide" : "";
+  const safe = escapeHtml(text)
     .replace(/\[u\]([\s\S]*?)\[\/u\]|\[\[u(10|[1-9a-j])?:([\s\S]*?)\]\]/g, (_, original, number, marked) => {
       const alpha = number && /^[a-j]$/.test(number);
       const idx = number && !alpha ? Number(number) - 1 : k;
@@ -671,9 +674,11 @@ function formatQuestionText(text, numberUnderlines, grammar1000 = false) {
       k++;
       return `<span class="u-seg">${label}<u>${original ?? marked}</u></span>`;
     })
-    .replace(/\([ \t]*\)/g, '<span class="g-blank">(　　)</span>')
-    .replace(initials, (_, leading, trailing) => '<span class="g-blank g-initial-blank">( ' + (leading ?? trailing) + '\u3000)</span>')
-    .replace(/\n/g, "<br>");
+  const blanks = writingBlanks ? safe.replace(writing, (_, open, content, close) =>
+    `<span class="g-blank j-a-inline-blank${blankSize}">${open}<span class="j-a-writing-space">${content.trim() || "&nbsp;"}</span>${close}</span>`)
+    : safe.replace(/\([ \t]*\)/g, '<span class="g-blank">(　　)</span>')
+      .replace(initials, (_, leading, trailing) => '<span class="g-blank g-initial-blank">( ' + (leading ?? trailing) + '\u3000)</span>');
+  return blanks.replace(/\n/g, "<br>");
 }
 
 function choiceLabel(index) {
@@ -949,7 +954,7 @@ function fixedPrintedNo(q) {
     escapeHtml(q.sourceLabel ?? String(q.no).padStart(3, "0")));
 }
 
-function fixedQuestion(q, grammar1000) {
+function fixedQuestion(q, grammar1000, jWriting = false, directions = "") {
   const plainKind = q.kind === "order" ? "order" : q.kind === "choice" ? "choice" : "fill";
   const item = h("div", `g-item g-${plainKind} fixed-question`);
   const no = fixedPrintedNo(q);
@@ -965,7 +970,12 @@ function fixedQuestion(q, grammar1000) {
     item.append(no);
   }
   const col = h("div", "g-content");
-  if (q.stem) col.append(h("div", "g-question", formatQuestionText(q.stem, q.kind.startsWith("error_"), grammar1000)));
+  const jFill = jWriting && q.kind === "fill";
+  const jOrder = jWriting && q.kind === "order";
+  const writing = jFill && (/関係代名詞を用いて.{0,8}文にしなさい|強調する文をつくりなさい/.test(directions) ? "sentence" : "word");
+  if (q.stem) col.append(h("div", "g-question", formatQuestionText(q.stem, q.kind.startsWith("error_"), grammar1000, writing)));
+  const inlineWriting = jFill && Boolean(col.querySelector(".j-a-inline-blank"));
+  if (inlineWriting || jOrder) item.classList.add("j-a-writing-row");
   if (q.kind === "choice") {
     if (q.options.length) {
       const choices = fixedChoices(q.options, q.optionLabels, true, grammar1000);
@@ -978,14 +988,26 @@ function fixedQuestion(q, grammar1000) {
   } else if (q.kind === "order") {
     if (q.options.length) col.append(h("div", "g-words", `［ ${q.options.map(escapeHtml).join(" ／ ")} ］`));
   }
-  if (["fill", "error_correction"].includes(q.kind) || (q.kind === "order" && !q.options.length))
+  if (jOrder) {
+    const line = h("div", "g-line j-a-order-line");
+    line.setAttribute("role", "img");
+    line.setAttribute("aria-label", "整序の解答欄");
+    col.append(line);
+  } else if ((q.kind === "fill" && !inlineWriting) || q.kind === "error_correction" || (q.kind === "order" && !q.options.length)) {
     col.append(h("div", "g-line", q.kind === "error_correction" ? "記号（　　）　訂正" : ""));
+  }
   item.append(col);
-  item.append(h("div", ["choice", "error_choice"].includes(q.kind) ? "g-box" : "g-spacer"));
+  if (!inlineWriting && !jOrder) item.append(h("div", ["choice", "error_choice"].includes(q.kind) ? "g-box" : "g-spacer"));
   return item;
 }
 
-function fixedAnswer(q, section) {
+function jGrammarAAnswer(answer) {
+  return answer
+    .replace(/^(第[1-5１-５一二三四五]文型)[。．][ \t]*(?=\S)/u, "$1 / ")
+    .replace(/[、，,][ \t]*(?=[①-⑳]|[（(][a-z][）)])/gi, " / ");
+}
+
+function fixedAnswer(q, section, jWriting = false) {
   const item = h("div", "g-item g-answer-item");
   item.append(fixedPrintedNo(q));
   const col = h("div", "g-content");
@@ -994,7 +1016,7 @@ function fixedAnswer(q, section) {
   const indices = q.answerLabels || (Number.isInteger(q.answerLabel) && q.answerLabel > 0 ? [q.answerLabel] : []);
   const markers = indices.map(i => fixedOptionLabel(i - 1, labels));
   const prefix = markers.length && !q.answer.startsWith(markers[0]) ? markers.join("・") + " " : "";
-  col.append(h("div", "g-answer", escapeHtml(prefix + q.answer)));
+  col.append(h("div", "g-answer", escapeHtml(prefix + (jWriting ? jGrammarAAnswer(q.answer) : q.answer))));
   col.append(h("div", "g-expl fixed-explanation", escapeHtml(q.explanation)));
   item.append(col);
   return item;
@@ -1005,6 +1027,7 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText }, isAnsw
   const subtitle = [edition, bundle.unitTitle || `Test ${bundle.test}`].filter(Boolean).join(" ");
   const columnCount = orientation === "landscape" ? 2 : 1;
   const grammar1000 = series === GRAMMAR_1000_KEY;
+  const jWriting = series === "j-grammar-a";
   let count = 0;
   let col = null;
   let cols = [];
@@ -1012,6 +1035,7 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText }, isAnsw
   const nextColumn = () => {
     if (idx >= cols.length) {
       const {sheet, body} = makeSheet(orientation, paper);
+      if (jWriting) sheet.classList.add("sheet-j-grammar-a");
       body.classList.add("fixed-columns");
       cols = Array.from({ length: columnCount }, () => h("div", "fixed-column"));
       body.append(...cols);
@@ -1044,7 +1068,7 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText }, isAnsw
   for (const sec of bundle.sections) {
     for (const [i, sourceQuestion] of sec.questions.entries()) {
       const question = combineJGrammarBChoices(series, sourceQuestion);
-      const row = isAnswer ? fixedAnswer(question, sec) : fixedQuestion(question, grammar1000);
+      const row = isAnswer ? fixedAnswer(question, sec, jWriting) : fixedQuestion(question, grammar1000, jWriting, sec.directions);
       const bankAfter = !isAnswer && i === sec.questions.length - 1 &&
         sec.sharedOptionsPlacement === "after" && sec.sharedOptions?.length ? sharedBank(sec) : null;
       if (!col) nextColumn();

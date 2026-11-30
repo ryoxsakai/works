@@ -627,6 +627,13 @@
 }
 .fixed-column .g-answer-item { grid-template-columns: 10mm minmax(0, 1fr); }
 .fixed-column .g-line { margin-top: 1mm; height: 4.5mm; }
+/* JシリーズA: handwritten completions use the sentence itself. */
+.fixed-column .j-a-writing-row .g-content { grid-column: 2 / -1; }
+.j-a-writing-space { display: inline-block; inline-size: 24mm; text-align: start; }
+.j-a-inline-blank.is-wide .j-a-writing-space { inline-size: 42mm; }
+.j-a-inline-blank.is-sentence .j-a-writing-space { inline-size: 116mm; }
+.fixed-column .j-a-order-line { height: 6.5mm; }
+
 .fixed-column .u-seg { white-space: normal; }
 .fixed-column .g-choices.has-many { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .fixed-column .g-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -689,6 +696,24 @@
   .sheet-frame:last-child {
     break-after: auto;
   }
+
+  /* Keep the absolute footer on its own sheet in long A worksheets. */
+  .sheet-frame:has(> .sheet-j-grammar-a) {
+    break-inside: avoid;
+  }
+
+  .sheet.sheet-j-grammar-a {
+    padding-block-end: 3mm;
+  }
+
+  .sheet-j-grammar-a .sheet-footer {
+    position: static;
+    flex: none;
+    align-self: flex-end;
+    margin-block-start: 4.61mm;
+    line-height: 3.39mm;
+  }
+
 
   .sheet-frame > .sheet {
     position: relative;
