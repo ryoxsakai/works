@@ -66,6 +66,59 @@ try {
   await rowScope(overlap);
   await rowScope(later);
   await expect(row(overlap).locator('[data-term-slot]')).toHaveCount(0);
+
+  // Date and time are separate lines. Printed values are plain text, not resized controls.
+  const printRow=row(overlap);
+  const dateCell=printRow.locator('[data-lesson-period="curriculum"]');
+  assert.match(await dateCell.textContent(),/\([^()]+\)\n\S/);
+  await expect(dateCell).toHaveCSS('white-space','pre-line');
+  const inputs=printRow.locator('textarea');
+  await expect(inputs).toHaveCount(4);
+  await expect(inputs.first()).toBeEditable();
+  const printValues=['授業予定1行目\n授業予定2行目','確認テスト1行目\n確認テスト2行目','宿題1行目\n宿題2行目','授業メモ1行目\n授業メモ2行目'];
+  const before=await inputs.evaluateAll((fields,values)=>fields.map((field,i)=>{
+    const saved={value:field.value,style:field.getAttribute('style')};
+    field.value=values[i];
+    return saved;
+  }),printValues);
+  const numberedDraft=numbered(later,2);
+  await expect(numberedDraft).toBeEnabled();
+  const oldNumberedValue=await numberedDraft.evaluate(field=>{
+    const old=field.value;
+    field.value='回数別の授業予定1行目\n回数別の授業予定2行目';
+    return old;
+  });
+  await page.evaluate(()=>dispatchEvent(new Event('beforeprint')));
+  await page.evaluate(()=>dispatchEvent(new Event('beforeprint'))); // duplicate prints must not duplicate text
+  assert.deepEqual(await inputs.evaluateAll(fields=>fields.map(field=>field.getAttribute('style'))),before.map(old=>old.style));
+  const printed=printRow.locator('.curriculum-print-text');
+  await expect(printed).toHaveCount(4);
+  await expect(printed.first()).toBeHidden();
+  await page.emulateMedia({media:'print'});
+  const columns=await printed.evaluateAll(fields=>fields.map(field=>{
+    const style=getComputedStyle(field);
+    return {text:field.textContent,font:style.fontSize,padding:style.padding,border:style.borderTopWidth,wrap:style.whiteSpace,control:getComputedStyle(field.nextElementSibling).display,height:field.offsetHeight,lineHeight:parseFloat(style.lineHeight)};
+  }));
+  const dateFont=await dateCell.evaluate(cell=>getComputedStyle(cell).fontSize);
+  assert.deepEqual(columns.map(x=>x.text),printValues);
+  assert.ok(columns.every(x=>x.font===dateFont&&x.padding==='0px'&&x.border==='0px'&&x.wrap==='pre-wrap'&&x.control==='none'&&x.height>=2*x.lineHeight-1));
+  const numberedText=row(later).locator('[data-term-slot] .curriculum-print-text');
+  await expect(numberedText).toBeVisible();
+  assert.equal(await numberedText.textContent(),'回数別の授業予定1行目\n回数別の授業予定2行目');
+  await expect(numberedText).toHaveCSS('font-size',dateFont);
+  const pdf=await page.pdf(process.env.CURRICULUM_PRINT_PDF ? {path:process.env.CURRICULUM_PRINT_PDF} : {});
+  assert.ok(pdf.subarray(0,4).equals(Buffer.from('%PDF')));
+  await page.emulateMedia({media:'screen'});
+  await page.evaluate(()=>dispatchEvent(new Event('afterprint')));
+  await expect(printed).toHaveCount(0);
+  await expect(inputs.first()).toBeEditable();
+  await numberedDraft.evaluate((field,old)=>{field.value=old;},oldNumberedValue);
+  assert.deepEqual(await inputs.evaluateAll((fields,saved)=>fields.map((field,i)=>{
+    const observed=field.value;
+    field.value=saved[i].value;
+    return observed;
+  }),before),printValues);
+
   await save(row(overlap).locator('.curriculum-plan'),row(overlap).locator('.lesson-plan-status'),'後期の予定だけ更新');
   assert.deepEqual(fixture.control.writes.map(body=>body.target.id),[overlap.id]);
   const stored=await fixture.DB.prepare('SELECT lesson_plan FROM curriculum_entries WHERE calendar_event_id=?').bind(overlap.id).first();
@@ -92,7 +145,7 @@ try {
   assert.deepEqual(numberedWrites.map(body=>body.slot),[termSlot(winter.id,2),termSlot(fall.id,2),termSlot(winter.id,1)]);
   assert.equal(fixture.control.writes.length,1);
   assert.deepEqual(errors,[]);
-  console.log(`PASS /tutor/ ${width}px: curriculum heading, editor and API save agree for overlapping terms.`);
+  console.log(`PASS /tutor/ ${width}px: curriculum date, plain-text print, editor and API agree for overlapping terms.`);
 } finally {
   await browser?.close();
   await fixture.close();

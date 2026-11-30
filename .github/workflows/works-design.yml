@@ -16,6 +16,7 @@ on:
       - 'worker/test/service-heading-spacing.browser.mjs'
       - 'worker/test/works-dialogs.browser.mjs'
       - 'worker/test/next-lesson-binding.browser.mjs'
+      - 'worker/test/curriculum-term-scope.browser.mjs'
       - 'worker/test/tutor-period-profiles*'
       - 'worker/src/tutor-period-profiles.js'
       - 'shared/tutor-period-display.mjs'
@@ -61,6 +62,9 @@ jobs:
         run: |
           node worker/test/quick-winter-link.browser.mjs
           TEST_WINTER_AUTO=1 node worker/test/quick-winter-link.browser.mjs
+      - name: Verify student lesson progress printing
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: node worker/test/curriculum-term-scope.browser.mjs
       - name: Check school period settings and compatibility
         run: node --test tutor/test/period-display.test.mjs worker/test/tutor-period-profiles.test.mjs
       - name: Check school period settings in Chromium
