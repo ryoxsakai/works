@@ -44,10 +44,12 @@ try{
   const page=await context.newPage(),errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await context.route('**/*',route=>new URL(route.request().url()).origin===f.base?route.fallback():route.abort());
-  let held,release;
+  let held,release,competitor,releaseCompetitor;
+  const competitorFinish=new Promise(resolve=>{releaseCompetitor=resolve;});
   await context.route('**/api/**',async route=>{
     const req=route.request(),url=new URL(req.url());
     try{
+      if(url.pathname==='/api/goals'&&req.frame().page()===competitor)await competitorFinish;
       if(url.pathname==='/api/lesson-records')return route.fulfill({json:await Promise.all(req.postDataJSON().targets.map(read))});
       if(url.pathname==='/api/lesson-history/occurrence-fields'){
         if(held){await held;held=null;}
@@ -77,13 +79,26 @@ try{
   await page.locator('[data-student-index]').filter({hasText:first.summary}).click();
   await expect(editor('授業メモ')).toHaveValue('選択を切り替える直前の入力');
   await expect(view.getByText('確認テスト・宿題・授業メモは紐づけ後に入力できます。')).toHaveCount(0);
-  const competitor=await context.newPage();
+  competitor=await context.newPage();
   await competitor.goto(f.base+'/tutor/?'+new URLSearchParams({record_date:f.today,student_calendar:'qa',student_event:first.id}));
   const contender=label=>competitor.locator('.curriculum-panel').getByRole('textbox',{name:label,exact:true});
+  const secondSelector=competitor.locator('#student-selector');
+  // Record fields arrive before goals/preferences/materials finish. A locator can
+  // inspect their values even though the whole section is still explicitly inert.
+  await expect(competitor.locator('tr[data-occurrence] [data-occurrence-field=lesson_memo]')).toHaveValue('選択を切り替える直前の入力');
+  await expect(secondSelector).toHaveAttribute('aria-busy','true');
+  assert.ok(await competitor.locator('tr[data-occurrence]').evaluate(row=>!!row.closest('[inert]')));
+  releaseCompetitor();
+  await expect(secondSelector).toHaveAttribute('aria-busy','false');
   await expect(contender('確認テスト')).toHaveValue('新しいテスト');
+  await competitor.bringToFront();
+  const competitorSave=competitor.waitForResponse(response=>response.request().method()==='PUT'&&new URL(response.url()).pathname==='/api/lesson-history/occurrence-fields');
   await contender('宿題').fill('別画面の更新');
-  await contender('宿題').blur();
+  await contender('宿題').press('Tab');
+  const competitorResult=await competitorSave;
+  assert.equal(competitorResult.status(),200,await competitorResult.text());
   await expect.poll(async()=>(await read(ref)).occurrence_fields.homework).toBe('別画面の更新');
+  await page.bringToFront();
   await editor('確認テスト').fill('競合しても残したい入力');
   await editor('確認テスト').blur();
   const recover=view.getByRole('button',{name:'保持した入力と最新内容を確認'});
@@ -111,6 +126,7 @@ try{
   await expect(contender('確認テスト')).toHaveValue('新しいテスト');
   first.iCalUID='replacement-before-recovery@example.invalid';
   first.etag='replacement-recovery-v1';
+  await competitor.bringToFront();
   await contender('確認テスト').fill('置き換え前の保持入力');
   await contender('確認テスト').blur();
   await competitor.getByRole('button',{name:'保持した入力と最新内容を確認'}).click();
