@@ -3756,7 +3756,7 @@ function renderSchoolsSummary() {
   const generalOnly = els.schoolsGeneralOnly.checked;
   const periods = selectedSchoolPeriods();
   const rows = ordered
-    .map(({ school, programs }) => {
+    .map(({ school, programs }, index) => {
       const visiblePrograms = filterSchoolAdmissionPeriods(
         generalOnly ? programs.filter(isGeneralSchoolDisplayProgram) : programs,
         periods,
@@ -3766,7 +3766,7 @@ function renderSchoolsSummary() {
         : "";
       const typeLabel = school.school_type === "national" ? "国公立" : "私立";
       const open = openSchoolIds.has(String(school.id));
-      const nameCell = `<button type="button" class="school-name" data-school-toggle="${escapeHtml(String(school.id))}" aria-expanded="${open}">${rankBadge}<strong>${escapeHtml(school.school_name)}</strong><span class="school-type">${typeLabel}</span><i class="bx bx-chevron-down school-chevron" aria-hidden="true"></i></button>`;
+      const nameCell = `<button type="button" class="school-name" data-school-toggle="${escapeHtml(String(school.id))}" aria-expanded="${open}"><span class="school-ordinal" aria-hidden="true">${index + 1}</span>${rankBadge}<strong>${escapeHtml(school.school_name)}</strong><span class="school-type">${typeLabel}</span><i class="bx bx-chevron-down school-chevron" aria-hidden="true"></i></button>`;
       if (!visiblePrograms.length) {
         const note = !admissionEventsState.loaded
           ? "日程を読み込み中…"

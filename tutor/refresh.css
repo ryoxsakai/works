@@ -26,6 +26,11 @@
   .school-schedule-group[data-open="false"] .school-name { background: var(--works-surface); }
 }
 .school-name strong { font-size: 1rem; font-weight: 700; color: var(--works-ink); }
+.school-ordinal {
+  display: inline-grid; place-items: center; flex: none; box-sizing: border-box;
+  width: 1.5rem; height: 1.5rem; border: 1px solid currentColor; border-radius: 0;
+  font-size: .75rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+}
 .school-rank {
   display: inline-flex; align-items: center; height: 22px; padding: 0 9px;
   border-radius: 999px; font-size: .72rem; font-weight: 700;
@@ -87,6 +92,7 @@
   .school-schedule-group > * { display: grid !important; }
   .school-schedule-group > .school-name { display: flex !important; }
   .school-schedule-group > .school-schedule-note { display: block !important; }
+  .school-ordinal { color: #000; }
   .school-rank, .school-rank-1 { background: none; color: #000; border: 1px solid #000; }
   .school-program { grid-column: auto; }
   .school-stage-label { display: none; }
