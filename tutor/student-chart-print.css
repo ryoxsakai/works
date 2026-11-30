@@ -18,7 +18,7 @@
   background: #fff; color: var(--chart-ink);
   display: flex; flex-direction: column; width: 210mm; height: 296.7mm; min-width: 0;
   padding: 10mm 11mm; font-family: "M PLUS 2", "Noto Sans CJK JP", system-ui, sans-serif;
-  font-size: 8.5pt; line-height: 1.5; color-scheme: light;
+  font-size: 8.5pt; line-height: 1.58; color-scheme: light;
   overflow-wrap: anywhere;
 }
 .student-chart-sheet.student-chart-a3 { width: 420mm; padding: 12mm 14mm; line-height: 1.6; }
@@ -26,7 +26,7 @@
 .student-chart-header > * { margin: 0; }
 .student-chart-title { color: var(--chart-blue); font-weight: 800; font-size: 13pt; letter-spacing: .08em; }
 .student-chart-name { font-weight: 800; font-size: 18pt; line-height: 1.25; }
-.student-chart-meta { color: #465978; font-size: 8.5pt; }
+.student-chart-footer { flex: none; margin-top: 2mm; text-align: right; color: #465978; font-size: 7.5pt; line-height: 1.25; }
 .student-chart-content { flex: 1; min-height: 0; display: grid; grid-template: minmax(0,1fr) / minmax(0,1fr); }
 .student-chart-a3 .student-chart-content { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); column-gap: 10mm; }
 .student-chart-column { min-width: 0; min-height: 0; }

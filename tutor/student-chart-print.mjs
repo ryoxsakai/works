@@ -130,13 +130,13 @@ function buildPages(preview, paper, chart, header) {
     const name = element("p", "student-chart-name", header.name);
     name.dataset.chartHeading = "name";
     head.append(heading, name);
-    if (header.subtitle) head.append(element("p", "student-chart-meta", header.subtitle));
     const content = element("div", "student-chart-content");
     const columns = paper === "A3"
       ? [element("div", "student-chart-column student-chart-left"), element("div", "student-chart-column student-chart-right")]
       : [element("div", "student-chart-column")];
     content.append(...columns);
-    page.append(head, content);
+    const footer = element("footer", "student-chart-footer", "担当：酒井");
+    page.append(head, content, footer);
     frame.append(page);
     preview.append(frame);
     return (sheets[index] = { page, frame, columns });
@@ -225,7 +225,7 @@ export function connectStudentChart({ panel, source, printName, describeContext,
       return;
     }
     const saved = overrides.get(info.key) || {};
-    lastHeader = { title: saved.title || DEFAULT_TITLE, name: saved.name || info.name, subtitle: info.subtitle };
+    lastHeader = { title: saved.title || DEFAULT_TITLE, name: saved.name || info.name };
     preview.replaceChildren();
     try {
       const chart = extract(source);

@@ -110,13 +110,21 @@ try {
     });
     assert.deepEqual(actual,size==="A3"
       ? {width:420,height:296.7,block:12,inline:14,gap:10,leading:1.6,titleGap:5,sectionGap:4,headingGap:1.5,valuePadding:"0px",valueBorder:"0px"}
-      : {width:210,height:296.7,block:10,inline:11,gap:null,leading:1.5,titleGap:4,sectionGap:3,headingGap:1,valuePadding:"0px",valueBorder:"0px"});
+      : {width:210,height:296.7,block:10,inline:11,gap:null,leading:1.58,titleGap:4,sectionGap:3,headingGap:1,valuePadding:"0px",valueBorder:"0px"});
   }
 
   async function pdfFor(size, pageBox) {
     await assertSheetSpacing(size);
     const n=await sheets.count();
     assert.ok(n>1, "long synthetic curriculum must paginate");
+    await expect(sheets.locator(".student-chart-header")).toHaveCount(n);
+    const headers=await sheets.locator(".student-chart-header").evaluateAll(nodes=>nodes.map(node=>[...node.children].map(el=>el.className)));
+    assert.ok(headers.every(parts=>parts.join(",")==="student-chart-title,student-chart-name"), "selected year and term must not be repeated in the header");
+    await expect(sheets.locator(".student-chart-footer")).toHaveText(Array(n).fill("担当：酒井"));
+    assert.ok(await sheets.locator(".student-chart-footer").evaluateAll(footers=>footers.every(footer=>{
+      const f=footer.getBoundingClientRect(), body=footer.previousElementSibling.getBoundingClientRect(), sheet=footer.parentElement.getBoundingClientRect();
+      return getComputedStyle(footer).textAlign==="right" && f.height>0 && f.top>=body.bottom && f.bottom<sheet.bottom && f.right<sheet.right;
+    })), "footer must have reserved space inside every sheet");
     const exactParts=await sheets.locator(".student-chart-section-progress .student-chart-row:not(.student-chart-table-head) > span:nth-child(3)").allTextContents();
     assert.ok(exactParts.join("").includes(longA), "one paragraph crosses pages with all text");
     await expect(preview).toContainText("行単位の確認 100");
@@ -127,6 +135,7 @@ try {
     const staged=page.locator("#works-student-chart-output");
     await expect(staged.locator("article.student-chart-sheet")).toHaveCount(n);
     await expect(staged.locator(".student-chart-name").first()).toHaveText("印刷用だけの名前");
+    await expect(staged.locator(".student-chart-footer")).toHaveText(Array(n).fill("担当：酒井"));
     const path=process.env.SCHOOLS_CHART_FILES && `${process.env.SCHOOLS_CHART_FILES}-${width}-${size}.pdf`;
     const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path})).toString("latin1");
     assert.match(pdf,pageBox);
