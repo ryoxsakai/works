@@ -1,3 +1,4 @@
+import { connectStudentChart } from "./student-chart-print.mjs?v=1";
 import { placeServiceTabs } from "../shared/service-heading-tabs.mjs?v=1";
 import {termLessonPositions,termPosition,termUsesNumberedPlans} from '../shared/term-lesson-plan.mjs';
 import {createTermPlanEditors} from './term-lesson-editors.mjs?v=compact-card-1';
@@ -222,8 +223,6 @@ const els = {
   rankSelects: document.querySelectorAll(".rank-select"),
   otherSchoolList: document.querySelector("#other-school-list"),
   printScheduleBtn: document.querySelector("#print-schedule"),
-  printCurriculumBtn: document.querySelector("#print-curriculum"),
-  curriculumPrintHeader: document.querySelector("#curriculum-print-header"),
 };
 
 // 設定モーダル・目標モーダルはどちらも共通の.tab-btn/.modal-tab-panelクラスを使うため、
@@ -532,6 +531,7 @@ els.themeRadios.forEach((radio) => {
 // --- ページ上部のタブ(授業記録 / 授業予定 / カリキュラム) ---
 
 let linkedStudentReady;
+let studentChart;
 const studentTodos = createStudentTodos(path => apiFetch(path,{},null));
 function setActivePageTab(tab) {
   const target = [...els.pageTabBtns].some((btn) => btn.dataset.pageTab === tab) ? tab : "record";
@@ -548,6 +548,7 @@ function setActivePageTab(tab) {
   requestAnimationFrame(() => {
     resizeRecordInputs(); renderStudentMemos(); renderLessonPlans(); termPlans.repaint();
     if (target === "curriculum") {
+      studentChart?.update();
       if (curriculumNeedsBindingRefresh && curriculumBindingContext && isCurrentStudentContext(curriculumBindingContext)
         && !termPlans.hasEdits() && !recordDrafts.size && !ownerMemos.hasEdits()) {
         curriculumNeedsBindingRefresh = false;
@@ -2663,6 +2664,7 @@ function isStudentSelectionEvent(event) {
 }
 
 function clearStudentDetails() {
+  studentChart?.reset();
   studentTodos.reset();
   studentGeneration++;
   invalidateStudentPref();
@@ -2872,6 +2874,7 @@ async function refreshStudentDetails({ closeSettings = false } = {}) {
   const context = captureStudentContext();
   setStudentBusy(true);
   renderStudentSelector();
+  let chartReady = false;
   try {
     await pendingSave;
     assertStudentContext(context);
@@ -2885,6 +2888,7 @@ async function refreshStudentDetails({ closeSettings = false } = {}) {
     document.querySelectorAll("[data-page-tab-panel=curriculum] .collapsible-section").forEach((section) => { section.inert = false; });
     if (closeSettings) els.curriculumSearchModal.close();
     resumeCurriculumWinterBinding();
+    chartReady = true;
   } catch (err) {
     if (isCurrentStudentContext(context)) {
       clearStudentDetails();
@@ -2898,6 +2902,7 @@ async function refreshStudentDetails({ closeSettings = false } = {}) {
       renderStudentMemos();
       els.curriculumPrintNameInput.disabled = !context.name || loadedPrefName !== context.name;
       renderStudentSelector();
+      if (chartReady && context.name && isCurrentStudentContext(context)) studentChart?.setContext(context);
     }
   }
 }
@@ -3991,15 +3996,18 @@ function triggerPrint() {
 
 els.printScheduleBtn.addEventListener("click", () => triggerPrint());
 
-els.printCurriculumBtn.addEventListener("click", () => {
-  const name = els.curriculumName.value.trim();
-  const displayName = els.curriculumPrintNameInput.value.trim() || name;
-  const label = studentChoices.find((item) => item.name === name)?.label || name;
-  const yearLabel = els.curriculumYearSelect.selectedOptions[0]?.textContent || "";
-  const termLabel = els.curriculumTermSelect.selectedOptions[0]?.textContent || "";
-  els.curriculumPrintHeader.textContent = [displayName, yearLabel, termLabel].filter(Boolean).join("　/　");
-  prepareCurriculumPrintText();
-  triggerPrint();
+studentChart = connectStudentChart({
+  panel: document.querySelector("#student-chart-panel"),
+  source: document.querySelector(".curriculum-panel"),
+  printName: els.curriculumPrintNameInput,
+  describeContext(context) {
+    if (!isCurrentStudentContext(context) || navigatingStudent || selectingStudent) return null;
+    const label = studentChoices.find(item => item.name === context.name && item.group === context.group)?.label || context.name;
+    const subtitle = [els.curriculumYearSelect.selectedOptions[0]?.textContent, els.curriculumTermSelect.selectedOptions[0]?.textContent]
+      .filter(Boolean).join("　/　");
+    return { key: JSON.stringify([context.group, context.name]), name: els.curriculumPrintNameInput.value.trim() || label, subtitle };
+  },
+  onFailure: showActionError,
 });
 
 function clearCurriculumPrintText() {
