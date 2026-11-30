@@ -9,7 +9,7 @@ const SECTION_META = {
   materials: ["教材・提出物進捗", "right"],
 };
 const LESSON_COLUMNS = ["回数", "日付", "授業予定", "確認テスト", "宿題", "授業メモ"];
-const SCHOOL_COLUMNS = ["方式", "一次試験", "一次発表", "二次試験", "合格発表"];
+const SCHOOL_COLUMNS = ["大学・方式", "一次試験", "一次発表", "二次試験", "合格発表"];
 
 function element(tag, className, value) {
   const result = document.createElement(tag);
@@ -72,15 +72,17 @@ function extract(chartSource) {
     } else if (key === "schools") {
       blocks = nodes(root, ".school-schedule-group").flatMap(group => {
         const name = group.querySelector(".school-name");
-        const header = line([
-          text(name?.querySelector(".school-rank")), text(name?.querySelector("strong")), text(name?.querySelector(".school-type")),
-        ].filter(Boolean).join("　"), "school");
-        header[0].ordinal = text(name?.querySelector(".school-ordinal"));
+        const school = {
+          ordinal: text(name?.querySelector(".school-ordinal")),
+          name: text(name?.querySelector("strong")),
+          details: [text(name?.querySelector(".school-rank")), text(name?.querySelector(".school-type"))].filter(Boolean).join(" "),
+        };
         const rows = nodes(group, ".school-schedule-row").flatMap(row => cells([
           text(row.querySelector(".school-program")),
           ...["primary","first_result","secondary","final_result"].map(key => nodes(row, `[data-stage="${key}"] time`).map(text).join(" / ") || "—"),
         ]));
-        return [...header, ...(rows.length ? [{ kind: "table-head", values: SCHOOL_COLUMNS }, ...rows] : line(text(group.querySelector(".school-schedule-note"))))];
+        const entries = rows.length ? rows : line(text(group.querySelector(".school-schedule-note")));
+        return entries.map((entry, index) => ({ ...entry, school, startsSchool: index === 0 }));
       });
     } else if (key === "progress") {
       blocks = nodes(root, "#curriculum-tbody > tr").flatMap(row => {
@@ -103,16 +105,49 @@ function extract(chartSource) {
   return chart;
 }
 
-function blockNode(block) {
+function schoolRow(block, showSchool) {
+  const row = element("div", "student-chart-row student-chart-school-row");
+  row.setAttribute("role", "row");
+  row.classList.toggle("student-chart-school-start", showSchool);
+  const label = element("div", "student-chart-school-cell");
+  label.setAttribute("role", "rowheader");
+  const identity = element("span", "student-chart-school-identity");
+  if (showSchool && block.school.ordinal) identity.append(element("span", "student-chart-ordinal", block.school.ordinal));
+  const words = element("span", "student-chart-school-words");
+  if (showSchool) words.append(element("strong", "student-chart-school-name", block.school.name));
+  if (block.values?.[0]) words.append(element("span", "student-chart-school-program", block.values[0]));
+  if (showSchool && block.school.details) words.append(element("small", "student-chart-school-details", block.school.details));
+  identity.append(words);
+  label.append(identity);
+  row.append(label);
+  if (block.values) {
+    for (const date of block.values.slice(1)) {
+      const cell = element("span", "", date);
+      cell.setAttribute("role", "cell");
+      row.append(cell);
+    }
+  } else {
+    const note = element("span", "student-chart-school-note", block.value);
+    note.setAttribute("role", "cell");
+    note.setAttribute("aria-colspan", "4");
+    row.append(note);
+  }
+  return row;
+}
+
+function blockNode(block, firstOnPage = false) {
+  if (block.school) return schoolRow(block, block.startsSchool || firstOnPage);
   if (block.values) {
     const cellRow = element("div", `student-chart-row${block.kind === "table-head" ? " student-chart-table-head" : ""}`);
+    if (block.schoolHeader) cellRow.setAttribute("role", "row");
     for (const [i, value] of block.values.entries()) {
-      cellRow.append(element("span", "", (i === 0 && block.completed ? "✓ " : "") + value));
+      const cell = element("span", "", (i === 0 && block.completed ? "✓ " : "") + value);
+      if (block.schoolHeader) cell.setAttribute("role", "columnheader");
+      cellRow.append(cell);
     }
     return cellRow;
   }
   const line = element("p", `student-chart-${block.kind}`);
-  if (block.ordinal) line.append(element("span", "student-chart-ordinal", block.ordinal));
   line.append(element("span", "", block.value));
   return line;
 }
@@ -150,35 +185,41 @@ function buildPages(preview, paper, chart, header) {
       function startSection(continued = false) {
         const area = element("section", `student-chart-section student-chart-section-${section.key}`);
         area.append(element("h4", "", section.title + (continued ? "（続き）" : "")));
-        if (section.key === "progress") area.append(blockNode({ kind: "table-head", values: LESSON_COLUMNS }));
+        let rows = area;
+        if (section.key === "progress") rows.append(blockNode({ kind: "table-head", values: LESSON_COLUMNS }));
+        if (section.key === "schools" && section.blocks[0]?.school) {
+          rows = element("div", "student-chart-schools-table");
+          rows.setAttribute("role", "table");
+          rows.setAttribute("aria-label", section.title);
+          rows.append(blockNode({ kind: "table-head", values: SCHOOL_COLUMNS, schoolHeader: true }));
+          area.append(rows);
+        }
         column.append(area);
-        return area;
+        return { area, rows };
       }
-      let area = startSection(), placed = 0;
+      let { area, rows } = startSection(), placed = 0, firstOnPage = true;
       for (const [blockIndex, block] of section.blocks.entries()) {
-        // Keep a school/goal/material heading together with its first detail row,
-        // and a school table header together with its first actual program.
-        const lookAhead = nextIndex => {
-          const next = section.blocks[nextIndex];
-          return next && (block.kind === "school" ? 2 : (block.kind === "label" || block.kind === "table-head") ? 1 : 0);
-        };
-        const keep = lookAhead(blockIndex + 1);
-        const sample = keep ? section.blocks.slice(blockIndex + 1, blockIndex + 1 + keep).map(blockNode) : [];
-        const body = blockNode(block);
-        area.append(body, ...sample);
+        // Keep a goal/material label with its next line.
+        const next = section.blocks[blockIndex + 1];
+        const sample = next && block.kind === "label" ? [blockNode(next)] : [];
+        let body = blockNode(block, firstOnPage);
+        rows.append(body, ...sample);
         const overflow = column.scrollHeight > column.clientHeight + 1;
         sample.forEach(node => node.remove());
         if (overflow) {
           body.remove();
-          if (!placed) area.remove();
+          if (firstOnPage) area.remove();
           column = ensurePage(++index).columns[lane];
-          area = startSection(placed > 0);
-          area.append(body, ...sample);
+          ({ area, rows } = startSection(placed > 0));
+          // The shared table header and the university identity both reappear after a page break.
+          if (block.school && !block.startsSchool) body = blockNode(block, true);
+          rows.append(body, ...sample);
           const tooTall = column.scrollHeight > column.clientHeight + 1;
           sample.forEach(node => node.remove());
           if (tooTall) throw new Error("内容を用紙に割り付けられませんでした。");
         }
         placed++;
+        firstOnPage = false;
       }
     }
   }
