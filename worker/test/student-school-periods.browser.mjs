@@ -102,6 +102,7 @@ try {
   assert.deepEqual(await dates(school(7)),[]); // March filter still excludes February CT.
   assert.deepEqual(await dates(school(6)),[]);
   assert.deepEqual(await namesOnly(),allNames); // saved schools and their ordering are unchanged.
+  await expect(list.locator(".school-ordinal")).toHaveText(allNames.map((_,i)=>String(i+1)));
   await expect(school(0).locator(".school-rank")).toHaveText("第1志望");
   await page.emulateMedia({media:"print"});
   for (const pill of [general,early,late]) await expect(pill).toBeHidden();

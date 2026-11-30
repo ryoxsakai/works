@@ -42,11 +42,18 @@ try {
   await expect.poll(()=>new URL(page.url()).searchParams.has('student_event')).toBe(false);
   const list=page.locator('#schools-summary');
   const displayedNames=list.locator('.school-name strong');
+  const ordinals=list.locator('.school-name > .school-ordinal');
+  const orderedNumbers=names.map((_,i)=>String(i+1));
+  const expectNumbering=()=>expect(ordinals).toHaveText(orderedNumbers);
   await expect(displayedNames).toHaveText(names);
+  await expectNumbering();
   await expect(list).toContainText('日程を読み込み中');
   releaseAdmissions();
   const order=[2,6,0,1,3,4,5].map(i=>names[i]);
   await expect(displayedNames).toHaveText(order);
+  await expectNumbering();
+  await expect(list.locator('[data-school-toggle="3"] .school-ordinal')).toHaveText('1');
+  await expect(list.locator('[data-school-toggle="1"] .school-ordinal')).toHaveText('3');
   await expect(list.locator('[data-school-toggle="1"] .school-rank')).toHaveText('第1志望');
   await expect(list.locator('[data-school-toggle="2"] .school-rank')).toHaveText('第2志望');
   await expect(list.locator('[data-school-toggle="3"] .school-rank')).toHaveText('第3志望');
@@ -68,6 +75,8 @@ try {
     return {left:r.left,right:r.right,top:r.top,height:r.height,display:s.display,radius:s.borderRadius,label:label.content,color:label.color};
   }));
   await page.setViewportSize({width:320,height:844});
+  await expectNumbering();
+  await expect(ordinals.first()).toBeVisible();
   const narrowPills=await readPills();
   assert.ok(narrowPills[0].right <= narrowPills[1].left && Math.abs(narrowPills[0].top-narrowPills[1].top)<1,JSON.stringify(narrowPills));
   await page.setViewportSize({width:390,height:844});
@@ -91,6 +100,12 @@ try {
   await page.emulateMedia({media:'print'});
   await expect(general).toBeHidden();
   await expect(include).toBeHidden();
+  await expectNumbering();
+  const styles=await ordinals.evaluateAll(nodes=>nodes.map(node=>{
+    const s=getComputedStyle(node),rect=node.getBoundingClientRect();
+    return {width:rect.width,height:rect.height,border:s.borderTopWidth,borderStyle:s.borderTopStyle,radius:s.borderRadius,left:rect.left,schoolLeft:node.nextElementSibling.getBoundingClientRect().left};
+  }));
+  assert.ok(styles.every(s=>s.width>0&&s.width===s.height&&s.border==='1px'&&s.borderStyle==='solid'&&s.radius==='0px'&&s.left<s.schoolLeft),JSON.stringify(styles));
   await expect(visiblePrograms).toHaveText(['一般','前期','後期','一般','推薦','地域枠・一般','共テ利用','一般','推薦','総合型']);
   assert.ok((await page.pdf(process.env.SCHOOLS_PRINT_PDF ? {path:process.env.SCHOOLS_PRINT_PDF} : {})).subarray(0,4).equals(Buffer.from('%PDF')));
   await page.emulateMedia({media:'screen'});
@@ -106,6 +121,8 @@ try {
 
   await page.setViewportSize({width:1280,height:900});
   await expect(displayedNames).toHaveText(order);
+  await expectNumbering();
+  await expect(ordinals.first()).toBeVisible();
   assert.deepEqual(writes,[]);
   assert.equal(reads.filter(path=>path==='/api/admissions').length,1);
   await general.check();
@@ -114,7 +131,7 @@ try {
   await expect(visiblePrograms).toHaveText(['一般','前期','後期','一般','推薦','地域枠・一般','共テ利用','一般','推薦','総合型']);
   await expect(include).toBeChecked();
   assert.deepEqual(writes,[]);
-  console.log('PASS student exam schools: earliest current-season general primary, stable ordering, adjacent matching general-only and print toggles, general-only print and browser persistence, unchanged preference badges.');
+  console.log('PASS student exam schools: earliest current-season general primary, stable ordering, adjacent matching general-only and print toggles, general-only print and browser persistence, boxed display-order numbering across mobile/print/desktop, unchanged preference badges.');
 } finally {
   releaseAdmissions?.();
   await browser?.close();
