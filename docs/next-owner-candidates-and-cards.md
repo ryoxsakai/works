@@ -17,3 +17,14 @@ All real card rows carry a shared marker, including owner-review/excluded-review
 This change is not deployed. Apply the additive `worker/migrations/lesson-pending-plans.sql` before serving the new Worker/UI. The existing bootstrap schema also contains the new table. Preserve all existing tables and backups; no existing rows are migrated or reassigned. Missing schema produces an explicit unavailable-save response while preserving input. The migration has only been previewed/restored against a local backup copy. A new PR and production schema/code changes require their own authorization.
 
 Regression coverage includes owner/name swaps, duplicate names, cancelled/recreated occurrences, ambiguity, zero implicit writes, bounded D1 reads, source-owner races, pending-plan CAS and idempotency, unknown-outcome reconciliation, explicit draft adoption and missing-schema errors. Synthetic mobile fixtures cover six cards at 320/393/1280px, Nov 10 next-candidate input, reload recovery and changed-context recovery. No real student records or screenshots are included in public code/tests.
+
+### Occurrence fields rollout
+
+Before deploying the occurrence-fields Worker/UI, verify the production backup, check
+`PRAGMA table_info(lesson_pending_plans)`, then apply
+`worker/migrations/lesson-event-fields.sql` once to the existing tutor D1 database via
+the authorized Wrangler path. Verify the two added columns and
+`lesson_pending_event_fields_identity` index. This is an additive schema change;
+existing rows and plans stay unchanged. Older deployed code can read the schema
+only after its positional INSERT has been changed to use an explicit column list,
+so ship that compatibility change before the migration if the old Worker is live.
