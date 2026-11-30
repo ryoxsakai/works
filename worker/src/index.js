@@ -6609,6 +6609,17 @@ export default {
         return json({ ok: true }, headers);
       }
 
+      if (url.pathname === "/api/student-chart-headings") {
+        const { handleChartHeadings } = await import("./student-chart-headings.js");
+        const privateHeaders = { ...headers, "Cache-Control": "private, no-store" };
+        try {
+          return json(await handleChartHeadings(request, env, browserSession), privateHeaders);
+        } catch (error) {
+          const status = Number.isInteger(error.status) ? error.status : 503;
+          return json({ error: status === 503 ? "生徒カルテの見出し設定にアクセスできませんでした。" : error.message }, privateHeaders, status);
+        }
+      }
+
       if (url.pathname === "/api/student-prefs" && request.method === "GET") {
         const name = url.searchParams.get("name");
         if (!name) return json({ error: "name is required" }, headers, 400);

@@ -1,5 +1,5 @@
 import { bindOccurrenceFields, occurrenceMarkup } from './occurrence-fields.mjs?v=2';
-import { connectStudentChart } from "./student-chart-print.mjs?v=student-chart-school-table-1";
+import { connectStudentChart } from "./student-chart-print.mjs?v=student-chart-saved-1";
 import { placeServiceTabs } from "../shared/service-heading-tabs.mjs?v=1";
 import {termLessonPositions,termPosition,termUsesNumberedPlans} from '../shared/term-lesson-plan.mjs';
 import {createTermPlanEditors} from './term-lesson-editors.mjs?v=compact-card-1';
@@ -4017,8 +4017,12 @@ studentChart = connectStudentChart({
   describeContext(context) {
     if (!isCurrentStudentContext(context) || navigatingStudent || selectingStudent) return null;
     const label = studentChoices.find(item => item.name === context.name && item.group === context.group)?.label || context.name;
-    return { key: JSON.stringify([context.group, context.name]), name: els.curriculumPrintNameInput.value.trim() || label };
+    return { name: els.curriculumPrintNameInput.value.trim() || label };
   },
+  loadHeadings: (context) => apiFetch("/student-chart-headings?" + new URLSearchParams({ group:context.group, name:context.name }), { cache:"no-store" }, context),
+  saveHeadings: (context, values) => apiFetch("/student-chart-headings", {
+    method:"PUT", body:JSON.stringify({group:context.group, name:context.name, ...values}), signal:AbortSignal.timeout(15000),
+  }, null),
   onFailure: showActionError,
 });
 

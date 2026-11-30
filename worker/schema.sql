@@ -20,6 +20,15 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT
 );
 
+CREATE TABLE IF NOT EXISTS student_chart_headings (
+  student_group TEXT NOT NULL,
+  student_name TEXT NOT NULL,
+  title TEXT,
+  print_name TEXT,
+  revision INTEGER NOT NULL CHECK (revision > 0),
+  PRIMARY KEY (student_group, student_name)
+);
+
 CREATE TABLE IF NOT EXISTS academic_years (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   label TEXT NOT NULL,

@@ -227,7 +227,7 @@ function buildPages(preview, paper, chart, header) {
   return sheets;
 }
 
-export function connectStudentChart({ panel, source, printName, describeContext, onFailure }) {
+export function connectStudentChart({ panel, source, printName, describeContext, loadHeadings, saveHeadings, onFailure }) {
   const preview = panel.querySelector(".student-chart-preview");
   const notice = panel.querySelector("[data-chart-status]");
   const paper = panel.querySelector("[name=student-chart-paper]");
@@ -235,8 +235,12 @@ export function connectStudentChart({ panel, source, printName, describeContext,
   const edit = panel.querySelector("[data-chart-edit]");
   const dialog = panel.querySelector("dialog");
   const form = dialog.querySelector("form");
-  const overrides = new Map();
-  let framePending = 0, context = null, sheets = [], clearStaged, lastHeader = null, editContext = null;
+  const retry = panel.querySelector("[data-chart-reload]");
+  const saveStatus = form.querySelector("[data-chart-save-status]");
+  const submit = form.querySelector("button[type=submit]");
+  const cancel = form.querySelector("[data-chart-cancel]");
+  const titleField = form.elements.title, nameField = form.elements.name;
+  let framePending = 0, context = null, sheets = [], clearStaged, lastHeader = null, editing = null, headingState = null;
   let dirty = true;
 
   try { paper.value = localStorage.getItem(PAPER_KEY) === "A3" ? "A3" : "A4"; } catch {}
@@ -265,14 +269,21 @@ export function connectStudentChart({ panel, source, printName, describeContext,
       clearPreview("生徒・授業を選ぶと、印刷プレビューが表示されます。");
       return;
     }
-    const saved = overrides.get(info.key) || {};
-    lastHeader = { title: saved.title || DEFAULT_TITLE, name: saved.name || info.name };
+    if (!headingState?.saved) {
+      clearPreview(headingState?.failed ? "保存済みの見出しを読み込めませんでした。" : "保存済みの見出しを読み込んでいます…");
+      retry.hidden = !headingState?.failed;
+      return;
+    }
+    retry.hidden = true;
+    const saved = headingState.saved;
+    lastHeader = { title: saved.title || DEFAULT_TITLE, name: saved.print_name || info.name };
     preview.replaceChildren();
     try {
       const chart = extract(source);
       sheets = buildPages(preview, paper.value, chart, lastHeader);
       fitSheets();
-      notice.hidden = true;
+      notice.textContent = headingState.confirmed ? "見出しを保存しました。" : "";
+      notice.hidden = !headingState.confirmed;
       print.disabled = !chart.length;
       edit.disabled = false;
       dirty = false;
@@ -287,45 +298,119 @@ export function connectStudentChart({ panel, source, printName, describeContext,
   }
   function reset() {
     context = null;
+    headingState = null;
     dirty = true;
     if (framePending) cancelAnimationFrame(framePending);
     framePending = 0;
     clearStaged?.();
-    editContext = null;
     if (dialog.open) dialog.close();
+    editing = null;
+    retry.hidden = true;
     clearPreview("生徒・授業を選ぶと、印刷プレビューが表示されます。");
   }
-  function setContext(value) {
+  async function setContext(value) {
     context = value;
+    const state = { saved:null, failed:false, confirmed:false };
+    headingState = state;
+    retry.hidden = true;
     update();
+    try {
+      state.saved = await loadHeadings(value);
+    } catch {
+      state.failed = true;
+    }
+    if (headingState === state) update();
+  }
+  retry.addEventListener("click", () => { if (context) void setContext(context); });
+
+  function dialogStatus(value = "") {
+    saveStatus.textContent = value;
+    saveStatus.hidden = !value;
+  }
+  function freezeForm(pending) {
+    titleField.readOnly = nameField.readOnly = submit.disabled = cancel.disabled = pending;
   }
   function openEdit(target = "title") {
-    const info = current();
-    if (!info || !lastHeader || dialog.open) return;
-    editContext = context;
-    form.elements.title.value = lastHeader.title;
-    form.elements.name.value = lastHeader.name;
+    if (!current() || !headingState?.saved || !lastHeader || dialog.open) return;
+    const {title,name} = lastHeader;
+    editing = {context, state:headingState, base:{title,name}, busy:false};
+    titleField.value = title;
+    nameField.value = name;
+    freezeForm(false);
+    dialogStatus();
     dialog.showModal();
-    form.elements[target === "name" ? "name" : "title"].focus();
-    form.elements[target === "name" ? "name" : "title"].select();
+    const field = target === "name" ? nameField : titleField;
+    field.focus();
+    field.select();
   }
   edit.addEventListener("click", () => openEdit());
   preview.addEventListener("dblclick", e => {
     const target = e.target.closest("[data-chart-heading]");
     if (target) openEdit(target.dataset.chartHeading);
   });
-  dialog.querySelector("[data-chart-cancel]").addEventListener("click", () => dialog.close());
-  form.addEventListener("submit", e => {
+  cancel.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("cancel", event => { if (editing?.busy) event.preventDefault(); });
+  form.addEventListener("submit", async e => {
     e.preventDefault();
     const info = current();
-    if (editContext && context === editContext && info) {
-      const title = form.elements.title.value.trim();
-      const name = form.elements.name.value.trim();
-      overrides.set(info.key, { title: title === DEFAULT_TITLE ? "" : title, name: name === info.name ? "" : name });
-      update();
+    const attempt = editing;
+    if (!info || !attempt || attempt.context !== context || attempt.busy) return;
+    const { state, base } = attempt;
+    const activeEdit = () => editing === attempt && headingState === state && context === attempt.context && dialog.open && current();
+    const title = titleField.value.trim(), name = nameField.value.trim();
+    const titleEdited = title !== base.title, nameEdited = name !== base.name;
+    const original = state.saved;
+    const values = {
+      revision: original.revision,
+      title: titleEdited ? (title && title !== DEFAULT_TITLE ? title : null) : original.title,
+      print_name: nameEdited ? (name && name !== info.name ? name : null) : original.print_name,
+    };
+    const sameValues = value => value?.title === values.title && value?.print_name === values.print_name;
+    if (sameValues(original)) {
+      dialog.close();
+      edit.focus();
+      return;
     }
-    dialog.close();
-    edit.focus();
+    const complete = saved => {
+      state.saved = saved;
+      state.confirmed = true;
+      dialog.close();
+      edit.focus();
+      update();
+    };
+    attempt.busy = true;
+    freezeForm(true);
+    dialogStatus("保存中…");
+    try {
+      const saved = await saveHeadings(context, values);
+      if (activeEdit()) complete(saved);
+    } catch (error) {
+      if (!activeEdit()) return;
+      if (error.status === 409 || error.unknown || error.status >= 500) {
+        let latest;
+        try { latest = await loadHeadings(attempt.context); } catch {}
+        if (!activeEdit()) return;
+        if (latest && latest.revision > original.revision && sameValues(latest)) {
+          complete(latest);
+        } else if (latest && latest.revision !== original.revision) {
+          const stored = { title: latest.title || DEFAULT_TITLE, name: latest.print_name || info.name };
+          state.saved = latest;
+          state.confirmed = false;
+          attempt.base = stored;
+          if (!titleEdited) titleField.value = stored.title;
+          if (!nameEdited) nameField.value = stored.name;
+          dialogStatus(`別の端末の保存内容：タイトル「${stored.title}」、生徒名「${stored.name}」。変更した入力は残しています。確認してからもう一度保存してください。`);
+          update();
+        } else {
+          dialogStatus("保存を確認できませんでした。入力は残っています。必要ならもう一度保存してください。");
+        }
+      } else {
+        dialogStatus("保存できませんでした。入力を確認して、もう一度保存してください。");
+      }
+    } finally {
+      attempt.busy = false;
+      if (activeEdit()) freezeForm(false);
+    }
   });
   paper.addEventListener("change", () => {
     try { localStorage.setItem(PAPER_KEY, paper.value); } catch {}

@@ -38,6 +38,7 @@ try {
     const req=route.request(),url=new URL(req.url()),name=url.searchParams.get("name");
     if (req.method() !== "GET") {
       if (["/api/lesson-records","/api/term-lesson-plans","/api/series-continuity-preview"].includes(url.pathname) && req.method()==="POST") return route.fallback();
+      if (url.pathname==="/api/student-chart-headings" && req.method()==="PUT") return route.fallback();
       writes.push([req.method(),url.pathname]);
       return route.abort();
     }
@@ -113,7 +114,7 @@ try {
   await expect(dialog).toBeVisible();
   await dialog.getByRole("textbox",{name:"タイトル",exact:true}).fill("学習レポート（テスト）");
   await dialog.getByRole("textbox",{name:"生徒名",exact:true}).fill("印刷用だけの名前");
-  await dialog.getByRole("button",{name:"反映"}).click();
+  await dialog.getByRole("button",{name:"保存"}).click();
   await expect(title).toHaveText("学習レポート（テスト）");
   await expect(name).toHaveText("印刷用だけの名前");
   await expect(ui.locator("#curriculum-print-name")).toHaveValue("印刷サンプル");
@@ -226,6 +227,48 @@ try {
   await ui.locator('#student-selector [data-student-index]').filter({hasText:primary}).click();
   await expect(name).toHaveText("印刷用だけの名前");
   await expect(title).toHaveText("学習レポート（テスト）");
+  const saved = await fixture.DB.prepare("SELECT title,print_name,revision,student_group,student_name FROM student_chart_headings").first();
+  assert.equal(saved.title,"学習レポート（テスト）");
+  assert.equal(saved.print_name,"印刷用だけの名前");
+  assert.equal(saved.student_name,primary);
+  assert.equal(saved.revision,1);
+  assert.equal(await fixture.DB.prepare("SELECT print_name FROM student_prefs WHERE name=?").bind(primary).first("print_name"),"印刷サンプル");
+
+  // A new browser context has no access to the first context's storage.
+  const otherCtx=await browser.newContext({viewport:{width,height:848},isMobile:resident,hasTouch:resident,reducedMotion:"reduce"});
+  await otherCtx.addInitScript(() => localStorage.setItem("works_session_token","qa"));
+  const otherPage=await otherCtx.newPage();
+  await otherPage.route("**/*",route=>new URL(route.request().url()).origin===fixture.base?route.fallback():route.abort());
+  await otherPage.goto(fixture.base+"/tutor/?"+new URLSearchParams({record_date:fixture.today,student_calendar:"qa",student_event:"a"}));
+  const otherUi=resident?otherPage.frameLocator("iframe:not([inert])"):otherPage;
+  const otherPanel=otherUi.locator("#student-chart-panel");
+  const otherDialog=otherPanel.getByRole("dialog",{name:"印刷用の見出しを編集"});
+  await expect(otherPanel.locator(".student-chart-title").first()).toHaveText("学習レポート（テスト）");
+  await expect(otherPanel.locator(".student-chart-name").first()).toHaveText("印刷用だけの名前");
+  await edit.click();
+  await dialog.getByRole("textbox",{name:"タイトル",exact:true}).fill("最初の端末のタイトル");
+  await otherPanel.getByRole("button",{name:"見出しを編集"}).click();
+  await otherDialog.getByRole("textbox",{name:"生徒名",exact:true}).fill("別端末で保存した氏名");
+  await otherDialog.getByRole("button",{name:"保存"}).click();
+  await expect(otherDialog).toBeHidden();
+  await dialog.getByRole("button",{name:"保存"}).click();
+  await expect(dialog.getByRole("status")).toContainText("別の端末の保存内容");
+  await expect(dialog.getByRole("textbox",{name:"タイトル",exact:true})).toHaveValue("最初の端末のタイトル");
+  await expect(dialog.getByRole("textbox",{name:"生徒名",exact:true})).toHaveValue("別端末で保存した氏名");
+  await dialog.getByRole("button",{name:"保存"}).click();
+  await expect(dialog).toBeHidden();
+  await expect(title).toHaveText("最初の端末のタイトル");
+  await expect(name).toHaveText("別端末で保存した氏名");
+  await edit.click();
+  await dialog.getByRole("textbox",{name:"タイトル",exact:true}).fill("");
+  await dialog.getByRole("textbox",{name:"生徒名",exact:true}).fill("");
+  await dialog.getByRole("button",{name:"保存"}).click();
+  await expect(title).toHaveText("生徒カルテ");
+  await expect(name).toHaveText("印刷サンプル");
+  await otherPage.reload();
+  await expect(otherPanel.locator(".student-chart-title").first()).toHaveText("生徒カルテ");
+  await expect(otherPanel.locator(".student-chart-name").first()).toHaveText("印刷サンプル");
+  await otherCtx.close();
   assert.deepEqual(writes,[]);
   assert.deepEqual(errors,[]);
   console.log(`PASS ${width}px: live chart preview and isolated heading edits; A4/A3 pagination and actual PDF; no stale student or writes.`);
