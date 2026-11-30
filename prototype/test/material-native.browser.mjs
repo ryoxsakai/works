@@ -13,7 +13,26 @@ const pdf=await f.upload('Document.pdf',Buffer.from('%PDF-1.4\n1 0 obj<</Type/Ca
 const clip=await page.evaluate(async()=>{const c=document.createElement('canvas');c.width=c.height=16;const stream=c.captureStream(10),r=new MediaRecorder(stream,{mimeType:'video/webm'}),chunks=[];r.ondataavailable=e=>chunks.push(e.data);const end=new Promise(resolve=>r.onstop=resolve);r.start();c.getContext('2d').fillRect(0,0,16,16);await new Promise(resolve=>setTimeout(resolve,300));r.stop();await end;stream.getTracks().forEach(t=>t.stop());return Array.from(new Uint8Array(await new Blob(chunks).arrayBuffer()));});const video=await f.upload('Clip.webm',Buffer.from(clip),null,'video/webm');
 await fresh('/material/');await ready();assert.equal(posts.length,0);await expect(q('material-folder-grid')).toContainText('Folder A');await q('material-search-input').fill('ROOT');await expect(q('material-file-count')).toHaveText('1件');await expect(file(two.id)).toBeVisible();await q('material-search-input').fill('');await page.locator('.page-current [data-material-tab=tags]').click();await expect(q('material-tags')).toContainText(/a1/i);await expect(q('material-tag-count')).toHaveText('1タグ');await q('material-tag-search').fill('Original');await expect(q('material-tags')).toContainText('Original.txt');await expect(q('material-tags')).not.toContainText('Root.txt');await page.locator('.page-current [data-material-tab=tree]').click();await q('material-tree-search-input').fill('a1');await expect(q('material-tree')).toContainText('Original.txt');await expect(q('material-tree')).toContainText('Root.txt');await q('material-tree').getByRole('button',{name:'このフォルダを開く',exact:true}).first().click();await expect(page).toHaveURL(new RegExp('/material/folders/'+a.id+'/'));await ready();await expect(file(one.id)).toBeVisible();await page.reload();await ready();await expect(q('material-breadcrumb')).toContainText('Folder A');
 await q('new-folder').click();await q('new-folder-name').fill('Created child');await q('new-folder-form').getByRole('button',{name:'作成',exact:true}).dblclick();await ready();await expect(q('new-folder-modal')).not.toBeVisible();assert.equal((await f.read()).folders.filter(r=>r.name==='Created child').length,1);assert.equal(posts.length,1);
-await file(one.id).getByRole('button',{name:'Original.txtの名前・教材コードを編集',exact:true}).click();await q('rename-material-name').fill('Renamed.txt');await q('material-code').fill('NEW');await q('rename-material-form').getByRole('button',{name:'保存',exact:true}).click();await ready();await expect(rename()).not.toBeVisible();assert.equal((await rowState(one.id)).material_code,'NEW');assert.equal(await(await f.bucket.get(one.object_key)).text(),'Original bytes\nline two');
+await file(one.id).getByRole('button',{name:'Original.txtの名前・教材コードを編集',exact:true}).click();
+// The dialog selects the name in the next animation frame. Wait for that focus
+// before typing so it cannot redirect a rapid synthetic fill of the code.
+await expect(q('rename-material-name')).toBeFocused();
+await q('rename-material-name').fill('Renamed.txt');
+await q('material-code').fill('NEW');
+await expect(q('rename-material-name')).toHaveValue('Renamed.txt');
+await expect(q('material-code')).toHaveValue('NEW');
+const renameAck=page.waitForResponse(response=>{
+ const request=response.request();
+ if(request.method()!=='POST'||new URL(response.url()).pathname!=='/api/material-library/guarded')return false;
+ const body=request.postDataJSON();
+ return body?.op==='file_update'&&body?.id===one.id;
+},{timeout:10_000});
+await q('rename-material-form').getByRole('button',{name:'保存',exact:true}).click();
+const renameResponse=await renameAck;
+assert.ok(renameResponse.ok());
+const renameWrite=renameResponse.request().postDataJSON();
+assert.deepEqual([renameWrite.name,renameWrite.material_code],['Renamed.txt','NEW']);
+await ready();await expect(rename()).not.toBeVisible();assert.equal((await rowState(one.id)).material_code,'NEW');assert.equal(await(await f.bucket.get(one.object_key)).text(),'Original bytes\nline two');
 await file(one.id).getByRole('button',{name:'Renamed.txtを閲覧',exact:true}).click();await expect(q('material-preview-body')).toHaveText('Original bytes\nline two');await q('material-preview-close').click();const downloaded=page.waitForEvent('download');await file(one.id).getByRole('button',{name:'Renamed.txtをダウンロード',exact:true}).click();const dl=await downloaded;assert.equal(await readFile(await dl.path(),'utf8'),'Original bytes\nline two');
 await file(one.id).getByRole('button',{name:'Renamed.txtの移動・並べ替え',exact:true}).click();await placement().locator('select').selectOption(b.id);await placement().getByRole('button',{name:'移動',exact:true}).click();await ready();assert.equal((await rowState(one.id)).folder_id,b.id);await expect(file(one.id)).toHaveCount(0);
 await fresh('/material/');await ready();await folder(a.id).getByRole('button',{name:'Folder Aの移動・並べ替え',exact:true}).click();assert.ok(!(await placement().locator('select option').allTextContents()).includes('Folder A / Child'));await placement().getByRole('button',{name:'下へ',exact:true}).click();await ready();const folders=(await f.read()).folders;assert.ok(folders.find(r=>r.id===b.id).sort_order<folders.find(r=>r.id===a.id).sort_order);
