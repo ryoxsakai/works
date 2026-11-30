@@ -458,7 +458,13 @@ let grammarBooks = [];
 
 // 問題文の記法: 改行はそのまま改行、[u]…[/u] は下線。 ( ) は手書き用の空欄。
 // 正誤問題では下線部に①②③…の番号を自動で振る。
-function formatQuestionText(text, numberUnderlines) {
+function formatQuestionText(text, numberUnderlines, grammar1000 = false) {
+  if (grammar1000) {
+    // Legacy single-line underline markup from this series. The common
+    // formatter escapes the text before introducing any markup.
+    text = text.replace(/(?<!_)__([^_\n]+)__(?!_)/g, (_, body) => '[[u:' + body + ']]');
+  }
+  const initials = grammar1000 ? /[（(](?:[ \t\u3000]+([a-zA-Z])[ \t\u3000]*|([a-zA-Z])[ \t\u3000]+)[)）]/g : /$^/g;
   let k = 0;
   return escapeHtml(text)
     .replace(/\[u\]([\s\S]*?)\[\/u\]|\[\[u(10|[1-9a-j])?:([\s\S]*?)\]\]/g, (_, original, number, marked) => {
@@ -470,6 +476,7 @@ function formatQuestionText(text, numberUnderlines) {
       return `<span class="u-seg">${label}<u>${original ?? marked}</u></span>`;
     })
     .replace(/\([ \t]*\)/g, '<span class="g-blank">(　　)</span>')
+    .replace(initials, (_, leading, trailing) => '<span class="g-blank g-initial-blank">( ' + (leading ?? trailing) + '\u3000)</span>')
     .replace(/\n/g, "<br>");
 }
 
@@ -666,13 +673,13 @@ function fixedOptionLabel(index, labels) {
   return explicit ? /^[a-z]$/i.test(explicit) ? `(${explicit})` : explicit : choiceLabel(index);
 }
 
-function fixedChoices(options, labels, showDefaultLabels = true) {
+function fixedChoices(options, labels, showDefaultLabels = true, grammar1000 = false) {
   const choices = h("div", "g-choices");
   if (options.some(choice => choice.length > 14)) choices.classList.add("is-long");
   else if (options.length >= 5) choices.classList.add("has-many");
   options.forEach((choice, i) => {
     const label = showDefaultLabels || labels ? escapeHtml(fixedOptionLabel(i, labels)) + " " : "";
-    choices.append(h("span", null, label + formatQuestionText(choice, false)));
+    choices.append(h("span", null, label + formatQuestionText(choice, false, grammar1000)));
   });
   return choices;
 }
@@ -681,15 +688,26 @@ function fixedPrintedNo(q) {
     escapeHtml(q.sourceLabel ?? String(q.no).padStart(3, "0")));
 }
 
-function fixedQuestion(q) {
+function fixedQuestion(q, grammar1000) {
   const plainKind = q.kind === "order" ? "order" : q.kind === "choice" ? "choice" : "fill";
   const item = h("div", `g-item g-${plainKind} fixed-question`);
-  item.append(fixedPrintedNo(q));
+  const no = fixedPrintedNo(q);
+  if (grammar1000 && /^[A-E]$/.test(q.questionType ?? "")) {
+    item.classList.add("fixed-question-tagged");
+    const label = h("div", "fixed-question-label");
+    const badge = h("span", "fixed-question-type", q.questionType);
+    badge.setAttribute("role", "img");
+    badge.setAttribute("aria-label", "問題種別 " + q.questionType);
+    label.append(badge, no);
+    item.append(label);
+  } else {
+    item.append(no);
+  }
   const col = h("div", "g-content");
-  if (q.stem) col.append(h("div", "g-question", formatQuestionText(q.stem, q.kind.startsWith("error_"))));
+  if (q.stem) col.append(h("div", "g-question", formatQuestionText(q.stem, q.kind.startsWith("error_"), grammar1000)));
   if (q.kind === "choice") {
     if (q.options.length) {
-      const choices = fixedChoices(q.options, q.optionLabels);
+      const choices = fixedChoices(q.options, q.optionLabels, true, grammar1000);
       if (q.combination) {
         choices.classList.add("is-combination");
         col.append(h("div", "fixed-combination-guide", "組み合わせを1つ選択（前の空所 / 後の空所）"));
@@ -725,6 +743,7 @@ function paginateFixed(bundle, { paper, orientation, series }, isAnswer) {
   const [title, edition] = FIXED_GRAMMAR_SERIES.get(series);
   const subtitle = [edition, bundle.unitTitle || `Test ${bundle.test}`].filter(Boolean).join(" ");
   const columnCount = orientation === "landscape" ? 2 : 1;
+  const grammar1000 = series === GRAMMAR_1000_KEY;
   let count = 0;
   let col = null;
   let cols = [];
@@ -750,21 +769,21 @@ function paginateFixed(bundle, { paper, orientation, series }, isAnswer) {
     heading.append(h("strong", null, escapeHtml(section.label || `大問 ${section.position}`)));
     if (!isAnswer) heading.append(h("p", null, escapeHtml(section.directions)));
     if (!isAnswer && section.context)
-      heading.append(h("div", "fixed-section-context", formatQuestionText(section.context, false)
+      heading.append(h("div", "fixed-section-context", formatQuestionText(section.context, false, grammar1000)
         .replace(/\[(\d{3,4})\]/g, '<span class="fixed-numbered-blank">[$1]</span>')));
     if (!isAnswer && section.sharedOptions?.length && section.sharedOptionsPlacement !== "after")
       heading.append(sharedBank(section));
     return heading;
   };
   const sharedBank = (section) => {
-    const choices = fixedChoices(section.sharedOptions, section.sharedOptionLabels, !bundle.unitTitle);
+    const choices = fixedChoices(section.sharedOptions, section.sharedOptionLabels, !bundle.unitTitle, grammar1000);
     choices.classList.add("fixed-shared-options");
     return choices;
   };
   for (const sec of bundle.sections) {
     for (const [i, sourceQuestion] of sec.questions.entries()) {
       const question = combineJGrammarBChoices(series, sourceQuestion);
-      const row = isAnswer ? fixedAnswer(question, sec) : fixedQuestion(question);
+      const row = isAnswer ? fixedAnswer(question, sec) : fixedQuestion(question, grammar1000);
       const bankAfter = !isAnswer && i === sec.questions.length - 1 &&
         sec.sharedOptionsPlacement === "after" && sec.sharedOptions?.length ? sharedBank(sec) : null;
       if (!col) nextColumn();

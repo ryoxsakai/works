@@ -27,7 +27,8 @@ export async function readTextGrammarTest(env, seriesKey, number) {
      WHERE series_key = ? AND test_no = ? AND ready = 1
   `).bind(seriesKey, number).first();
   if (!test) return null;
-  const withContext = contextualSeries.has(seriesKey) || seriesKey === GRAMMAR_1000_KEY;
+  const hasQuestionTypes = seriesKey === GRAMMAR_1000_KEY;
+  const withContext = contextualSeries.has(seriesKey) || hasQuestionTypes;
   const { results } = await env.DB.prepare(`
     SELECT s.position AS section_position, s.directions,
            q.position, q.source_no, q.kind, q.stem, q.options,
@@ -35,10 +36,12 @@ export async function readTextGrammarTest(env, seriesKey, number) {
            ${withContext ? ", c.label AS section_label, c.context AS section_context" : ""}
            ${withContext && !withFormat ? ", c.options AS shared_options" : ""}
            ${withFormat ? ", sformat.source_heading, sformat.shared_options, sformat.shared_option_labels, sformat.shared_placement, qformat.source_label, qformat.option_labels, qformat.answer_labels" : ""}
+           ${hasQuestionTypes ? ", qt.question_type" : ""}
       FROM fixed_grammar_sections s
       LEFT JOIN fixed_grammar_questions q ON q.section_id = s.id AND q.test_id = s.test_id
       ${withContext ? "LEFT JOIN fixed_grammar_section_context c ON c.section_id = s.id" : ""}
       ${withFormat ? "LEFT JOIN fixed_grammar_section_format sformat ON sformat.section_id = s.id LEFT JOIN fixed_grammar_question_format qformat ON qformat.question_id = q.id" : ""}
+      ${hasQuestionTypes ? "LEFT JOIN fixed_grammar_question_types qt ON qt.question_id = q.id" : ""}
      WHERE s.test_id = ?
      ORDER BY s.position, q.position
   `).bind(test.id).all();
@@ -89,6 +92,7 @@ export async function readTextGrammarTest(env, seriesKey, number) {
       no:row.source_no, kind:row.kind, stem:optionsOnly ? "" : row.stem, options,
       answerLabel:row.answer_label, answer:row.answer_text, explanation:row.explanation,
       ...(withFormat ? {sourceLabel:row.source_label} : {}),
+      ...(hasQuestionTypes && /^[A-E]$/.test(row.question_type ?? "") ? {questionType:row.question_type} : {}),
       ...(optionLabels ? {optionLabels} : {}),
       ...(answerLabels ? {answerLabels} : {}),
     });
