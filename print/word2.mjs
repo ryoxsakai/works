@@ -212,7 +212,7 @@ function lastMinuteAnswers(body, data) {
       value += `　${data.bank.find(({ label }) => label === row.answer).text}`;
       detail ||= row.term;
     } else if (row.kind === "gloss") detail ||= row.focus;
-    const answer = answerCell(NUMBERS[row.number - 1], value, detail);
+    const answer = answerCell(NUMBERS[row.number - 1], value, row.translations ? "" : detail);
     if (row.kind === "pair" && row.senses?.length === 3) {
       const list = node("div", "w2-lm-senses");
       row.senses.forEach((sense, i) => {
@@ -222,7 +222,17 @@ function lastMinuteAnswers(body, data) {
       });
       const content = answer.querySelector(".w2-text");
       content.insertBefore(list, content.querySelector(".w2-note"));
-      if (row.thirdNote) content.append(node("div", "w2-note w2-lm-third-note", `③ ${row.thirdNote}`));
+      if (row.translations?.length === 3) {
+        const translations = node("div", "w2-note w2-lm-translations");
+        row.translations.forEach((translation, i) => {
+          const line = node("div", "w2-lm-translation");
+          line.append(node("span", "w2-lm-translation-label", NUMBERS[i]), node("span", "", translation));
+          translations.append(line);
+        });
+        content.append(translations);
+      } else if (row.thirdNote) {
+        content.append(node("div", "w2-note w2-lm-third-note", `③ ${row.thirdNote}`));
+      }
     }
     return answer;
   };
