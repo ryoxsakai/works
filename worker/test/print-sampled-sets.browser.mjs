@@ -74,6 +74,19 @@ try {
   const wordSet = () => word.getByRole("radio",{name:"セクションごとに1セット"});
   const grammarSet = () => grammar.getByRole("radio",{name:"単元ごとに1セット"});
 
+  const setHeaderText = async (title, name) => {
+    await sheets.nth(1).locator('.sheet-edit-title').press('Enter');
+    const dialog=service.getByRole('dialog',{name:'印刷文字を編集'});
+    await expect(dialog).toContainText('プレビュー内の全2セットに適用します。');
+    await dialog.getByLabel('テスト名',{exact:true}).fill(title);
+    await dialog.getByLabel('生徒名',{exact:true}).fill(name);
+    await dialog.getByRole('button',{name:'適用',exact:true}).click();
+    await expect(print).toBeEnabled();
+    await expect(sheets.locator('.sheet-edit-title')).toHaveText(Array(4).fill(title));
+    await expect(sheets.locator('.sf-name > b')).toHaveText([name,name]);
+    await expect(sheets.locator('.sheet-compact-name')).toHaveText(Array(2).fill('氏名：'+name));
+  };
+
   await expect(print).toBeEnabled();
   await expect(wordSet()).toBeHidden();
   await word.getByRole("radio",{name:"セクション選択"}).check();
@@ -103,15 +116,18 @@ try {
   await word.locator('[name="count"]').fill("60");
   await expect(meta).toHaveText("A4横・2セット・計75問（問題＋解答）");
   assert.equal(await service.locator(".sheet.sheet-landscape").count(),4);
+  await setHeaderText("単語Ⅰ一括", "サンプル生徒");
   await printPdf({pages:4,size:a4wide});
   await page.reload();
   await expect(wordSet()).toBeChecked();
   await expect(meta).toHaveText("A4横・2セット・計75問（問題＋解答）");
+  await expect(sheets.locator(".sheet-edit-title")).toHaveText(Array(4).fill("単語Ⅰ一括"));
   await word.getByRole("radio",{name:"番号で範囲指定"}).check();
   await expect(wordSet()).toBeHidden();
   await word.locator('[name="from"]').fill("201");
   await word.locator('[name="to"]').fill("215");
   await expect(meta).toHaveText("A4縦・15問（問題＋解答）");
+  await expect(sheets.locator(".sheet-edit-title")).toHaveText(["単語例","単語例"]);
   await expect(sheets).toHaveCount(2);
 
   await service.getByRole("button",{name:"文法Ⅰ",exact:true}).click();
@@ -133,10 +149,12 @@ try {
     const answers=await sheets.nth(i+2).locator(".g-answer").allTextContents();
     assert.deepEqual(answers.map(s=>s.match(/解答-\d+-\d+/)[0].slice(3)),ids);
   }
+  await setHeaderText("文法Ⅰ一括", "サンプル生徒");
   await printPdf({pages:4,size:a4tall});
   await grammar.locator('[name="paper"]').selectOption("A3");
   await expect(meta).toHaveText("A3横・2セット・計5題（問題＋解答）");
   await expect(sheets.locator(".sampled-grammar-columns")).toHaveCount(4);
+  await expect(sheets.locator(".sheet-edit-title")).toHaveText(Array(4).fill("文法Ⅰ一括"));
   await printPdf({pages:4,size:a3wide});
   await page.reload();
   await expect(grammarSet()).toBeChecked();
