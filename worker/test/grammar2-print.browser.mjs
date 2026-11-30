@@ -409,7 +409,9 @@ try {
           assert.ok(await page.locator('.fixed-question .g-content').evaluateAll(es=>es.every(e=>e.scrollWidth<=e.clientWidth+1)),no+' horizontal fit');
           if (width===1280 && (paperOut || no==='01')) {
             const count=await page.locator('.sheet-frame').count();
+            await page.emulateMedia({media:'print'});
             const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path:paperOut && `${paperOut}/${series}-${no}-${selectedPaper}.pdf`})).toString('latin1');
+            await page.emulateMedia({media:'screen'});
             assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,count,no+' print page count');
           }
         };
