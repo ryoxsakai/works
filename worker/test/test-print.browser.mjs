@@ -76,6 +76,39 @@ async function checkMeaning(page, answer = false) {
   assert.ok(measurement.lineBoxes.every(([top,bottom,left,right])=>top>=measurement.box.top-0.5&&bottom<=measurement.box.bottom+0.5&&left>=measurement.box.left-0.5&&right<=measurement.box.right+0.5),JSON.stringify(measurement));
   assert.ok(measurement.font<shortFont&&shortFont>11,JSON.stringify({measurement,shortFont}));
 }
+const savedSampleTitle = "<b>準備用</b>・" + "英語冬期特別確認テスト".repeat(3);
+const savedSampleName = "テスト専用 生徒名" + "氏名確認".repeat(4);
+async function checkSheetText(service, openBy = 'dblclick') {
+  const preview = service.locator('#preview');
+  const edit = service.getByRole('button',{name:'印刷文字を編集',exact:true});
+  const print = service.getByRole('button',{name:'印刷',exact:true});
+  const titles = preview.locator('.sheet-edit-title');
+  const name = preview.locator('.sf-name > b');
+  const dialog = service.getByRole('dialog',{name:'印刷文字を編集'});
+  await expect(edit).toBeEnabled();
+  if(openBy === 'button') await edit.click();
+  else if(openBy === 'keyboard') await titles.first().press('Enter');
+  else await titles.first().dblclick();
+  await expect(dialog.getByLabel('テスト名')).toBeFocused();
+  await dialog.getByLabel('テスト名').fill(savedSampleTitle);
+  await dialog.getByRole('button',{name:'適用',exact:true}).click();
+  await expect(print).toBeEnabled();
+  assert.ok((await titles.allTextContents()).every(t => t === savedSampleTitle));
+  await expect(titles.locator('b')).toHaveCount(0);
+  await name.dblclick();
+  await expect(dialog.getByLabel('生徒名')).toBeFocused();
+  await dialog.getByLabel('生徒名').fill(savedSampleName);
+  await dialog.getByRole('button',{name:'適用',exact:true}).click();
+  await expect(print).toBeEnabled();
+  await expect(name).toHaveText(savedSampleName);
+  await expect(name).toHaveCount(1);
+  assert.ok(await preview.locator('.sheet-edit-fit').evaluateAll(els=>els.every(el=>{
+    const width=el.getBoundingClientRect();
+    const text=el.firstElementChild.getBoundingClientRect();
+    return text.left>=width.left-1 && text.right<=width.right+1 && text.bottom<=width.bottom+1;
+  })));
+}
+
 try {
   for (const width of [320,390,1280]) {
     const resident = width <= 730;
@@ -348,6 +381,12 @@ try {
       assert.equal([...a3.matchAll(/\/Type \/Page\b/g)].length,2);
       assert.match(a3,/\/MediaBox \[0 0 119[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
       await expect(printOutput).toHaveCount(0);
+      await checkSheetText(service, 'button');
+      await print.click();
+      await expect(printOutput.locator('.sheet-edit-title').first()).toHaveText(savedSampleTitle);
+      await expect(printOutput.locator('.sf-name > b')).toHaveText(savedSampleName);
+      const customA3=Buffer.from(await page.pdf({preferCSSPageSize:true,path:new URL('resident-custom-a3.pdf',out).pathname})).toString('latin1');
+      assert.match(customA3,/\/MediaBox \[0 0 119[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
       page.once('dialog', dialog => dialog.accept());
       await service.getByRole('button',{name:'ログアウト',exact:true}).click();
       await expect(page.getByRole('button',{name:'Googleでログイン',exact:true})).toBeVisible();
@@ -457,6 +496,31 @@ try {
       assert.equal([...word2.matchAll(/\/Type \/Page\b/g)].length,2);
       assert.match(word2,/\/MediaBox \[0 0 59[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
       await page.emulateMedia({media:'screen'});
+      await checkSheetText(service);
+      await page.reload();
+      await expect(frames.first().locator('.sheet-edit-title')).toHaveText(savedSampleTitle);
+      await expect(frames.locator('.sf-name > b')).toHaveText(savedSampleName);
+      await word2Form.locator('[name="withAnswer"]').uncheck();
+      await expect(frames).toHaveCount(1);
+      await expect(frames.first().locator('.sheet-edit-title')).toHaveText(savedSampleTitle);
+      await word2Form.locator('[name="range"]').selectOption('09');
+      await expect(frames.first().locator('.sheet-edit-title')).toHaveText('鉄壁');
+      await expect(frames.locator('.sf-name > b')).toHaveText('');
+      await word2Form.locator('[name="range"]').selectOption('10');
+      await expect(frames.first().locator('.sheet-edit-title')).toHaveText(savedSampleTitle);
+      await expect(frames.locator('.sf-name > b')).toHaveText(savedSampleName);
+      await page.getByRole('button',{name:'印刷文字を編集',exact:true}).click();
+      await page.getByRole('dialog').getByRole('button',{name:'既定に戻す',exact:true}).click();
+      await expect(frames.first().locator('.sheet-edit-title')).toHaveText('鉄壁');
+      await expect(frames.locator('.sf-name > b')).toBeEmpty();
+      assert.equal(await page.evaluate(()=>localStorage.getItem('works_print_sheet_text:teacher@example.invalid')),null);
+      await page.getByRole('button',{name:'単語Ⅰ',exact:true}).click();
+      await checkSheetText(service,'keyboard');
+      await page.getByRole('button',{name:'文法Ⅰ',exact:true}).click();
+      await page.getByRole('button',{name:'すべて選択／解除'}).click();
+      await checkSheetText(service);
+      await page.getByRole('button',{name:'文法Ⅱ',exact:true}).click();
+      await checkSheetText(service);
       assert.deepEqual(errors,[]);
     }
     assert.ok(wordTargets.every(target=>target === "head"), JSON.stringify(wordTargets));

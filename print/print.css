@@ -236,6 +236,55 @@
   color: #444444;
 }
 
+/* Personalized text keeps the shared header/field height in preview and print. */
+.sheet-title h1.has-custom-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  min-height: 1.25em;
+}
+.sheet-head:has(.has-custom-title) .sheet-title { flex: 1; }
+.sheet-edit-fit { min-width: 0; }
+.sheet-edit-fit > span {
+  display: inline-block;
+  width: max-content;
+  white-space: pre;
+  transform-origin: left center;
+}
+.sf-name > b[data-sheet-edit] { justify-content: flex-start; }
+.sf-name > b.sheet-edit-fit > span { flex: none; }
+
+@media screen {
+  .sheet [data-sheet-edit] { cursor: text; }
+  .sheet [data-sheet-edit]:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+  .preview-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.35rem; }
+  .sheet-text-dialog {
+    width: min(29rem, calc(100% - 1.5rem));
+    max-height: calc(100% - 1.5rem);
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--works-radius);
+    color: var(--fg);
+    background: var(--bg);
+  }
+  .sheet-text-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+  .sheet-text-dialog form { display: grid; gap: 0.6rem; }
+  .sheet-text-dialog h2, .sheet-text-dialog p { margin: 0; }
+  .sheet-text-dialog h2 { font-size: 1.08rem; }
+  .sheet-text-dialog p { font-size: 0.85rem; }
+  .sheet-text-dialog input {
+    width: 100%;
+    min-height: 2.5rem;
+    padding: 0.45rem 0.65rem;
+    font: inherit;
+    font-size: max(1rem, 16px);
+    color: inherit;
+    background: var(--bg-hover);
+    border: 1px solid var(--border);
+    border-radius: 0.4rem;
+  }
+}
+
 .answer-badge {
   display: inline-block;
   margin-left: 2mm;

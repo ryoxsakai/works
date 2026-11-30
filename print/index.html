@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&amp;display=swap" />
   <link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-9396673" />
   <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
-  <link rel="stylesheet" href="/print/print.css?v=grammar1000-format-1" />
+  <link rel="stylesheet" href="/print/print.css?v=sheet-text-edit-1" />
   <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
   <style id="page-size-style">@page { size: A4 portrait; margin: 0; }</style>
 </head>
@@ -164,13 +164,32 @@
       <div class="preview-panel">
         <div class="panel-header">
           <div><h2 class="works-service-heading-label">印刷プレビュー</h2><p id="preview-meta" class="preview-meta"></p></div>
-          <button type="button" id="print-btn" class="works-heading-action works-heading-action--accent print-btn" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 8V3h12v5M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11h1"/></svg>印刷</button>
+          <div class="preview-actions">
+            <button type="button" id="edit-sheet-text" class="works-heading-action" disabled>印刷文字を編集</button>
+            <button type="button" id="print-btn" class="works-heading-action works-heading-action--accent print-btn" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 8V3h12v5M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11h1"/></svg>印刷</button>
+          </div>
         </div>
         <div id="preview" class="preview" aria-live="polite"></div>
       </div>
     </section>
   </main>
 
-  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=grammar1000-format-1"></script>
+  <dialog id="sheet-text-dialog" class="sheet-text-dialog" aria-labelledby="sheet-text-heading">
+    <form>
+      <h2 id="sheet-text-heading">印刷文字を編集</h2>
+      <p id="sheet-text-help">このテストだけに適用し、このブラウザーに保存します。空欄で元のタイトル・空の氏名欄に戻ります。</p>
+      <label for="sheet-text-title">テスト名</label>
+      <input id="sheet-text-title" type="text" maxlength="48" autocomplete="off" aria-describedby="sheet-text-help" />
+      <label for="sheet-text-name">生徒名</label>
+      <input id="sheet-text-name" type="text" maxlength="28" autocomplete="off" aria-describedby="sheet-text-help" />
+      <div class="preview-actions">
+        <button type="button" id="sheet-text-reset" class="works-heading-action">既定に戻す</button>
+        <button type="button" id="sheet-text-cancel" class="works-heading-action">キャンセル</button>
+        <button type="submit" class="works-heading-action works-heading-action--accent">適用</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=sheet-text-edit-1"></script>
 </body>
 </html>

@@ -13,6 +13,7 @@ import {
 
 const API_BASE = "/api";
 const STATE_KEY = "works_print_state";
+const SHEET_TEXT_KEY = "works_print_sheet_text";
 const ROWS_PER_COLUMN = 25;
 const WORD_MAX = 100;
 const GRAMMAR_MAX = 100;
@@ -45,6 +46,10 @@ const els = {
   grammar2Form: document.querySelector('[data-mode-panel="grammar2"]'),
   preview: document.querySelector("#preview"),
   previewMeta: document.querySelector("#preview-meta"),
+  editSheetText: document.querySelector("#edit-sheet-text"),
+  sheetTextDialog: document.querySelector("#sheet-text-dialog"),
+  sheetTextTitle: document.querySelector("#sheet-text-title"),
+  sheetTextName: document.querySelector("#sheet-text-name"),
   printBtn: document.querySelector("#print-btn"),
   pageSizeStyle: document.querySelector("#page-size-style"),
 };
@@ -182,11 +187,146 @@ function setPageOrientation(orientation, size = "A4") {
   els.pageSizeStyle.textContent = `@page { size: ${size} ${orientation}; margin: 0; }`;
 }
 
+// 出題条件だけを識別子にする。用紙・解答の有無・シャッフルでは編集内容を失わない。
+let sheetTextAccount = "";
+const sheetTextFallback = new Map();
+let activeSheetText = null;
+let sheetTextEdit = null;
+
+function beginSheetText(identity, title) {
+  const key = JSON.stringify(identity);
+  let saved = sheetTextFallback.get(key);
+  if (!saved && sheetTextAccount) {
+    try {
+      const entries = JSON.parse(localStorage.getItem(sheetTextAccount) || "{}");
+      saved = entries?.[key];
+    } catch { /* localStorage unavailable */ }
+  }
+  activeSheetText = {
+    key, title,
+    values: { title: normalizeSheetText(saved?.title, 48), name: normalizeSheetText(saved?.name, 28) },
+  };
+}
+
+function normalizeSheetText(value, limit) {
+  if (typeof value !== "string") return "";
+  return Array.from(value.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim()).slice(0, limit).join("");
+}
+
+function rememberSheetText(key, values) {
+  sheetTextFallback.delete(key);
+  sheetTextFallback.set(key, values);
+  if (sheetTextFallback.size > 100) sheetTextFallback.delete(sheetTextFallback.keys().next().value);
+  if (!sheetTextAccount) return;
+  try {
+    const parsed = JSON.parse(localStorage.getItem(sheetTextAccount) || "{}");
+    const entries = new Map(Object.entries(parsed ?? {}));
+    entries.delete(key);
+    if (values.title || values.name) entries.set(key, values);
+    while (entries.size > 100) entries.delete(entries.keys().next().value);
+    if (entries.size) localStorage.setItem(sheetTextAccount, JSON.stringify(Object.fromEntries(entries)));
+    else localStorage.removeItem(sheetTextAccount);
+  } catch { /* keep the value for this visit if storage is unavailable */ }
+}
+
+function sheetEditable(node, field, label) {
+  node.dataset.sheetEdit = field;
+  node.tabIndex = 0;
+  node.setAttribute("role", "button");
+  node.setAttribute("aria-label", label);
+  node.title = "ダブルクリックで編集";
+  return node;
+}
+
+function fitSheetText() {
+  for (const value of els.preview.querySelectorAll(".sheet-edit-fit")) {
+    const text = value.firstElementChild;
+    if (!text) continue;
+    text.style.removeProperty("font-size");
+    text.style.removeProperty("transform");
+    const style = getComputedStyle(value);
+    const available = value.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
+    const length = text.offsetWidth;
+    if (!available || length <= available) continue;
+    const minimum = value.dataset.sheetEdit === "title" ? 12 : 9;
+    text.style.fontSize = `${Math.max(minimum, parseFloat(getComputedStyle(text).fontSize) * available / length)}px`;
+    if (text.offsetWidth > available) text.style.transform = `scaleX(${available / text.offsetWidth})`;
+  }
+}
+
+function openSheetText(field, trigger) {
+  if (!activeSheetText || els.printBtn.disabled || els.sheetTextDialog.open) return;
+  sheetTextEdit = { key: activeSheetText.key, trigger };
+  els.sheetTextTitle.placeholder = activeSheetText.title;
+  els.sheetTextTitle.value = activeSheetText.values.title;
+  els.sheetTextName.value = activeSheetText.values.name;
+  els.sheetTextDialog.showModal();
+  const input = field === "name" ? els.sheetTextName : els.sheetTextTitle;
+  input.focus();
+  input.select();
+}
+
+els.editSheetText.addEventListener("click", () => openSheetText("title", els.editSheetText));
+els.preview.addEventListener("dblclick", (event) => {
+  const node = event.target.closest("[data-sheet-edit]");
+  if (!node) return;
+  event.preventDefault();
+  window.getSelection()?.removeAllRanges();
+  openSheetText(node.dataset.sheetEdit, node);
+});
+els.preview.addEventListener("keydown", (event) => {
+  const node = event.target.closest("[data-sheet-edit]");
+  if (!node || !["Enter", " "].includes(event.key)) return;
+  event.preventDefault();
+  openSheetText(node.dataset.sheetEdit, node);
+});
+els.sheetTextDialog.querySelector("#sheet-text-reset").addEventListener("click", () => {
+  els.sheetTextTitle.value = "";
+  els.sheetTextName.value = "";
+  els.sheetTextDialog.querySelector("form").requestSubmit();
+});
+els.sheetTextDialog.querySelector("#sheet-text-cancel").addEventListener("click", () => els.sheetTextDialog.close());
+els.sheetTextDialog.addEventListener("close", () => {
+  if (sheetTextEdit?.trigger.isConnected) sheetTextEdit.trigger.focus();
+  sheetTextEdit = null;
+});
+els.sheetTextDialog.querySelector("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!sheetTextEdit || activeSheetText?.key !== sheetTextEdit.key || els.printBtn.disabled) {
+    els.sheetTextDialog.close();
+    return;
+  }
+  const key = sheetTextEdit.key;
+  const field = sheetTextEdit.trigger.dataset.sheetEdit;
+  const title = normalizeSheetText(els.sheetTextTitle.value, 48);
+  const name = normalizeSheetText(els.sheetTextName.value, 28);
+  rememberSheetText(key, { title: title === activeSheetText.title ? "" : title, name });
+  els.sheetTextDialog.close();
+  await render();
+  if (activeSheetText?.key === key && !els.printBtn.disabled) {
+    (field ? els.preview.querySelector(`[data-sheet-edit="${field}"]`) : els.editSheetText)?.focus();
+  }
+});
+
 // 1枚目のヘッダー: 左上に教材名、右上に実施日・クラス・氏名・得点の記入欄
 function sheetHeader({ title, subtitle, total, isAnswer, continued }) {
   const head = h("header", "sheet-head");
   const titleBox = h("div", "sheet-title");
-  titleBox.append(h("h1", null, escapeHtml(title) + (isAnswer ? ' <span class="answer-badge">解答</span>' : "")));
+  const heading = h("h1");
+  const customTitle = activeSheetText?.values.title;
+  const titleText = sheetEditable(h("span", "sheet-edit-title"), "title", `テスト名を編集：${customTitle || title}`);
+  if (customTitle) {
+    heading.classList.add("has-custom-title");
+    titleText.classList.add("sheet-edit-fit");
+    const text = h("span");
+    text.textContent = customTitle;
+    titleText.append(text);
+  } else {
+    titleText.textContent = title;
+  }
+  heading.append(titleText);
+  if (isAnswer) heading.append(" ", h("span", "answer-badge", "解答"));
+  titleBox.append(heading);
   if (subtitle) titleBox.append(h("p", null, escapeHtml(subtitle)));
   head.append(titleBox);
 
@@ -205,6 +345,15 @@ function sheetHeader({ title, subtitle, total, isAnswer, continued }) {
          <div class="sf sf-score"><span>得点</span><b><i></i>/ ${total}</b></div>`
       )
     );
+    const field = sheetEditable(head.querySelector(".sf-name > b"), "name", "生徒名を編集");
+    const name = activeSheetText?.values.name;
+    if (name) {
+      field.classList.add("sheet-edit-fit");
+      field.setAttribute("aria-label", `生徒名を編集：${name}`);
+      const text = h("span");
+      text.textContent = name;
+      field.append(text);
+    }
   }
   return head;
 }
@@ -226,6 +375,7 @@ function mountSheet(sheet) {
 }
 
 function fitPreview() {
+  fitSheetText();
   const frames = els.preview.querySelectorAll(".sheet-frame");
   const style = getComputedStyle(els.preview);
   const available = Math.max(1, els.preview.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
@@ -271,6 +421,7 @@ function renderEmpty(message) {
   els.preview.append(h("p", "preview-empty", escapeHtml(message)));
   els.previewMeta.textContent = "";
   els.printBtn.disabled = true;
+  els.editSheetText.disabled = true;
 }
 
 // --- 単語Ⅰ ---
@@ -434,6 +585,7 @@ async function renderWord(isCurrent) {
     (questions.length < n ? "（範囲内の件数が出題数より少ないため、全件を出題）" : "");
   if (questions.length === 0) return renderEmpty("指定の範囲に該当する単語がありません。");
 
+  beginSheetText(["word1", String(book.id), bySections ? [...s.sections].sort((a, b) => a - b) : [from, to], bySections, s.direction, n], book.name);
   const rangeLabel = bySections ? sectionLabel(s.sections) : `No.${from}〜${to}`;
   const { orientation } = wordLayout(questions.length);
   setPageOrientation(orientation);
@@ -450,6 +602,7 @@ async function renderWord(isCurrent) {
   fitPreview();
   els.previewMeta.textContent = `A4${orientation === "portrait" ? "縦" : "横"}・${questions.length}問（${s.withAnswer ? "問題＋解答" : "問題のみ"}）`;
   els.printBtn.disabled = false;
+  els.editSheetText.disabled = false;
 }
 
 // --- 文法Ⅰ ---
@@ -608,6 +761,7 @@ async function renderGrammar(isCurrent) {
     (questions.length < n ? "（題数が出題数より少ないため、全題を出題）" : "");
   if (questions.length === 0) return renderEmpty("選択した単元に問題がありません。");
 
+  beginSheetText(["grammar1", String(book.id), [...s.units].map(String).sort(), n], book.name);
   const unitNames = book.units.filter((u) => s.units.includes(String(u.id))).map((u) => u.name);
   const subtitle = `${unitNames.join("・")}　${questions.length}題`;
   const { paper } = s;
@@ -641,6 +795,7 @@ async function renderGrammar(isCurrent) {
   fitPreview();
   els.previewMeta.textContent = `${paper}${orientation === "landscape" ? "横" : "縦"}・${questions.length}題（${s.withAnswer ? "問題＋解答" : "問題のみ"}）`;
   els.printBtn.disabled = false;
+  els.editSheetText.disabled = false;
 }
 
 // --- 文法Ⅱ: DBから固定された大問構成・問題・解答・解説を印刷 ---
@@ -824,6 +979,7 @@ async function renderGrammar2(isCurrent) {
     throw new Error("テストデータが不完全です。");
   }
   currentFixedBundle = { path, bundle };
+  beginSheetText(["grammar2", series, test], FIXED_GRAMMAR_SERIES.get(series)[0]);
   const orientation = paper === "A3" ? "landscape" : "portrait";
   const layout = { paper, orientation, series };
   setPageOrientation(orientation, paper);
@@ -833,6 +989,7 @@ async function renderGrammar2(isCurrent) {
   fitPreview();
   els.previewMeta.textContent = `${paper}${orientation === "landscape" ? "横" : "縦"}・${bundle.count}題（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
   els.printBtn.disabled = false;
+  els.editSheetText.disabled = false;
 }
 
 // --- フォームと状態の同期 ---
@@ -878,6 +1035,7 @@ async function renderWord2(isCurrent) {
   setPageOrientation("portrait", "A4");
   els.preview.replaceChildren();
   const { title, edition } = WORD2_BOOKS[book];
+  beginSheetText(["word2", book, range], title);
   const rangeLabel = word2Ranges(book).find(({ value }) => value === range).label;
   const subtitle = [edition, rangeLabel].filter(Boolean).join(" ");
   for (const isAnswer of withAnswer ? [false, true] : [false]) {
@@ -888,13 +1046,16 @@ async function renderWord2(isCurrent) {
   fitPreview();
   els.previewMeta.textContent = `A4縦・${WORD2_QUESTION_COUNT}問（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
   els.printBtn.disabled = false;
+  els.editSheetText.disabled = false;
 }
 
 const initErrors = { word1: null, grammar1: null };
 let renderToken = 0;
 async function render() {
   const token = ++renderToken;
+  activeSheetText = null;
   els.printBtn.disabled = true;
+  els.editSheetText.disabled = true;
   // API応答を待つ間に条件が変わった場合、古い応答でプレビューを上書きしない
   const isCurrent = () => token === renderToken;
   try {
@@ -917,6 +1078,7 @@ function scheduleRender() {
   clearTimeout(renderTimer);
   ++renderToken;
   els.printBtn.disabled = true;
+  els.editSheetText.disabled = true;
   renderTimer = setTimeout(render, 250);
 }
 
@@ -1019,14 +1181,19 @@ document.querySelectorAll(".reshuffle-btn").forEach((btn) => {
 // クリックハンドラ内で同期的に呼ぶ(tutorと同じ方針)。
 els.printBtn.addEventListener("click", () => {
   try {
-    printCurrentSheets(els.preview, els.pageSizeStyle, fitWordSheets);
+    printCurrentSheets(els.preview, els.pageSizeStyle, fitPrintableText);
   } catch (err) {
     showError(err);
   }
 });
 
-window.addEventListener("beforeprint", fitWordSheets);
-connectResidentPrint(els.preview, els.pageSizeStyle, fitWordSheets, () => !els.printBtn.disabled);
+function fitPrintableText() {
+  fitWordSheets();
+  fitSheetText();
+}
+window.addEventListener("beforeprint", fitPrintableText);
+connectResidentPrint(els.preview, els.pageSizeStyle, fitPrintableText, () => !els.printBtn.disabled);
+if (document.fonts?.status === "loading") void document.fonts.ready.then(fitSheetText);
 
 let resizeTimer = null;
 window.addEventListener("resize", () => {
@@ -1054,6 +1221,16 @@ els.signOutBtn.addEventListener("click", async () => {
 
 watchAuth({
   onSignedIn: async (user) => {
+    const account = user.email?.trim().toLowerCase();
+    const key = account ? `${SHEET_TEXT_KEY}:${account}` : "";
+    if (sheetTextAccount !== key) {
+      ++renderToken;
+      if (els.sheetTextDialog.open) els.sheetTextDialog.close();
+      sheetTextFallback.clear();
+      activeSheetText = null;
+      renderEmpty("読み込み中…");
+    }
+    sheetTextAccount = key;
     els.signedOut.hidden = true;
     els.signedIn.hidden = false;
     els.userBar.hidden = false;
@@ -1068,8 +1245,13 @@ watchAuth({
     document.body.dataset.serviceReady = "true";
   },
   onSignedOut: (message) => {
+    if (els.sheetTextDialog.open) els.sheetTextDialog.close();
+    sheetTextAccount = "";
+    sheetTextFallback.clear();
+    activeSheetText = null;
     currentFixedBundle = null;
     ++renderToken;
+    renderEmpty("");
     els.signedOut.hidden = false;
     els.signedIn.hidden = true;
     els.userBar.hidden = true;
