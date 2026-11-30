@@ -31,8 +31,8 @@ function sample(test, series = basicKey) {
       version:2,title:GRAMMAR_1000_TITLE,unitTitle:GRAMMAR_1000_UNITS.get(test),test,count:2,
       sections:[{position:1,label:'Vocabulary Review',directions:'共通語群',context:'[999] and [1000].',sharedOptions:['one','two'],
         sharedOptionLabels:['①','②'],sharedOptionsPlacement:'after',questions:[
-        {no:1,sourceLabel:'999',kind:'choice',stem:'(A) Choose ( ).',options:[],answerLabel:1,answer:'one',explanation:'語法。'},
-        {no:2,sourceLabel:'1000',kind:'choice',stem:'(B) Select ( ).',options:[],answerLabel:2,answer:'two',explanation:'語法。'},
+        {no:1,sourceLabel:'999',kind:'choice',stem:'(A ) Choose __one__ and keep a(n) option.',questionType:'A',options:[],answerLabel:1,answer:'one',explanation:'語法。'},
+        {no:2,sourceLabel:'1000',kind:'choice',stem:'(B) Select [[ub:two]] and ( c ).',options:[],answerLabel:2,answer:'two',explanation:'語法。'},
       ]}],
     };
   }
@@ -365,6 +365,21 @@ try {
       await expect(page.locator('.fixed-shared-options span')).toHaveText(['① one','② two']);
       await expect(page.locator('.fixed-question .g-no')).toHaveText(['999','1000']);
       await expect(page.locator('.fixed-numbered-blank')).toHaveText(['[999]','[1000]']);
+      for (const size of ['A4','A3']) {
+        await paper.selectOption(size);
+        await verify('20',true,GRAMMAR_1000_KEY);
+        await expect(page.locator('.fixed-question-type')).toHaveText(['A']);
+        await expect(page.locator('.g-answer-item .fixed-question-type')).toHaveCount(0);
+        const box=page.locator('.fixed-question-type');
+        assert.equal(await box.evaluate(el=>getComputedStyle(el).borderTopStyle),'solid');
+        await expect(page.locator('.fixed-question .g-question u')).toHaveText(['one','two']);
+        await expect(page.locator('.fixed-question .g-question .u-no')).toHaveText(['(b)']);
+        assert.deepEqual(await page.locator('.g-initial-blank').allTextContents(), ['( A　)','( c　)']);
+        await expect(page.locator('.fixed-question .g-question').first()).toContainText('a(n)');
+        await expect(page.locator('.fixed-question .g-question').last()).toContainText('(B)');
+        await expect(page.locator('.fixed-question .g-question').first()).not.toContainText('__');
+      }
+      await paper.selectOption('A4');
     } else if (width===1280) {
       for (const bundle of oneThousand) {
         await units1000.selectOption(bundle.test);

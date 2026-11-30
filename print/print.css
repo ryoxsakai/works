@@ -532,6 +532,26 @@
 .fixed-column .fixed-source-no { font-size: 9pt; overflow-wrap: anywhere; }
 .fixed-column .g-box { width: 9mm; height: 5.5mm; }
 .fixed-column .fixed-question { grid-template-columns: 10mm minmax(0, 1fr) 9mm; }
+.fixed-column .fixed-question-tagged { grid-template-columns: 14mm minmax(0, 1fr) 9mm; }
+.fixed-question-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.6mm;
+  white-space: nowrap;
+}
+.fixed-question-type {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  flex: 0 0 3.7mm;
+  width: 3.7mm;
+  height: 3.7mm;
+  border: 0.2mm solid currentColor;
+  font-size: 7.5pt;
+  font-weight: 700;
+  line-height: 1;
+}
 .fixed-column .g-answer-item { grid-template-columns: 10mm minmax(0, 1fr); }
 .fixed-column .g-line { margin-top: 1mm; height: 4.5mm; }
 .fixed-column .u-seg { white-space: normal; }
