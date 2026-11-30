@@ -64,6 +64,8 @@ jobs:
         run: |
           node worker/test/quick-winter-link.browser.mjs
           TEST_WINTER_AUTO=1 node worker/test/quick-winter-link.browser.mjs
+          TEST_START_PROGRESS=1 node worker/test/quick-winter-link.browser.mjs
+          TEST_START_PROGRESS=1 TEST_WINTER_AUTO=1 node worker/test/quick-winter-link.browser.mjs
       - name: Verify student lesson progress printing
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node worker/test/curriculum-term-scope.browser.mjs

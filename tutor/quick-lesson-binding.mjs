@@ -6,7 +6,7 @@ function plainError(error,fallback){
   catch { return fallback; }
 }
 
-export function installQuickLessonBinding({root,dialog,request,getKind,isWinter,hasEdits,refresh,onRefreshError}){
+export function installQuickLessonBinding({root,manualRoots = [],dialog,request,getKind,isWinter,hasEdits,refresh,onRefreshError}){
   const el=key=>dialog.querySelector('[data-quick-'+key+']');
   const summary=el('summary'),dates=el('dates'),status=el('status'),details=el('details'),
     close=el('close'),confirm=el('confirm'),choice=el('choice'),kind=el('kind'),verify=el('verify');
@@ -48,15 +48,17 @@ export function installQuickLessonBinding({root,dialog,request,getKind,isWinter,
     }
   }
   async function finish(){
-    try{await refresh();}catch{onRefreshError?.();}
+    try{await refresh(trigger);}catch{onRefreshError?.();}
     dialog.close();
   }
-  const available=()=>document.visibilityState==='visible'&&!window.frameElement?.inert&&!root.closest('[hidden]');
-  async function resumeWinter(){
+  async function resumeWinter(source=root,isCurrent=()=>true){
+    // Progress views can be superseded while a read-only preview is in flight.
+    const available=()=>isCurrent()&&document.visibilityState==='visible'&&!window.frameElement?.inert&&!source.closest('[hidden],[inert]')&&
+      !(source.contains(document.activeElement)&&document.activeElement.matches('input,textarea,[contenteditable]'));
     if(autoBusy||saving||dialog.open||!available()||hasEdits()||pending())return;
-    const links=[...root.querySelectorAll('[data-quick-target]')];
+    const links=[...source.querySelectorAll(source===root?'[data-quick-target]':'[data-quick-auto][data-quick-target]')];
     for(const link of links){
-      if(autoBusy||saving||dialog.open||hasEdits()||pending()||!link.isConnected)break;
+      if(autoBusy||saving||dialog.open||hasEdits()||pending()||!link.isConnected||!available())break;
       const ref=JSON.parse(link.dataset.quickTarget),id=Number(link.dataset.quickTerm);
       // A later standalone event in the same class must still be attempted.
       const key=JSON.stringify([id,ref.calendar_id,ref.id,ref.etag,ref.title]);
@@ -76,7 +78,7 @@ export function installQuickLessonBinding({root,dialog,request,getKind,isWinter,
         const saved=await request('/semester/start',post({preview:shown,confirm_new_history:true,request_id:requestId},35000));
         if(saved?.operation_id!==requestId||!saved.owner_id)throw Error('No verified save');
         if(pending()===requestId)localStorage.removeItem(pendingKey);
-        try{if(!hasEdits()&&link.isConnected)await refresh();}catch{onRefreshError?.();}
+        try{if(!hasEdits()&&link.isConnected&&available())await refresh(link);}catch{onRefreshError?.();}
       }catch(error){
         if(operation&&pending()===operation&&error.status&&error.status<500&&error.code!=='LESSON_HISTORY_RELOAD')localStorage.removeItem(pendingKey);
       }finally{
@@ -85,15 +87,16 @@ export function installQuickLessonBinding({root,dialog,request,getKind,isWinter,
       }
     }
     // A successful re-render replaced other links; process remaining visible groups once.
-    if(links.some(link=>!link.isConnected))queueMicrotask(()=>void resumeWinter());
+    if(available()&&links.some(link=>!link.isConnected))queueMicrotask(()=>void resumeWinter(source,isCurrent));
   }
-  root.addEventListener('click',event=>{
+  const handleManualClick=event=>{
     const link=event.target.closest('[data-quick-target]');
     if(!link||event.defaultPrevented||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||dialog.open)return;
     try{target=JSON.parse(link.dataset.quickTarget);termId=Number(link.dataset.quickTerm);if(!target.title||!termId)return;}catch{return;}
     event.preventDefault();if(autoBusy)return;trigger=link;details.href=link.href;
     kind.value=getKind(target);dialog.showModal();void showPreview();
-  });
+  };
+  for(const element of [root,...manualRoots])element.addEventListener('click',handleManualClick);
   kind.onchange=showPreview;
   close.onclick=()=>dialog.close();
   dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});

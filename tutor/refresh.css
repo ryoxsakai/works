@@ -381,7 +381,11 @@ body.tutor-bootstrap #settings-modal .settings-add-btn {
 body.tutor-bootstrap #settings-modal .add-year-section { margin-top: 16px; }
 body.tutor-bootstrap #settings-modal .add-year-section .term-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 
+.curriculum-binding-help { display: grid; gap: .25rem; margin-block-start: .25rem; }
+.curriculum-binding-help a { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; }
+
 @media print {
+  .curriculum-binding-help { display: none !important; }
   .curriculum-progress-summary { display: none !important; }
   .curriculum-carousel-nav { display: none !important; }
   body.tutor-bootstrap .curriculum-panel #curriculum-table { min-width: 0; table-layout: fixed; --curriculum-print-text-size: .84rem; }
