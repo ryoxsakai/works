@@ -1,0 +1,117 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { word2Ranges, word2MaxScore } from "../../print/word2.mjs";
+import worker from "../src/index.js";
+import { validLastMinutePayload } from "../src/print-last-minute-vocab.js";
+import { lastMinuteImportSql } from "../scripts/last-minute-vocab-import.mjs";
+import { syntheticLastMinuteRound as round } from "./last-minute-vocab-fixture.mjs";
+
+const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
+
+test("new 20 named rounds and 100-point scoring leave existing book ranges unchanged", () => {
+  assert.deepEqual(word2Ranges("last-minute-vocab"), Array.from({length:20}, (_,i) => ({
+    value: String(i + 1).padStart(2, "0"), label: `第${i + 1}回`
+  })));
+  assert.equal(word2MaxScore(round("01")), 100);
+  assert.equal(word2Ranges("target-head").length, 19);
+  assert.equal(word2Ranges("target-derived").length, 19);
+  assert.equal(word2Ranges("teppeki").length, 10);
+  assert.equal(word2Ranges("teppeki")[9].label, "#46-50");
+});
+
+test("validates source shape, numbered sections, bank bijection, and both initial-letter hints", () => {
+  assert.ok(validLastMinutePayload(round("01")));
+  assert.ok(validLastMinutePayload(round("20")));
+  for (const change of [
+    (x) => { x.items.length = 19; },
+    (x) => { delete x.items[0]; },
+    (x) => { x.items[0].focus = ""; },
+    (x) => { x.items[0].number = 2; },
+    (x) => { x.items[4].sentence = "A sentence without an initial."; },
+    (x) => { x.items[4].sentence = "A sentence with [[n]] and [[bad]]."; },
+    (x) => { x.items[8].answer = x.items[9].answer; },
+    (x) => { x.bank[7].label = "B"; },
+    (x) => { x.bank[7].text = x.bank[0].text; },
+    (x) => { x.items[16].second = "This wrongly has a different [[q]]"; },
+    (x) => { x.items[16].answer = "Token extra"; },
+    (x) => { x.range = "21"; },
+  ]) {
+    const x = round("01"); change(x); assert.equal(validLastMinutePayload(x), false);
+  }
+});
+
+test("migrate, import and publish idempotently without changing the existing Word II table", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(read("../migrations/0006_fixed_word2_tests.sql"));
+    db.exec(`INSERT INTO fixed_word2_tests VALUES
+      ('target-head',1,'{"synthetic":"original-a"}',1),
+      ('target-derived',19,'{"synthetic":"original-b"}',1),
+      ('teppeki',10,'{"synthetic":"original-c"}',0);`);
+    const original = db.prepare("SELECT * FROM fixed_word2_tests ORDER BY book_key").all();
+    for (const _ of [1,2]) db.exec(read("../migrations/0008_fixed_last_minute_vocab_tests.sql"));
+    const rounds = word2Ranges("last-minute-vocab").map(({value}) => round(value));
+    rounds[19].items[4].note = "合成: It's an apostrophe.";
+    const stage = () => lastMinuteImportSql(rounds, "stage");
+    const check = () => ({...db.prepare(lastMinuteImportSql(rounds, "check")).get()});
+    const publish = () => db.exec(lastMinuteImportSql(rounds, "publish"));
+    assert.throws(() => lastMinuteImportSql(rounds.slice(1), "stage"));
+    assert.throws(() => lastMinuteImportSql([...rounds.slice(1), rounds.at(-1)], "stage"));
+    db.exec(stage());
+    db.exec(stage());
+    assert.deepEqual(check(), {total:20,matched:20,ready:0});
+    db.exec("DELETE FROM fixed_last_minute_vocab_tests WHERE range_no=13");
+    publish();
+    assert.equal(check().ready, 0);
+    db.exec(stage());
+    publish();
+    publish();
+    assert.deepEqual(check(), {total:20,matched:20,ready:20});
+    const originalRound = db.prepare("SELECT payload FROM fixed_last_minute_vocab_tests WHERE range_no=20").get().payload;
+    rounds[19].items[0].answer += "置換禁止";
+    db.exec(stage());
+    publish();
+    assert.deepEqual(check(), {total:20,matched:19,ready:20});
+    assert.equal(db.prepare("SELECT payload FROM fixed_last_minute_vocab_tests WHERE range_no=20").get().payload, originalRound);
+    assert.deepEqual(db.prepare("SELECT * FROM fixed_word2_tests ORDER BY book_key").all(), original);
+  } finally { db.close(); }
+});
+
+test("signed browser-only print endpoint: no unauthorized, missing, staged or corrupt payloads", async () => {
+  const db = new DatabaseSync(":memory:");
+  const origin = "https://example.invalid";
+  const email = "teacher@example.invalid";
+  const secret = "synthetic-print-fixture-secret";
+  const env = {ALLOWED_EMAIL:email, ALLOWED_ORIGIN:origin, SESSION_SECRET:secret, DB:{
+    prepare: (query) => ({bind: (...values) => ({first: async () => db.prepare(query).get(...values) ?? null})})
+  }};
+  const get = (n, auth={}, method="GET") => {
+    const headers = {Origin: origin};
+    if (auth) {
+      const p=Buffer.from(JSON.stringify({email, exp:Date.now()+60000, ...auth})).toString("base64url");
+      headers.Authorization="Bearer "+p+"."+createHmac("sha256",secret).update(p).digest("base64url");
+    }
+    return worker.fetch(new Request(`${origin}/api/print/word2/last-minute-vocab/${n}`,{headers,method}),env);
+  };
+  try {
+    assert.equal((await get("01", null)).status,401);
+    assert.equal((await get("01", {aud:"works-mcp"})).status,401);
+    assert.equal((await get("01", {}, "POST")).status,405);
+    assert.equal((await get("21")).status,404);
+    assert.equal((await get("01")).status,503);
+    db.exec(read("../migrations/0008_fixed_last_minute_vocab_tests.sql"));
+    const add=db.prepare("INSERT INTO fixed_last_minute_vocab_tests VALUES (?,?,?,?)");
+    add.run(1,JSON.stringify(round("01")),"a".repeat(64),0);
+    add.run(2,JSON.stringify({...round("02"),items:[]}),"b".repeat(64),1);
+    add.run(20,JSON.stringify(round("20")),"c".repeat(64),1);
+    assert.equal((await get("01")).status,503);
+    assert.equal((await get("02")).status,503);
+    const response=await get("20");
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get("Cache-Control"),"private, no-store");
+    assert.deepEqual(await response.json(),round("20"));
+  } finally { db.close(); }
+});
