@@ -115,14 +115,13 @@ try{
    }else{
      const row=page.locator('#curriculum-tbody tr[data-unassigned-progress]').first();
      await expect(row.locator('textarea[aria-label$="の確認テスト（保存先未確認）"]')).toBeDisabled();
-     await expect(row.getByRole('link',{name:'生徒・クラスの紐づけを確認'})).toBeVisible();
+     await expect(row.getByRole('link',{name:'生徒・クラスの紐づけを確認'})).toHaveCount(0);
+     await expect(row.getByText('内容はこの予定に保存します。',{exact:true})).toHaveCount(0);
+     await expect(dialog).toBeHidden();
      assert.equal(starts,0,'nonwinter must not auto-bind');assert.deepEqual(attempts,[]);
-     await row.getByRole('link',{name:'生徒・クラスの紐づけを確認'}).click();
-     await expect(dialog).toContainText(term.label+'・'+firstName+'（5回）');
-     await expect(dialog.getByRole('button',{name:'確定してメモを使う'})).toBeVisible();
-     await page.keyboard.press('Escape');await expect(dialog).toBeHidden();
-     assert.equal(starts,0,'opening the fallback has no write side effects');assert.deepEqual(errors,[]);
-     console.log('PASS nonwinter progress stays locked without confirmation; inline preview is read-only');
+     assert.deepEqual(errors,[]);
+     console.log('PASS nonwinter progress stays quiet and does not auto-bind');
+
    }
  }else {
 

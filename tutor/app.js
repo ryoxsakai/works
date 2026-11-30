@@ -3049,14 +3049,13 @@ async function renderCurriculumTable(events, context = captureStudentContext(), 
       }))}"` : '';
       if (unassigned && (!retained || numberedUnassigned || occurrence)) {
         const label = escapeHtml(ev.summary || '授業');
-        const binding = new URLSearchParams({calendar_id:ref.calendar_id,event_id:ref.id});
-        const quickHooks = ownTerm ? ` data-quick-target="${escapeHtml(JSON.stringify(ref))}" data-quick-term="${escapeHtml(String(ownTerm.id))}"${numberedUnassigned && position && !retained ? " data-quick-auto" : ""}` : '';
-        if (ownTerm) binding.set("series_start","1");
-        const help = `<div class="curriculum-binding-help">${occurrence ? '<small>内容はこの予定に保存します。</small>'+occurrence.status : ""}<a class="pending-bind-link" href="/tutor/history.html?${escapeHtml(binding.toString())}"${quickHooks}>生徒・クラスの紐づけを確認</a></div>`;
+        // Winter still needs a DOM trigger for verified automatic association. It is not a manual action.
+        const quickHook = ownTerm && numberedUnassigned && position && !retained
+          ? `<span hidden data-quick-auto data-quick-target="${escapeHtml(JSON.stringify(ref))}" data-quick-term="${escapeHtml(String(ownTerm.id))}"></span>` : '';
         const legacyHooks = numberedUnassigned || occurrence ? '' : ` data-pending-key="${escapeHtml(key)}" data-pending-target="${escapeHtml(JSON.stringify(ref))}" data-pending-context="${escapeHtml(unassigned.pendingContext)}"`;
         return `<tr data-unassigned-progress${legacyHooks}${occurrenceHooks}>
-          <td>${position?.current.ordinal ?? count.n}/${position?.total ?? count.m}回</td><td data-lesson-period="curriculum" data-period-start="${escapeHtml(start)}" data-period-calendar="${escapeHtml(ev._calendarId || "")}">${escapeHtml(formatCurriculumDate(start, ev._calendarId))}</td>
-          <td>${numberedUnassigned ? numberedEditor : occurrence ? lessonPlanEditor(ref,ev.summary || '授業','pending-record-plan','') : `<textarea data-legacy-pending-plan rows="2" disabled aria-label="${label}の授業予定（未紐付けのため編集不可）">${escapeHtml(unassigned.lessonPlan)}</textarea>`}${help}</td>
+          <td>${position?.current.ordinal ?? count.n}/${position?.total ?? count.m}回${quickHook}</td><td data-lesson-period="curriculum" data-period-start="${escapeHtml(start)}" data-period-calendar="${escapeHtml(ev._calendarId || "")}">${escapeHtml(formatCurriculumDate(start, ev._calendarId))}</td>
+          <td>${numberedUnassigned ? numberedEditor : occurrence ? lessonPlanEditor(ref,ev.summary || '授業','pending-record-plan','') : `<textarea data-legacy-pending-plan rows="2" disabled aria-label="${label}の授業予定（未紐付けのため編集不可）">${escapeHtml(unassigned.lessonPlan)}</textarea>`}${occurrence ? occurrence.status : ""}</td>
           ${occurrence ? occurrence.fieldMarkup.map(html=>`<td>${html}</td>`).join('') : ['確認テスト','宿題','授業メモ'].map(field=>`<td><textarea rows="1" disabled aria-label="${label}の${field}（保存先未確認）"></textarea></td>`).join('')}</tr>`;
       }
       if (lessonRecordNeedsReview(saved)) return lessonReviewRow(lessonEventRef(ev),saved,ev.summary || "授業",formatCurriculumDate(start, ev._calendarId), "curriculum",numberedUnassigned)

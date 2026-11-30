@@ -40,7 +40,8 @@ try{
   await assert.rejects(put({target:{...ref,etag:''},context:starting.context,revision:0,values}),{status:409});
 
   browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE||undefined,args:['--no-sandbox']});
-  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const width=Number(process.env.TEST_VIEWPORT_WIDTH||390);
+  const context=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700});
   const page=await context.newPage(),errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await context.route('**/*',route=>new URL(route.request().url()).origin===f.base?route.fallback():route.abort());
@@ -61,6 +62,12 @@ try{
   await page.goto(f.base+'/tutor/?'+new URLSearchParams({record_date:f.today,student_calendar:'qa',student_event:first.id}));
   const view=page.locator('.curriculum-panel');
   const editor=label=>view.getByRole('textbox',{name:label,exact:true});
+  await expect(page.locator('#student-selector')).toHaveAttribute('aria-busy','false');
+  const draftRow=view.locator('tr[data-unassigned-progress]');
+  await expect(draftRow).toHaveCount(1);
+  await expect(draftRow.locator('.pending-record-plan')).toBeEditable();
+  await expect(draftRow.getByText('内容はこの予定に保存します。',{exact:true})).toHaveCount(0);
+  await expect(draftRow.getByRole('link',{name:'生徒・クラスの紐づけを確認'})).toHaveCount(0);
   for(const [label,value]of [['確認テスト','新しいテスト'],['宿題','宿題を入力']]){
     await expect(editor(label)).toBeEditable();
     await editor(label).fill(value);
