@@ -65,7 +65,7 @@ function clozeText(text) {
     el.textContent = text;
     return el;
   }
-  const blank = node("span", "w2-blank", `( ${marker[1]}　　　 )`);
+  const blank = node("span", "w2-blank", `( ${marker[1]}　　 )`);
   el.append(text.slice(0, marker.index), blank, text.slice(marker.index + marker[0].length));
   return el;
 }
