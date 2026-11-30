@@ -3673,8 +3673,9 @@ function renderAdmissionStageCell(dates, today) {
 }
 
 function schoolAdmissionPeriod(date) {
-  const month = /^\d{4}-(0[1-3])-\d{2}$/.exec(date)?.[1];
-  return month === "03" ? "late" : month ? "early" : null;
+  const match = /^\d{4}-((?:0[1-3])-(?:0[1-9]|[12]\d|3[01]))$/.exec(date);
+  if (!match) return null;
+  return match[1] >= "02-26" ? "late" : "early";
 }
 
 // この画面では、一般選抜に加え、一次試験日が1〜3月の方式も表示対象にする。
