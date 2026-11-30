@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="/tutor/student-todos.css?v=1">
   <link rel="stylesheet" href="/tutor/dialogs.css?v=quick-winter-link-1">
     <link rel="stylesheet" href="/shared/works-dialogs.css?v=fb98327c" />
-  <link rel="stylesheet" href="/tutor/refresh.css?v=progress-input-binding-1" />
+  <link rel="stylesheet" href="/tutor/refresh.css?v=schools-periods-1" />
   </head>
 <body class="tutor-bootstrap">
   <header class="page-header works-header">
@@ -197,6 +197,8 @@
                 <div class="section-switches">
                   <input type="checkbox" class="section-print-checkbox" data-section-print="schools" checked aria-label="印刷に含める" />
                   <input type="checkbox" class="section-filter-checkbox" id="schools-general-only" aria-label="一般のみ表示" />
+                  <input type="checkbox" class="section-filter-checkbox" data-school-period="early" aria-label="前期" />
+                  <input type="checkbox" class="section-filter-checkbox" data-school-period="late" aria-label="後期" />
                 </div>
                 <h3 class="section-toggle" data-section-toggle="schools" role="button" tabindex="0" aria-expanded="true">
                   <i class="bx bx-chevron-down section-chevron"></i>
@@ -571,7 +573,7 @@
     </div>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/tutor/app.js?v=progress-input-binding-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/tutor/app.js?v=schools-periods-1"></script>
 </body>
 </html>
 

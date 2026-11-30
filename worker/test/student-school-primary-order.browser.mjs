@@ -80,18 +80,18 @@ try {
 
   await general.check();
   await expect(include).toBeChecked();
-  await expect(visiblePrograms).toHaveText(['一般','前期','後期','一般','一般']);
+  await expect(visiblePrograms).toHaveText(['一般','前期','後期','一般','推薦','地域枠・一般','共テ利用','一般','推薦','総合型']);
   await expect(displayedNames).toHaveText(order);
   await expect(list.locator('[data-school-toggle="7"]')).toHaveAttribute('aria-expanded','true');
-  await expect(list.locator('.school-schedule-note')).toHaveText(Array(3).fill('一般選抜の日程は登録されていません'));
-  await expect(list.locator('time[datetime$="-02-19"]')).toHaveCount(0); // 地域枠 is classified by selection_type, not the '(一般)' label.
+  await expect(list.locator('.school-schedule-note')).toHaveText(['一般のみ表示の条件に該当する入試日程はありません']);
+  await expect(list.locator('time[datetime$="-02-19"]')).toHaveCount(1); // February is eligible here; the original regional label stays.
   const activeColor=await general.evaluate(el=>getComputedStyle(el,'::before').color);
   assert.equal(activeColor,pills[0].color);
 
   await page.emulateMedia({media:'print'});
   await expect(general).toBeHidden();
   await expect(include).toBeHidden();
-  await expect(visiblePrograms).toHaveText(['一般','前期','後期','一般','一般']);
+  await expect(visiblePrograms).toHaveText(['一般','前期','後期','一般','推薦','地域枠・一般','共テ利用','一般','推薦','総合型']);
   assert.ok((await page.pdf(process.env.SCHOOLS_PRINT_PDF ? {path:process.env.SCHOOLS_PRINT_PDF} : {})).subarray(0,4).equals(Buffer.from('%PDF')));
   await page.emulateMedia({media:'screen'});
   await include.uncheck();
@@ -111,7 +111,7 @@ try {
   await general.check();
   await page.reload();
   await expect(general).toBeChecked();
-  await expect(visiblePrograms).toHaveText(['一般','前期','後期','一般','一般']);
+  await expect(visiblePrograms).toHaveText(['一般','前期','後期','一般','推薦','地域枠・一般','共テ利用','一般','推薦','総合型']);
   await expect(include).toBeChecked();
   assert.deepEqual(writes,[]);
   console.log('PASS student exam schools: earliest current-season general primary, stable ordering, adjacent matching general-only and print toggles, general-only print and browser persistence, unchanged preference badges.');
