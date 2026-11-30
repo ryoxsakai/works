@@ -133,7 +133,7 @@ export async function editOwnerRecord(env,recordId,body,nextPlanIntent=null){awa
  return {before:{record},after:{record:after},statements:[...guards,statement(env,`UPDATE lesson_history_records SET ${Object.keys(patch).map(k=>k+'=?').join(',')},revision=revision+1,updated_at=? WHERE id=?`,...Object.values(patch),after.updated_at,recordId)]};});}
 // Pending plans are event-context drafts, never an inferred owner record.
 async function pendingContext(target,event){return historyDigest({target,event_identity:eventIdentity(event)});}
-const untouchedPendingSQL='NOT EXISTS(SELECT 1 FROM lesson_pending_plans WHERE calendar_id=? AND event_id=?)';
+const untouchedPendingSQL='NOT EXISTS(SELECT 1 FROM lesson_pending_plans WHERE calendar_id=? AND event_id=? AND revision>0)';
 async function recordedPendingIntent(env,context,revision,plan){
  const proofs=await rows(env,`SELECT after_json FROM lesson_history_audit WHERE action='write_pending_plan'
   AND json_extract(after_json,'$.pending_context')=? AND json_extract(after_json,'$.record_revision')=? AND json_extract(after_json,'$.lesson_plan')=? LIMIT 2`,context,revision,plan);
@@ -144,7 +144,7 @@ export async function readPendingLessonPlan(env,target,event){
  const id=await pendingContext(target,event);let draft;
  try{draft=await first(env,'SELECT * FROM lesson_pending_plans WHERE id=?',id);}
  catch(error){if(!String(error.message).includes('no such table'))throw error;return {pending_allowed:true,pending_context:id,pending_storage_available:false,pending_exists:false,record_revision:0,lesson_plan:''};}
- return {pending_allowed:true,pending_context:id,pending_storage_available:true,pending_exists:!!draft,record_revision:draft?.revision||0,lesson_plan:draft?.lesson_plan||''};
+ return {pending_allowed:true,pending_context:id,pending_storage_available:true,pending_exists:!!draft?.revision,record_revision:draft?.revision||0,lesson_plan:draft?.lesson_plan||''};
 }
 export async function writePendingLessonPlan(env,body,deps,nextPlanIntent=null){
  await policy(env,true);if(!ownerHistoryActive(env))throw fail('D1保存への切替後に下書きを保存してください');
@@ -158,12 +158,12 @@ export async function writePendingLessonPlan(env,body,deps,nextPlanIntent=null){
   const args=[ref.calendar_id,ref.id];
   let intent=null;
   if(draft.lesson_plan.trim()&&appliesPlanIntent(nextPlanIntent,ref,event)){
-   if(old){
+   if(old?.revision){
     if(old.lesson_plan.trim()&&samePlanIntent(await recordedPendingIntent(env,old.id,old.revision,old.lesson_plan),nextPlanIntent))intent=nextPlanIntent;
    }else if((await first(env,`SELECT ${untouchedPendingSQL} AS ok`,...args))?.ok)intent=nextPlanIntent;
   }
   const result={target:ref,lesson_plan:draft.lesson_plan,record_revision:draft.revision,record_storage:'d1_pending',attribution_status:'owner_unassigned',pending_context:draft.id,pending_allowed:true,pending_storage_available:true,pending_exists:true,pending_plan:draft,...(intent?{next_plan_intent:intent}:{})};
-  return {before:{pending_plan:old||null},after:result,statements:[guard(env,'NOT EXISTS(SELECT 1 FROM lesson_event_links WHERE calendar_id=? AND event_id=? AND record_id IS NOT NULL)',args),guard(env,'COALESCE((SELECT revision FROM lesson_pending_plans WHERE id=?),0)=?',[draft.id,current.record_revision]),...(intent&&!old?[guard(env,untouchedPendingSQL,args)]:[]),statement(env,'INSERT INTO lesson_pending_plans VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET lesson_plan=excluded.lesson_plan,revision=excluded.revision,updated_at=excluded.updated_at',draft.id,draft.calendar_id,draft.event_id,draft.target_json,draft.event_identity_json,draft.lesson_plan,draft.revision,draft.created_at,draft.updated_at)]};
+  return {before:{pending_plan:old||null},after:result,statements:[guard(env,'NOT EXISTS(SELECT 1 FROM lesson_event_links WHERE calendar_id=? AND event_id=? AND record_id IS NOT NULL)',args),guard(env,'COALESCE((SELECT revision FROM lesson_pending_plans WHERE id=?),0)=?',[draft.id,current.record_revision]),...(intent&&!old?.revision?[guard(env,untouchedPendingSQL,args)]:[]),statement(env,'INSERT INTO lesson_pending_plans (id,calendar_id,event_id,target_json,event_identity_json,lesson_plan,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET lesson_plan=excluded.lesson_plan,revision=excluded.revision,updated_at=excluded.updated_at',draft.id,draft.calendar_id,draft.event_id,draft.target_json,draft.event_identity_json,draft.lesson_plan,draft.revision,draft.created_at,draft.updated_at)]};
  });
 }
 export async function readEventOwnerRecord(env,target,event,deps){
@@ -176,7 +176,52 @@ export async function readEventOwnerRecord(env,target,event,deps){
  let record;try{record=await first(env,'SELECT r.*,EXISTS(SELECT 1 FROM lesson_owner_memos m WHERE m.owner_id=r.owner_id) AS fixed_memo FROM lesson_history_records r WHERE r.id=?',link.record_id);}catch(error){if(!String(error.message).includes('no such table'))throw error;record=await first(env,'SELECT * FROM lesson_history_records WHERE id=?',link.record_id);}const old=JSON.parse(link.target_json),source=JSON.parse(record.source_json||'{}');
  const changed=lessonTitleKey(old.title)!==lessonTitleKey(target.title);
  const recreated=event&&encode(eventIdentity(event))!==link.event_identity_json;
- return {...observation,record_exists:true,record_revision:record.revision,record_id:record.id,owner_id:record.owner_id,record_calendar_id:target.calendar_id,record_title:old.title,attribution_status:recreated?'event_recreated':changed?'title_changed':'confirmed',...(changed||recreated?{...calendarRecordValues({}),attribution_notice:'予定名または予定の生成情報が変わりました。同じ生徒か、別の生徒かを確認してください'}:{...calendarRecordValues(record),completed:record.completed,...(source.automatic_empty===true&&!lessonRecordHasContent(record)?{automatic_empty_source:true}:{})}),link_revision:link.revision,...((record.fixed_memo||source.series_rule_id||['new','different_owner','next_confirmed','quick_semester_start'].includes(source.binding_decision))?{owner_memo_storage:'owner_id'}:{})};
+ return {...observation,record_exists:true,record_revision:record.revision,record_id:record.id,owner_id:record.owner_id,record_calendar_id:target.calendar_id,record_title:old.title,attribution_status:recreated?'event_recreated':changed?'title_changed':'confirmed',...(changed||recreated?{...calendarRecordValues({}),attribution_notice:'予定名または予定の生成情報が変わりました。同じ生徒か、別の生徒かを確認してください'}:{...calendarRecordValues(record),completed:record.completed,...(source.automatic_empty===true&&!lessonRecordHasContent(record)?{automatic_empty_source:true}:{})}),link_revision:link.revision,...(source.promoted_occurrence_context?{promoted_occurrence_context:source.promoted_occurrence_context}:{}),...((record.fixed_memo||source.series_rule_id||['new','different_owner','next_confirmed','quick_semester_start'].includes(source.binding_decision))?{owner_memo_storage:'owner_id'}:{})};
+}
+const occurrenceFields = ['confirmation_test','homework','lesson_memo'];
+// Adopt this exact observation only when creating an otherwise blank owner record.
+async function adoptOccurrenceFields(env,ref,event){
+ const draft=await readOccurrenceFields(env,ref,event,{attribution_status:'owner_unassigned'});
+ if(!draft)return {values:{},meta:{},guards:[]};
+ const values=Object.fromEntries(occurrenceFields.map(key=>[key,draft[key]]));
+ return {values,revision:draft.revision,meta:{promoted_occurrence_context:draft.context},
+  guards:[guard(env,'COALESCE((SELECT event_fields_revision FROM lesson_pending_plans WHERE id=?),0)=?',[draft.context,draft.revision])]};
+}
+const occurrenceAttribution = new Set(['owner_unassigned','confirmed']);
+export async function readOccurrenceFields(env,ref,event,shown){
+ if(!occurrenceAttribution.has(shown.attribution_status)||!validBindingIdentity(event)||!ref.etag)return null;
+ const exact=await pendingContext(ref,event);
+ let matches;
+ try{matches=await rows(env,`SELECT id,event_fields_json,event_fields_revision FROM lesson_pending_plans
+ WHERE calendar_id=? AND event_id=? AND event_identity_json=? AND json_extract(target_json,'$.title')=?
+ AND event_fields_revision>0 LIMIT 2`,ref.calendar_id,ref.id,encode(eventIdentity(event)),ref.title);}
+ catch(error){if(/no such (table|column)/.test(String(error.message)))return null;throw error;}
+ if(matches.length>1)return null;
+ const row=matches[0],context=row?.id??exact;
+ if(shown.attribution_status==='confirmed'&&(!row||shown.promoted_occurrence_context===context))return null;
+ const data=JSON.parse(row?.event_fields_json||'{}');
+ return {context,revision:row?.event_fields_revision??0,...Object.fromEntries(occurrenceFields.map(key=>[key,data[key]??'']))};
+}
+async function writeOccurrenceFields(env,body,deps){
+ await policy(env,true);
+ if(!ownerHistoryActive(env)||typeof body?.target?.etag!=='string'||!body.target.etag)throw fail('現在の授業予定を確認してください');
+ if(!Number.isSafeInteger(body.revision)||body.revision<0||!body.values||Array.isArray(body.values)||occurrenceFields.some(key=>typeof body.values[key]!=='string'||body.values[key].length>20000)||Object.keys(body.values).length!==3)throw fail('授業内容が不正です',400);
+ const {ref,event}=await liveHistoryTarget(env,body.target,deps);
+ if(!sameLessonEvent(ref,body.target))throw fail('予定名・日時・説明が変更されました');
+ const shown=await readEventOwnerRecord(env,ref,event,deps),current=await readOccurrenceFields(env,ref,event,shown);
+ if(!current||current.context!==body.context||current.revision!==body.revision)throw fail('予定または保存済みの入力が変更されました');
+ const result={...body.values,context:current.context,revision:current.revision+1};
+ const now=new Date().toISOString();
+ const args=[current.context,ref.calendar_id,ref.id,encode(ref),encode(eventIdentity(event)),'',0,now,now,encode(body.values),result.revision,ref.calendar_id,ref.id,current.context,current.revision];
+ const saved=await statement(env,`INSERT INTO lesson_pending_plans (id,calendar_id,event_id,target_json,event_identity_json,lesson_plan,revision,created_at,updated_at,event_fields_json,event_fields_revision)
+ SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM lesson_event_links l
+ JOIN lesson_history_records r ON r.id=l.record_id WHERE l.calendar_id=? AND l.event_id=?
+ AND json_extract(r.source_json,'$.promoted_occurrence_context')=?)
+ ON CONFLICT(id) DO UPDATE SET event_fields_json=excluded.event_fields_json,
+ event_fields_revision=excluded.event_fields_revision,updated_at=excluded.updated_at
+ WHERE lesson_pending_plans.event_fields_revision=? RETURNING event_fields_revision`,...args).first();
+ if(!saved)throw fail('保存済みの入力が変更されました');
+ return result;
 }
 function currentSeriesGuard(env,shown,target){return guard(env,'EXISTS(SELECT 1 FROM lesson_series_owners WHERE id=? AND revision=?) AND NOT EXISTS(SELECT 1 FROM lesson_series_owners WHERE calendar_id=? AND series_id=? AND julianday(anchor_original)>julianday(?) AND julianday(anchor_original)<=julianday(?))',[shown.series_rule_id,shown.series_rule_revision,target.calendar_id,shown.series_id,shown.series_anchor_original,shown.series_original_time]);}
 export async function writeEventOwnerRecord(env,body,deps,nextPlanIntent=null){
@@ -214,7 +259,11 @@ export async function changeLessonBinding(env,body,deps){await policy(env);retur
   const owner=await ownerGuard(env,body);if(body.decision==='different_owner'&&(!record||owner.id===record.owner_id))throw fail('別の生徒・クラスを選択してください');
   if(body.decision==='new'&&link?.record_id)throw fail('既存の紐づけを確認してください');
   if(body.decision==='new'&&await first(env,'SELECT calendar_event_id FROM curriculum_entries WHERE calendar_event_id=?',ref.id))throw fail('旧記録があります。移行プレビューと所属確認から取り込んでください');
-  record=newRecord(owner.id,{lesson_date:ref.start,title_snapshot:ref.title},{binding_decision:body.decision});newRecordValue=record;
+  const adoption=body.decision==='new'?await adoptOccurrenceFields(env,ref,event):{values:{},meta:{},guards:[]};
+  const plan=body.decision==='new'&&adoption.revision?await readPendingLessonPlan(env,ref,event):null;
+  if(plan?.pending_exists)conditions.push(guard(env,'EXISTS(SELECT 1 FROM lesson_pending_plans WHERE id=? AND revision=?)',[plan.pending_context,plan.record_revision]));
+  record=newRecord(owner.id,{lesson_date:ref.start,title_snapshot:ref.title,...adoption.values,...(plan?.lesson_plan?{lesson_plan:plan.lesson_plan}:{})},{binding_decision:body.decision,...adoption.meta});newRecordValue=record;
+  conditions.push(...adoption.guards);
   conditions.push(guard(env,'EXISTS(SELECT 1 FROM lesson_owners WHERE id=? AND revision=?)',[owner.id,owner.revision]));
  }else if(body.decision==='attach'){
   record=await first(env,'SELECT * FROM lesson_history_records WHERE id=?',body.record_id);
@@ -308,12 +357,14 @@ export async function confirmNextLessonBinding(env,body,deps,findNext){
    const expected=makeNextPlanIntent(sourceLive.ref,sourceLive.event,owner.id,ref,event);
    if(samePlanIntent(observed,expected))intent=observed;
   }
-  const meta={binding_decision:'next_confirmed',source:sourceLive.ref,draft_context:draft.exists?draft.context:null,draft_revision:draft.revision,
+  const adoption=await adoptOccurrenceFields(env,ref,event);
+  const meta={...adoption.meta,binding_decision:'next_confirmed',source:sourceLive.ref,draft_context:draft.exists?draft.context:null,draft_revision:draft.revision,
    automatic:body.automatic===true,...(body.automatic===true&&!draft.plan.trim()?{automatic_empty:true}:{})};
-  const record=newRecord(owner.id,{lesson_date:ref.start,title_snapshot:ref.title,...(draft.exists?{lesson_plan:draft.plan}:{})},draft.exists?setPlanIntent(meta,intent):meta);
+  const record=newRecord(owner.id,{lesson_date:ref.start,title_snapshot:ref.title,...adoption.values,...(draft.exists?{lesson_plan:draft.plan}:{})},draft.exists?setPlanIntent(meta,intent):meta);
   const eventLink={calendar_id:ref.calendar_id,event_id:ref.id,record_id:record.id,revision:1,target_json:encode(ref),event_identity_json:encode(eventIdentity(event))};
   return {before:{source:sourceLive.ref,owner_id:owner.id,draft},after:{target:ref,record,link:eventLink},statements:[
    sourceGuard,
+   ...adoption.guards,
    ...(!sourceRecord.record_id?[guard(env,'NOT EXISTS(SELECT 1 FROM lesson_event_links WHERE calendar_id=? AND event_id=?)',[sourceLive.ref.calendar_id,sourceLive.ref.id])]:[]),
    guard(env,'NOT EXISTS(SELECT 1 FROM lesson_history_exclusions WHERE calendar_id=? AND event_id=?)',[sourceLive.ref.calendar_id,sourceLive.ref.id]),
    guard(env,'EXISTS(SELECT 1 FROM lesson_owners WHERE id=? AND revision=?)',[owner.id,owner.revision]),
@@ -321,8 +372,8 @@ export async function confirmNextLessonBinding(env,body,deps,findNext){
    guard(env,bindingTargetClearSQL,bindingTargetClearArgs(ref)),
    ...(event.recurringEventId?[guard(env,targetSeriesClearSQL,[ref.calendar_id,event.recurringEventId,originalTime(event)])]:[]),
    ...(draft.exists?[guard(env,'EXISTS(SELECT 1 FROM lesson_pending_plans WHERE id=? AND revision=? AND lesson_plan=?)',[draft.context,draft.revision,draft.plan])]
-     :[guard(env,'NOT EXISTS(SELECT 1 FROM lesson_pending_plans WHERE id=?)',[context]),guard(env,otherPendingSQL,[ref.calendar_id,ref.id,context])]),
-   ...(draft.moved?[guard(env,'NOT EXISTS(SELECT 1 FROM lesson_pending_plans WHERE id=?)',[context]),guard(env,otherPendingSQL,[ref.calendar_id,ref.id,draft.context])]:[]),
+     :[guard(env,'NOT EXISTS(SELECT 1 FROM lesson_pending_plans WHERE id=? AND revision>0)',[context]),guard(env,otherPendingSQL,[ref.calendar_id,ref.id,context])]),
+   ...(draft.moved?[guard(env,'NOT EXISTS(SELECT 1 FROM lesson_pending_plans WHERE id=? AND revision>0)',[context]),guard(env,otherPendingSQL,[ref.calendar_id,ref.id,draft.context])]:[]),
    recordInsert(env,record),
    statement(env,'INSERT INTO lesson_event_links VALUES(?,?,?,?,?,?)',...Object.values(eventLink)),
   ]};
@@ -602,7 +653,9 @@ export async function startSemesterSeries(env,body,deps){
      const identity=eventIdentity(event);
      if(identity.recurringEventId!==item.series_id||identity.originalStartTime!==item.original_time||String(event.description||'').trim()||identity.created!==item.event_identity.created||identity.iCalUID!==item.event_identity.iCalUID)
       throw fail('予定が変更されました。確認し直してください');
-     const record=newRecord(ownerId,{lesson_date:ref.start,title_snapshot:ref.title},{binding_decision:'quick_semester_start',term_id:fresh.term.id,
+     const adoption=await adoptOccurrenceFields(env,ref,event);
+     statements.push(...adoption.guards);
+     const record=newRecord(ownerId,{lesson_date:ref.start,title_snapshot:ref.title,...adoption.values},{binding_decision:'quick_semester_start',term_id:fresh.term.id,...adoption.meta,
       ...(fresh.winter_scope?{winter_auto_scope:fresh.winter_scope}:{})});
      statements.push(recordInsert(env,record),statement(env,'INSERT INTO lesson_event_links VALUES (?,?,?,?,?,?)',ref.calendar_id,ref.id,record.id,1,encode(ref),encode(identity)));
     }
@@ -692,6 +745,7 @@ export async function handleOwnerHistory(env,request,url,deps){
   const token=(await deps.token()).access_token,found=[];for(const calendar of calendars){const event=await deps.event(token,calendar,id);if(event&&event.status!=='cancelled')found.push(lessonEventRef(event,calendar));}return found;
  }
  if(path==='/target'&&method==='POST'){const {ref}=await liveHistoryTarget(env,(await input()).target,deps);return {target:ref,link:await first(env,'SELECT * FROM lesson_event_links WHERE calendar_id=? AND event_id=?',ref.calendar_id,ref.id)};}
+ if(path==='/occurrence-fields'&&method==='PUT')return writeOccurrenceFields(env,await input(),deps);
  if(path==='/binding'&&method==='POST')return changeLessonBinding(env,await input(),deps);
  if(path==='/next-binding'&&method==='POST'){const {readNextLessonPlan}=await import('./lesson-plan.js');return confirmNextLessonBinding(env,await input(),deps,(calendar,id)=>readNextLessonPlan(env,calendar,id,deps));}
  if(path==='/next-plan-carry'&&method==='POST'){const {readNextLessonPlan}=await import('./lesson-plan.js');return carryNextPlan(env,await input(),deps,(calendar,id)=>readNextLessonPlan(env,calendar,id,deps));}

@@ -8,7 +8,7 @@ import {calendarRecordsEnabled,calendarRecordEligible,overlayCalendarLessonRecor
 import {calendarLessonGoogle} from "./calendar-lesson-google.js";
 import {calendarLessonJournal} from "./calendar-lesson-journal.js";
 import {planCalendarRecordMigration,planCalendarRecordTagRemoval,applyCalendarRecordMigration} from "./calendar-lesson-migration.js";
-import {ownerHistoryActive,ownerHistoryFrozen,handleOwnerHistory,readEventOwnerRecord,writeEventOwnerRecord} from "./lesson-owner-history.js";
+import {ownerHistoryActive,ownerHistoryFrozen,handleOwnerHistory,readEventOwnerRecord,readOccurrenceFields,writeEventOwnerRecord} from "./lesson-owner-history.js";
 
 // Best-effort per-isolate protection: Cloudflare client IP only, no credentials.
 const authBuckets = new Map();
@@ -4437,7 +4437,9 @@ async function readObservedCurriculumEntries(env, targets, context = {}) {
     for(const target of targets){const ref=lessonEventRef(target);if(!settings.selected_calendars?.includes(ref.calendar_id))throw httpError(403,'カレンダーを確認してください');const event=await deps.event(token,ref.calendar_id,ref.id);
       // A response must belong to the exact observation whose label the caller will render.
       if(!event||!sameLessonEvent(ref,lessonEventRef(event,ref.calendar_id))){result.push({calendar_event_id:ref.id,record_storage:'d1_owner',record_read_target:ref,attribution_status:'target_unavailable',record_target_unavailable:true,record_requires_reload:true});continue;}
-      result.push(await readEventOwnerRecord(env,ref,event,deps));}
+      const ownerRecord=await readEventOwnerRecord(env,ref,event,deps);
+      const occurrence=await readOccurrenceFields(env,ref,event,ownerRecord);
+      result.push({...ownerRecord,...(occurrence?{occurrence_fields:occurrence}:{})});}
     return result;
   }
   const { lessonEventRef } = await import("../../shared/lesson-plan.js");

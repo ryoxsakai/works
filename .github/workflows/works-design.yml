@@ -20,6 +20,9 @@ on:
       - 'worker/test/student-school-primary-order.browser.mjs'
       - 'worker/test/student-school-periods.browser.mjs'
       - 'worker/test/student-chart-print.browser.mjs'
+      - 'worker/test/lesson-event-fields.browser.mjs'
+      - 'worker/src/lesson-owner-history.js'
+      - 'worker/migrations/lesson-event-fields.sql'
       - 'worker/test/tutor-period-profiles*'
       - 'worker/src/tutor-period-profiles.js'
       - 'shared/tutor-period-display.mjs'
@@ -76,6 +79,9 @@ jobs:
         run: |
           node worker/test/student-chart-print.browser.mjs
           TEST_VIEWPORT_WIDTH=320 node worker/test/student-chart-print.browser.mjs
+      - name: Verify event-scoped curriculum input with and without linkage
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: node worker/test/lesson-event-fields.browser.mjs
       - name: Check school period settings and compatibility
         run: node --test tutor/test/period-display.test.mjs worker/test/tutor-period-profiles.test.mjs
       - name: Check school period settings in Chromium
