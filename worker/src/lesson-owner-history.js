@@ -547,6 +547,25 @@ async function buildSeriesStart(env,fresh,deps,sharedOwner=null,insertOwner=true
   const conflictSQL="NOT EXISTS(SELECT 1 FROM lesson_event_links l JOIN lesson_history_records r ON r.id=l.record_id WHERE l.calendar_id=? AND json_extract(l.event_identity_json,'$.recurringEventId')=? AND r.owner_id<>? AND (json_extract(l.event_identity_json,'$.originalStartTime') IS NULL OR julianday(json_extract(l.event_identity_json,'$.originalStartTime'))>=julianday(?)))";
   return {before:{preview:fresh},after:{rule,record,owner:createdOwner,link:{calendar_id:ref.calendar_id,event_id:ref.id,record_id:record.id,revision:1}},statements:[guard(env,'NOT EXISTS(SELECT 1 FROM lesson_event_links WHERE calendar_id=? AND event_id=?)',[ref.calendar_id,ref.id]),guard(env,'NOT EXISTS(SELECT 1 FROM lesson_history_exclusions WHERE calendar_id=? AND event_id=?)',[ref.calendar_id,ref.id]),...(createdOwner&&insertOwner?[statement(env,'INSERT INTO lesson_owners VALUES(?,?,?,?,?)',createdOwner.id,createdOwner.kind,createdOwner.name,1,createdOwner.created_at),statement(env,'INSERT INTO lesson_owner_aliases VALUES(?,?)',createdOwner.id,createdOwner.name)]:[guard(env,'EXISTS(SELECT 1 FROM lesson_owners WHERE id=? AND revision=?)',[rule.owner_id,fresh.owner_revision])]),guard(env,'(SELECT COUNT(*) FROM lesson_series_owners WHERE calendar_id=? AND series_id=?)=?',[ref.calendar_id,rule.series_id,fresh.rules_count]),guard(env,conflictSQL,[ref.calendar_id,rule.series_id,rule.owner_id,rule.anchor_original]),statement(env,'INSERT INTO lesson_series_owners VALUES(?,?,?,?,?,?,?,?,?)',...Object.values(rule)),recordInsert(env,record),statement(env,'INSERT INTO lesson_event_links VALUES(?,?,?,?,?,?)',ref.calendar_id,ref.id,record.id,1,encode(ref),encode(eventIdentity(event)))]};
 }
+// A same-name owner can be left alone when its records belong to other
+// automatic scopes, or when all are linked to an earlier term on this exact
+// calendar. This never selects that owner or reads/copies its memo.
+const separateWinterOwnerSQL=`EXISTS (
+ SELECT 1 FROM lesson_history_records r LEFT JOIN lesson_event_links l ON l.record_id=r.id
+ WHERE r.owner_id=?
+ GROUP BY r.owner_id
+ HAVING SUM(CASE WHEN json_extract(r.source_json,'$.winter_auto_scope') IS NOT NULL
+                    AND json_extract(r.source_json,'$.winter_auto_scope')<>? THEN 0 ELSE 1 END)=0
+    OR SUM(CASE WHEN l.calendar_id=? AND r.title_snapshot=?
+                    AND json_extract(l.target_json,'$.title')=?
+                    AND julianday(r.lesson_date)<julianday(?)
+                    AND julianday(json_extract(l.target_json,'$.start'))<julianday(?)
+               THEN 0 ELSE 1 END)=0
+)`;
+function separateWinterOwnerArgs(ownerId,scope,ref,term){
+ const cutoff=term.start_date+'T00:00:00+09:00';
+ return [ownerId,scope,ref.calendar_id,ref.title,ref.title,cutoff,cutoff];
+}
 export async function previewSemesterStart(env,body,deps){
  await policy(env,true);if(!ownerHistoryActive(env))throw fail('D1保存への切替後に開始してください');
  const {ref}=await liveHistoryTarget(env,body.target,deps),settings=await deps.settings();
@@ -585,11 +604,8 @@ export async function previewSemesterStart(env,body,deps){
   const namesakes=[...new Set(JSON.parse(directory).filter(([id,title])=>id!==knownOwner?.id&&lessonTitleKey(title)===lessonTitleKey(name)).map(([id])=>id))];
   if(namesakes.length>12)throw fail('同名の所属が複数あります。詳しい画面で確認してください');
   for(const id of namesakes){
-   // A prior automatically created scope is not a match for this calendar/term.
-   // Unscoped owners are never chosen or duplicated without manual review.
-   const facts=automatic?await first(env,`SELECT COUNT(*) AS n,SUM(CASE WHEN json_extract(source_json,'$.winter_auto_scope') IS NULL OR json_extract(source_json,'$.winter_auto_scope')=? THEN 1 ELSE 0 END) AS unresolved
-     FROM lesson_history_records WHERE owner_id=?`,scope,id):null;
-   if(!facts?.n||facts.unresolved)throw fail('同名の生徒・クラスがあります。詳しい画面で所属を確認してください');
+   const separate=automatic?await first(env,`SELECT (${separateWinterOwnerSQL}) AS ok`,...separateWinterOwnerArgs(id,scope,ref,term)):null;
+   if(!separate?.ok)throw fail('同名の生徒・クラスがあります。詳しい画面で所属を確認してください');
   }
   const identities=new Map(matching.map(event=>[event.id,event]));
   const groups=new Set(candidates.items.map(i=>i.series_id));
@@ -606,7 +622,7 @@ export async function previewSemesterStart(env,body,deps){
   if(automatic||groups.has(null)){
    if(!candidates.items.some(i=>i.target.id===ref.id&&!i.reason&&!i.existing_owner_id))throw fail('この予定はすでに紐づいています');
    const result={target:ref,term,candidates,starts:[],owner_id:knownOwner?.id||null,owner_revision:knownOwner?.revision||0,new_owner:knownOwner?null:{name,kind},quick_start:true,directory_digest:await historyDigest(directory),
-    ...(automatic?{winter_auto:true,winter_scope:scope,requested_owner:{name,kind}}:{})};
+    ...(automatic?{winter_auto:true,winter_scope:scope,separate_owner_ids:namesakes,requested_owner:{name,kind}}:{})};
    return {...result,fingerprint:await historyDigest(result),captured_at:new Date().toISOString()};
   }
  }
@@ -638,6 +654,9 @@ export async function startSemesterSeries(env,body,deps){
    const directory=(await first(env,bindingDirectorySQL)).names;
    if(fresh.directory_digest!==await historyDigest(directory))throw fail('生徒・クラスの一覧が更新されました。確認し直してください');
    statements.push(guard(env,`(SELECT names FROM (${bindingDirectorySQL}))=?`,[directory]));
+   for(const id of fresh.separate_owner_ids||[]){
+    statements.push(guard(env,separateWinterOwnerSQL,separateWinterOwnerArgs(id,fresh.winter_scope,fresh.target,fresh.term)));
+   }
    const additions=fresh.candidates.items.filter(i=>!i.reason&&!i.existing_owner_id);
    if(fresh.winter_auto&&fresh.owner_id)for(const item of fresh.candidates.items.filter(i=>!i.reason&&i.existing_owner_id===ownerId)){
     statements.push(guard(env,`EXISTS(SELECT 1 FROM lesson_event_links l JOIN lesson_history_records r ON r.id=l.record_id WHERE l.calendar_id=? AND l.event_id=? AND l.record_id=? AND r.owner_id=?)`,[item.target.calendar_id,item.target.id,item.record_id,ownerId]));

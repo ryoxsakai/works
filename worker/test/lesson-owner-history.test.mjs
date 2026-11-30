@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {Miniflare} from 'miniflare';
 import {ensureAttribution} from '../src/lesson-attribution.js';
 import {lessonEventRef} from '../../shared/lesson-plan.js';
-import {createLessonOwner,renameLessonOwner,createOwnerRecord,editOwnerRecord,listLessonOwners,listOwnerRecords,changeLessonBinding,readEventOwnerRecord,previewOwnerImport,importOwnerRecord,writeEventOwnerRecord,writePendingLessonPlan,confirmNextLessonBinding,carryNextPlan} from '../src/lesson-owner-history.js';
+import {createLessonOwner,renameLessonOwner,createOwnerRecord,editOwnerRecord,listLessonOwners,listOwnerRecords,changeLessonBinding,readEventOwnerRecord,previewOwnerImport,importOwnerRecord,writeEventOwnerRecord,writePendingLessonPlan,confirmNextLessonBinding,carryNextPlan,previewSemesterStart,startSemesterSeries} from '../src/lesson-owner-history.js';
 import {readNextLessonPlan,writeLessonPlan} from '../src/lesson-plan.js';
 import {plainCalendarRecordLayout} from '../../shared/calendar-lesson-record.mjs';
 const request=()=>crypto.randomUUID();
@@ -478,4 +478,42 @@ test('a next-editor append cannot re-mark a direct or unknown pending draft, eve
  Object.assign(events[1],{summary:'甲',etag:'inserted-after-promotion'});
  await confirm(automaticPayload(await find()));
  assert.equal((await find()).next_plan_carry,undefined);
+});
+
+
+test('winter same-name cohort gets its own memo when the older owner only has linked prior-term records on the same calendar', async t=>{
+ const {env,events,deps,owner,ref}=await setup(t);
+ env.LESSON_HISTORY_MODE='active';
+ await env.DB.prepare('CREATE TABLE terms(id INTEGER PRIMARY KEY,label TEXT,start_date TEXT,end_date TEXT)').run();
+ await env.DB.prepare("INSERT INTO terms VALUES(2,'冬期','2026-12-01','2027-01-20')").run();
+ const previous=events[0];
+ events[1].start.dateTime='2026-12-01T14:30:00+09:00';events[1].end.dateTime='2026-12-01T15:50:00+09:00';
+ events[2].summary=previous.summary;events[2].start.dateTime='2026-12-04T10:40:00+09:00';events[2].end.dateTime='2026-12-04T12:00:00+09:00';
+ for(const event of events){event.created='2026-10-01T00:00:00Z';event.iCalUID=event.id+'@example.invalid';}
+ const settings=await deps.settings();deps.settings=async()=>({...settings,selected_term_ids:[2]});
+ const previousSaved=await bind(env,owner,ref(0),deps);
+ await env.DB.prepare("INSERT INTO lesson_owner_memos VALUES (?,'prior memo',1,'2026-11-01')").bind(owner.id).run();
+ const args={target:ref(1),term_id:2,new_owner:{name:owner.name,kind:'student'},quick_start:true,winter_auto:true};
+ const preview=await previewSemesterStart(env,args,deps);
+ assert.deepEqual(preview.separate_owner_ids,[owner.id]);
+ assert.deepEqual(preview.candidates.items.map(i=>i.target.id),events.slice(1).map(i=>i.id));
+ const confirm=preview=>startSemesterSeries(env,{preview,request_id:request(),confirm_new_history:true},deps);
+
+ // An unlinked or current-term record belonging to the same-name owner is
+ // ambiguous. Both a preview and a later commit of an old offer must stop.
+ const ambiguous=await createOwnerRecord(env,{request_id:request(),owner_id:owner.id,owner_revision:1,lesson_date:'2026-12-05'});
+ await assert.rejects(previewSemesterStart(env,args,deps),/同名の生徒・クラス/);
+ await assert.rejects(confirm(preview),/同名の生徒・クラス/);
+ assert.equal((await listLessonOwners(env)).length,1);
+ await env.DB.prepare('DELETE FROM lesson_history_records WHERE id=?').bind(ambiguous.record.id).run();
+ await env.DB.prepare("UPDATE lesson_event_links SET calendar_id='b' WHERE record_id=?").bind(previousSaved.record.id).run();
+ await assert.rejects(previewSemesterStart(env,args,deps),/同名の生徒・クラス/);
+ await env.DB.prepare("UPDATE lesson_event_links SET calendar_id='a' WHERE record_id=?").bind(previousSaved.record.id).run();
+ const saved=await confirm(await previewSemesterStart(env,args,deps));
+ assert.notEqual(saved.owner_id,owner.id);
+ assert.equal((await readEventOwnerRecord(env,ref(1),events[1],deps)).owner_memo_storage,'owner_id');
+ assert.equal((await readEventOwnerRecord(env,ref(2),events[2],deps)).owner_id,saved.owner_id);
+ assert.deepEqual((await listOwnerRecords(env,owner.id)).map(r=>r.id),[previousSaved.record.id]);
+ const memos=(await env.DB.prepare('SELECT owner_id,memo FROM lesson_owner_memos').all()).results;
+ assert.deepEqual(memos,[{owner_id:owner.id,memo:'prior memo'}]);
 });
