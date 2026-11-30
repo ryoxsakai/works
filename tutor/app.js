@@ -2103,7 +2103,7 @@ function formatCurriculumDate(iso, calendarId) {
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");
   const weekday = WEEKDAY_LABELS[d.getDay()];
-  return `${mm}/${dd} (${weekday}) ${formatTimeOrPeriod(iso, undefined, calendarId)}`;
+  return [`${mm}/${dd} (${weekday})`, formatTimeOrPeriod(iso, undefined, calendarId)].filter(Boolean).join("\n");
 }
 
 function refreshPeriodLabels() {
@@ -3860,8 +3860,7 @@ els.rankSelects.forEach((select) => {
 
 // --- 印刷モード。授業予定・カリキュラムそれぞれに印刷ボタンを設置し、
 // 印刷時はCSS(@media print)でフォーム・タブ・設定ボタン等の操作UIを非表示にする。
-// カリキュラム表のtextareaは行数固定だと複数行の内容が印刷時に見切れるため、
-// 印刷直前に内容の高さへ自動調整する。
+// 授業進行の入力欄は、印刷時のみ内容を通常のテキストへ写し、改行や折り返しを保つ。
 
 // iOS Safari等では、ユーザー操作(クリック)から非同期に切り離すと
 // window.print()が無反応になることがあるため、必ずクリックハンドラ内で
@@ -3892,20 +3891,27 @@ els.printCurriculumBtn.addEventListener("click", () => {
   const yearLabel = els.curriculumYearSelect.selectedOptions[0]?.textContent || "";
   const termLabel = els.curriculumTermSelect.selectedOptions[0]?.textContent || "";
   els.curriculumPrintHeader.textContent = [displayName, yearLabel, termLabel].filter(Boolean).join("　/　");
+  prepareCurriculumPrintText();
   triggerPrint();
 });
 
-window.addEventListener("beforeprint", () => {
-  els.curriculumTbody.querySelectorAll("textarea").forEach((t) => {
-    t.style.height = "auto";
-    t.style.height = `${t.scrollHeight}px`;
-  });
-});
+function clearCurriculumPrintText() {
+  els.curriculumTbody.querySelectorAll(".curriculum-print-text").forEach((node) => node.remove());
+}
 
-window.addEventListener("afterprint", () => {
-  els.curriculumTbody.querySelectorAll("textarea").forEach((t) => {
-    t.style.height = "";
+function prepareCurriculumPrintText() {
+  clearCurriculumPrintText();
+  els.curriculumTbody.querySelectorAll("textarea").forEach((field) => {
+    const text = document.createElement("span");
+    text.className = "curriculum-print-text";
+    text.textContent = field.value;
+    field.before(text);
   });
+}
+
+window.addEventListener("beforeprint", prepareCurriculumPrintText);
+window.addEventListener("afterprint", () => {
+  clearCurriculumPrintText();
   els.actionError.textContent = "";
   els.actionError.classList.remove("info");
 });

@@ -110,8 +110,10 @@ body.tutor-bootstrap .curriculum-panel #curriculum-table th:nth-child(1) { width
 body.tutor-bootstrap .curriculum-panel #curriculum-table th:nth-child(2) { width: 120px; }
 body.tutor-bootstrap .curriculum-panel #curriculum-table td { vertical-align: top; }
 body.tutor-bootstrap .curriculum-panel #curriculum-table td:nth-child(1) { text-align: left; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-body.tutor-bootstrap .curriculum-panel #curriculum-table td:nth-child(2) { font-variant-numeric: tabular-nums; color: var(--works-ink-2); white-space: normal; }
+body.tutor-bootstrap .curriculum-panel #curriculum-table td:nth-child(2) { font-variant-numeric: tabular-nums; color: var(--works-ink-2); white-space: pre-line; }
 body.tutor-bootstrap .curriculum-panel #curriculum-table td:nth-child(3) { white-space: normal; text-align: left; }
+body.tutor-bootstrap .curriculum-panel #curriculum-table [data-lesson-period="curriculum"] { white-space: pre-line; }
+body.tutor-bootstrap .curriculum-panel #curriculum-table .curriculum-print-text { display: none; }
 /* テキスト欄は1行から始まり、入力に合わせて伸びる(高さはスクリプトで調整)。 */
 body.tutor-bootstrap .curriculum-panel #curriculum-table textarea {
   display: block; width: 100%; min-width: 0; min-height: 34px; padding: 6px 8px;
@@ -151,7 +153,7 @@ body.tutor-bootstrap .curriculum-panel #curriculum-table tr.curriculum-term-head
   body.tutor-bootstrap .curriculum-panel #curriculum-table tbody td { display: block; padding: 0; border: 0; background: transparent !important; box-shadow: none !important; min-width: 0; text-align: left; white-space: normal; }
   body.tutor-bootstrap .curriculum-panel #curriculum-table tbody td[colspan] { grid-column: 1 / -1; }
   body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr > td:nth-child(1) { font-size: 1rem; }
-  body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr > td:nth-child(2) { text-align: right; white-space: nowrap; font-size: .84rem; }
+  body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr > td:nth-child(2) { text-align: right; font-size: .84rem; }
   body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr > td:nth-child(n+3) { grid-column: 1 / -1; }
   body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr > td:nth-child(n+3)::before {
     display: block; margin-bottom: 4px;
@@ -374,7 +376,14 @@ body.tutor-bootstrap #settings-modal .add-year-section .term-form { display: gri
 @media print {
   .curriculum-progress-summary { display: none !important; }
   .curriculum-carousel-nav { display: none !important; }
-  body.tutor-bootstrap .curriculum-panel #curriculum-table { min-width: 0; table-layout: fixed; }
+  body.tutor-bootstrap .curriculum-panel #curriculum-table { min-width: 0; table-layout: fixed; --curriculum-print-text-size: .84rem; }
+  body.tutor-bootstrap .curriculum-panel #curriculum-table [data-lesson-period="curriculum"],
+  body.tutor-bootstrap .curriculum-panel #curriculum-table .curriculum-print-text { font-size: var(--curriculum-print-text-size); line-height: 1.45; }
+  body.tutor-bootstrap .curriculum-panel #curriculum-table .curriculum-print-text {
+    display: block; margin: 0; padding: 0; border: 0; background: none; color: inherit;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  body.tutor-bootstrap .curriculum-panel #curriculum-table .curriculum-print-text + textarea { display: none !important; }
   body.tutor-bootstrap .curriculum-panel #curriculum-table th,
   body.tutor-bootstrap .curriculum-panel #curriculum-table td { width: auto !important; }
   body.tutor-bootstrap .curriculum-panel #curriculum-table th:nth-child(1) { width: 8% !important; }
