@@ -1,0 +1,26 @@
+name: Test Word II vocabulary printing
+on:
+  pull_request:
+    paths:
+      - 'print/**'
+      - 'worker/src/print*.js'
+      - 'worker/migrations/0008_fixed_last_minute_vocab_tests.sql'
+      - 'worker/scripts/last-minute-vocab-import.*'
+      - 'worker/test/*print*'
+      - 'worker/test/last-minute-vocab-fixture.mjs'
+      - '.github/workflows/last-minute-vocab.yml'
+permissions:
+  contents: read
+jobs:
+  print:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix worker --ignore-scripts
+      - run: node --test worker/test/print-last-minute-vocab.test.mjs worker/test/print-word2.test.mjs worker/test/print-api.test.mjs worker/test/print-sampled-sets.test.mjs
+      - run: node worker/node_modules/playwright/cli.js install --with-deps chromium
+      - run: node worker/test/print-last-minute-vocab.browser.mjs
