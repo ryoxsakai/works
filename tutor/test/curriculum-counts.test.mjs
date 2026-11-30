@@ -6,6 +6,7 @@ import {sameNameLessonCount} from '../../shared/lesson-counts.mjs';
 import {lessonEventRef,lessonEventKey} from '../../shared/lesson-plan.js';
 import {unassignedLessonDisplay} from '../../shared/unassigned-lesson.mjs';
 import {occurrenceMarkup} from '../occurrence-fields.mjs';
+import {profileSharedMemoSource} from '../profile-shared-memo.mjs';
 import {recordDateRange} from '../record-date.js';
 
 import {termUsesNumberedPlans} from "../../shared/term-lesson-plan.mjs";
@@ -19,7 +20,7 @@ test('curriculum keeps displayed records but counts each calendar and exact norm
  const skipped=event('skip','2026-10-09','one','Ａ 英語 休講'),different=event('different','2026-10-11','one','Ａ 英語 別講座');
  const all=[a,b,c,x,y,skipped,different],displayed=[b,y,skipped];
  const elements={curriculumTbody:{innerHTML:''}},seeded=[];
- const state=vm.createContext({occurrenceMarkup,occurrenceNotes:{restore(){}},URLSearchParams,queueMicrotask:callback=>callback(),resumeCurriculumWinterBinding(){},curriculumBindingContext:null,studentTodos:{showRelated(){}},els:elements,excludedTitles:new Set(),sameNameLessonCount,lessonEventRef,lessonEventKey,unassignedLessonDisplay,recordDrafts:new Map(),pendingRecoveryCopies:()=>[],
+ const state=vm.createContext({preferredMemoSource:null,profileSharedMemoSource,showProfileSharedMemo(){},occurrenceMarkup,occurrenceNotes:{restore(){}},URLSearchParams,queueMicrotask:callback=>callback(),resumeCurriculumWinterBinding(){},curriculumBindingContext:null,studentTodos:{showRelated(){}},els:elements,excludedTitles:new Set(),sameNameLessonCount,lessonEventRef,lessonEventKey,unassignedLessonDisplay,recordDrafts:new Map(),pendingRecoveryCopies:()=>[],
   assertStudentContext(){},readRecordEntries:async rows=>rows.map(row=>({calendar_event_id:row.id,record_revision:3,attribution_status:row.id==='y'?'owner_unassigned':'confirmed'})),
   attributedLessonRecord:value=>value,lessonRecordNeedsReview:value=>value.attribution_status==='owner_unassigned',
   lessonReviewRow:(_ref,_record,label)=>`<tr><td><strong>${label}</strong><p>確認が必要</p></td></tr>`,
@@ -27,7 +28,7 @@ test('curriculum keeps displayed records but counts each calendar and exact norm
   escapeHtml:String,lessonAttributionNotice:()=>'',lessonPlanEditor:()=>'<textarea></textarea>',
   restoreRecordDraftRows(){},showRetainedRecordDrafts(){},renderLessonPlans(){},captureStudentContext:()=>({})});
  vm.runInContext(extract('async function renderCurriculumTable(', '\nels.curriculumTbody.addEventListener("input"'),state);
- await state.renderCurriculumTable(displayed,{},all);
+ await state.renderCurriculumTable(displayed,{name:"合成生徒",group:"合成教室"},all);
  assert.match(elements.curriculumTbody.innerHTML,/<td>2\/3回<\/td>/);
  assert.match(elements.curriculumTbody.innerHTML,/2\/2回（同名予定・所属未確定）/);
  assert.match(elements.curriculumTbody.innerHTML,/<td>—\/—回<\/td>/);
