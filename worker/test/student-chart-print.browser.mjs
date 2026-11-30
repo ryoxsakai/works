@@ -187,6 +187,13 @@ try {
   await pdfFor("A4",/\/MediaBox \[0 0 59[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
   await paper.selectOption("A3");
   await expect(sheets.first()).toHaveClass(/student-chart-a3/);
+  const firstA3=await sheets.first().locator(".student-chart-content").evaluate(content=>{
+    const [left,right]=[...content.children].map(column=>column.getBoundingClientRect());
+    const bounds=content.getBoundingClientRect();
+    return { left:left.width, right:right.width, middle:(left.right+right.left)/2, center:(bounds.left+bounds.right)/2 };
+  });
+  assert.ok(Math.abs(firstA3.left-firstA3.right)<.2 && Math.abs(firstA3.middle-firstA3.center)<.2,
+    `A3 lanes must be equally wide with a centered gutter: ${JSON.stringify(firstA3)}`);
   await expect(sheets.first().locator(".student-chart-left h4")).toHaveText(["授業方針","目標","受験校・志望校"]);
   await expect(sheets.first().locator(".student-chart-right h4").first()).toHaveText("授業進行");
   await expect(sheets.locator(".student-chart-right .student-chart-section-materials h4")).toHaveText("教材・提出物進捗");

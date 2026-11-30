@@ -36,7 +36,7 @@
 .student-chart-name { font-weight: 800; font-size: 18pt; line-height: 1.25; }
 .student-chart-footer { flex: none; margin-top: 2mm; text-align: right; color: #465978; font-size: 7.5pt; line-height: 1.25; }
 .student-chart-content { flex: 1; min-height: 0; display: grid; grid-template: minmax(0,1fr) / minmax(0,1fr); }
-.student-chart-a3 .student-chart-content { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); column-gap: 10mm; }
+.student-chart-a3 .student-chart-content { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10mm; }
 .student-chart-column { min-width: 0; min-height: 0; }
 .student-chart-section { margin: 0 0 3.5mm; }
 .student-chart-section h4 { margin: 0 0 1.4mm; padding: .2mm .8mm; border-left: 1mm solid var(--chart-blue); border-bottom: 1px solid var(--chart-line); color: var(--chart-blue); font-size: 10pt; line-height: 1.5; font-weight: 800; }
