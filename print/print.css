@@ -100,6 +100,27 @@
   gap: 0.5rem;
 }
 
+.print-form .print-answer-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  min-height: 2rem;
+  font-size: 0.9rem;
+}
+.print-answer-toggle input {
+  flex: 0 0 1rem;
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin: 0;
+}
+.fixed-test-checklist {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+}
+.fixed-test-checklist label { min-height: 2rem; overflow-wrap: anywhere; }
+.fixed-test-checklist input { flex: 0 0 auto; }
 .field-actions .reshuffle-btn {
   align-self: flex-start;
   font-size: 0.85rem;
@@ -255,7 +276,7 @@
 .sf-name > b.sheet-edit-fit > span { flex: none; }
 
 @media screen {
-  .sheet [data-sheet-edit] { cursor: text; }
+  .sheet [data-sheet-edit] { cursor: text; touch-action: manipulation; }
   .sheet [data-sheet-edit]:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
   .preview-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.35rem; }
   .sheet-text-dialog {

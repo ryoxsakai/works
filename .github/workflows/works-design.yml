@@ -36,6 +36,7 @@ on:
       - 'worker/test/print-api.test.mjs'
       - 'worker/test/test-print.browser.mjs'
       - 'worker/test/grammar2-print.browser.mjs'
+      - 'worker/test/print-sampled-sets*.mjs'
 
 permissions:
   contents: read
@@ -92,3 +93,5 @@ jobs:
           node --test worker/test/print-api.test.mjs
           node worker/test/test-print.browser.mjs
           node worker/test/grammar2-print.browser.mjs
+          node --test worker/test/print-sampled-sets.test.mjs
+          node worker/test/print-sampled-sets.browser.mjs

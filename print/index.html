@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&amp;display=swap" />
   <link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-9396673" />
   <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
-  <link rel="stylesheet" href="/print/print.css?v=sheet-text-edit-1" />
+  <link rel="stylesheet" href="/print/print.css?v=batch-sets-1" />
   <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
   <style id="page-size-style">@page { size: A4 portrait; margin: 0; }</style>
 </head>
@@ -78,13 +78,18 @@
             <label><input type="radio" name="direction" value="spell" checked /> スペル出題（意味→英語）</label>
             <label><input type="radio" name="direction" value="meaning" /> 意味出題（英語→意味）</label>
           </fieldset>
+          <fieldset class="field" data-word-scope="sections" hidden>
+            <legend>出題のまとめ方</legend>
+            <label><input type="radio" name="setLayout" value="combined" checked /> まとめて1セット</label>
+            <label><input type="radio" name="setLayout" value="split" /> セクションごとに1セット</label>
+          </fieldset>
           <fieldset class="field">
             <legend>順番</legend>
             <label><input type="radio" name="order" value="seq" checked /> 出題順</label>
             <label><input type="radio" name="order" value="random" /> ランダム</label>
           </fieldset>
           <div class="field field-actions">
-            <label><input type="checkbox" name="withAnswer" checked /> 解答も印刷</label>
+            <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答も印刷</label>
             <button type="button" class="works-heading-action reshuffle-btn">選び直す</button>
           </div>
         </div>
@@ -110,12 +115,17 @@
             </select>
           </label>
           <fieldset class="field">
+            <legend>出題のまとめ方</legend>
+            <label><input type="radio" name="setLayout" value="combined" checked /> まとめて1セット</label>
+            <label><input type="radio" name="setLayout" value="split" /> 単元ごとに1セット</label>
+          </fieldset>
+          <fieldset class="field">
             <legend>順番</legend>
             <label><input type="radio" name="order" value="seq" checked /> 出題順</label>
             <label><input type="radio" name="order" value="random" /> ランダム</label>
           </fieldset>
           <div class="field field-actions">
-            <label><input type="checkbox" name="withAnswer" checked /> 解答も印刷</label>
+            <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答も印刷</label>
             <button type="button" class="works-heading-action reshuffle-btn">選び直す</button>
           </div>
           <fieldset class="field field-full">
@@ -129,11 +139,16 @@
       <form class="print-form" data-mode-panel="word2" autocomplete="off" hidden>
         <div class="form-grid">
           <label class="field"><span>単語帳</span><select name="book"></select></label>
-          <label class="field"><span>出題範囲</span><select name="range"></select></label>
           <label class="field"><span>用紙</span><select name="paper" disabled><option>A4</option></select></label>
+          <div class="field field-actions">
+            <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答・解説をつける</label>
+          </div>
+          <fieldset class="field field-full">
+            <legend>出題範囲 <button type="button" class="works-heading-action" data-fixed-toggle>すべて選択／解除</button></legend>
+            <div class="unit-checklist fixed-test-checklist" data-fixed-choices></div>
+          </fieldset>
         </div>
-        <label class="check"><input type="checkbox" name="withAnswer" checked /> 解答・解説をつける</label>
-        <p class="hint form-summary">確認テストの元の構成と順番で印刷します。</p>
+        <p class="hint form-summary">範囲を1つ以上選ぶと、元の構成と順番のまままとめて印刷できます。</p>
       </form>
 
       <form class="print-form" data-mode-panel="grammar2" autocomplete="off" hidden>
@@ -143,10 +158,6 @@
             <select name="series" aria-describedby="grammar2-series-hint"></select>
           </label>
           <label class="field">
-            <span id="grammar2-test-label">テスト</span>
-            <select name="test" aria-labelledby="grammar2-test-label"></select>
-          </label>
-          <label class="field">
             <span id="grammar2-paper-label">用紙</span>
             <select name="paper" aria-labelledby="grammar2-paper-label">
               <option value="A4">A4縦</option>
@@ -154,10 +165,14 @@
             </select>
           </label>
           <div class="field field-actions">
-            <label><input type="checkbox" name="withAnswer" checked /> 解答・解説も印刷</label>
+            <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答・解説も印刷</label>
           </div>
+          <fieldset class="field field-full">
+            <legend><span id="grammar2-test-label">テスト</span> <button type="button" class="works-heading-action" data-fixed-toggle>すべて選択／解除</button></legend>
+            <div class="unit-checklist fixed-test-checklist" data-fixed-choices></div>
+          </fieldset>
         </div>
-        <p id="grammar2-series-hint" class="hint form-summary">選んだ教材の大問構成・順番で印刷します。</p>
+        <p id="grammar2-series-hint" class="hint form-summary">テスト・単元を1つ以上選ぶと、元の大問構成と順番のまままとめて印刷できます。</p>
       </form>
 
       <!-- 印刷プレビュー -->
@@ -190,6 +205,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=sheet-text-edit-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=batch-sets-1"></script>
 </body>
 </html>

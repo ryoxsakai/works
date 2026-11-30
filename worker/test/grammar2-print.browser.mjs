@@ -139,7 +139,14 @@ try {
     assert.deepEqual(seen,[]);
     await mode.click();
     const seriesSelect=page.getByRole('combobox',{name:'教材',exact:true});
-    const select=page.getByRole('combobox',{name:'テスト',exact:true});
+    const checklist=page.locator('[data-mode-panel="grammar2"] [data-fixed-choices]');
+    const box=no=>checklist.locator('input[value="'+no+'"]');
+    const chosen=()=>checklist.locator('input:checked').evaluateAll(es=>es.map(e=>e.value));
+    const chooseOne=async no=>{
+      for (const value of await chosen()) if(value!==no) await box(value).uncheck();
+      await box(no).check();
+    };
+    const entries=checklist.locator('label');
     const paper=page.getByRole('combobox',{name:'用紙',exact:true});
     const answer=page.getByRole('checkbox',{name:'解答・解説も印刷'});
     const print=page.getByRole('button',{name:'印刷',exact:true});
@@ -193,7 +200,7 @@ try {
     }
     await expect(seriesSelect).toHaveValue(basicKey);
     await expect(paper.locator('option')).toHaveText(['A4縦', 'A3横']);
-    await expect(select.locator('option')).toHaveText(Array.from({length:10},(_,i)=>`Test ${String(i+1).padStart(2,'0')}`));
+    await expect(entries).toHaveText(Array.from({length:10},(_,i)=>`Test ${String(i+1).padStart(2,'0')}`));
     await verify('01',true);
     await expect(page.locator('.sheet:not(.sheet-portrait)')).toHaveCount(0);
     await expect(page.locator('.preview-meta')).toContainText('A4縦');
@@ -211,17 +218,17 @@ try {
       assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,count);
       assert.match(pdf,/\/MediaBox \[0 0 59[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
       for (const test of real.filter(x=>x.test!=='01'&&x.test!=='09')) {
-        await select.selectOption(test.test);
+        await chooseOne(test.test);
         await verify(test.test,true);
       }
     }
     await answer.uncheck();
-    await verify(await select.evaluate(e=>e.value),false);
+    await verify((await chosen())[0],false);
     const late=page.waitForRequest(r=>r.url().endsWith('/text/09'));
-    await select.selectOption('09');
+    await chooseOne('09');
     await late;
     await expect(print).toBeDisabled();
-    await select.selectOption('10');
+    await chooseOne('10');
     await verify('10',false);
     hold09=false; unblock09();
     await paper.selectOption('A3');
@@ -245,16 +252,17 @@ try {
     await page.emulateMedia({media:'screen'});
     await page.reload();
     await expect(mode).toHaveAttribute('aria-pressed','true');
-    await expect(select).toHaveValue('10');
+    assert.deepEqual(await chosen(),['10']);
     await expect(paper).toHaveValue('A3');
     await expect(answer).not.toBeChecked();
     await verify('10',false);
     // Same test number, different source: verify no cached basic test can replace advanced.
     await seriesSelect.selectOption(advancedKey);
+    await chooseOne('10');
     await verify('10',false,advancedKey);
     await expect(page.locator('.sheet-title p').first()).toHaveText('難関大編 Test 10');
     assert.ok(seen.some(([series,no])=>series===advancedKey&&no==='10'));
-    await select.selectOption('01');
+    await chooseOne('01');
     await answer.check();
     await verify('01',true,advancedKey);
     if (!advancedReal.length) {
@@ -273,17 +281,17 @@ try {
     assert.deepEqual(await page.evaluate(()=>window.printed),ids('01',advancedKey));
     await page.reload();
     await expect(seriesSelect).toHaveValue(advancedKey);
-    await expect(select).toHaveValue('01');
+    assert.deepEqual(await chosen(),['01']);
     await expect(paper).toHaveValue('A3');
     await expect(answer).toBeChecked();
     await verify('01',true,advancedKey);
     if (width === 1280 && advancedReal.length) {
       await paper.selectOption('A4');
       for (const test of advancedReal) {
-        await select.selectOption(test.test);
+        await chooseOne(test.test);
         await verify(test.test,true,advancedKey);
       }
-      await select.selectOption('01');
+      await chooseOne('01');
     }
     for (const series of Object.keys(finals)) {
       await seriesSelect.selectOption(series);
@@ -301,7 +309,7 @@ try {
       } else if (width===1280) {
         await paper.selectOption('A4');
         for (const bundle of finals[series]) {
-          await select.selectOption(bundle.test);
+          await chooseOne(bundle.test);
           await verify(bundle.test,true,series);
           if (paperOut) {
             await page.emulateMedia({media:'print'});
@@ -311,13 +319,13 @@ try {
             await page.emulateMedia({media:'screen'});
           }
         }
-        await select.selectOption('01');
+        await chooseOne('01');
       }
     }
     for (const [series] of J_GRAMMAR_SERIES) {
       await seriesSelect.selectOption(series);
-      const units=page.getByRole('combobox',{name:'単元',exact:true});
-      await expect(units.locator('option')).toHaveText([...J_GRAMMAR_UNITS.values()]);
+      await expect(page.locator('#grammar2-test-label')).toHaveText('単元');
+      await expect(entries).toHaveText([...J_GRAMMAR_UNITS.values()]);
       await verify('01',true,series);
       await expect(page.locator('.sheet-title').first()).toContainText('01 文型');
       if (!jsamples[series]?.length) {
@@ -338,7 +346,7 @@ try {
         }
       } else if(width===1280) {
         for (const bundle of jsamples[series]) {
-          await units.selectOption(bundle.test);
+          await chooseOne(bundle.test);
           await verify(bundle.test,true,series);
           if (paperOut) {
             await page.emulateMedia({media:'print'});
@@ -349,16 +357,16 @@ try {
           }
         }
       }
-      await units.selectOption('17');
+      await chooseOne('17');
       await verify('17',true,series);
       await expect(page.locator('.sheet-title').first()).toContainText('17 前置詞');
-      await units.selectOption('01');
+      await chooseOne('01');
     }
     await seriesSelect.selectOption(GRAMMAR_1000_KEY);
-    const units1000=page.getByRole('combobox',{name:'単元',exact:true});
-    await expect(units1000.locator('option')).toHaveText([...GRAMMAR_1000_UNITS.values()]);
+    await expect(page.locator('#grammar2-test-label')).toHaveText('単元');
+    await expect(entries).toHaveText([...GRAMMAR_1000_UNITS.values()]);
     await verify('01',true,GRAMMAR_1000_KEY);
-    await units1000.selectOption('20');
+    await chooseOne('20');
     await verify('20',true,GRAMMAR_1000_KEY);
     await expect(page.locator('.sheet-title').first()).toContainText('Unit 20');
     if (!oneThousand.length) {
@@ -382,7 +390,7 @@ try {
       await paper.selectOption('A4');
     } else if (width===1280) {
       for (const bundle of oneThousand) {
-        await units1000.selectOption(bundle.test);
+        await chooseOne(bundle.test);
         await verify(bundle.test,true,GRAMMAR_1000_KEY);
         if(paperOut) {
           await page.emulateMedia({media:'print'});
@@ -394,11 +402,28 @@ try {
       }
     }
     await seriesSelect.selectOption(basicKey);
-    await expect(select.locator('option')).toHaveCount(10);
+    await expect(entries).toHaveCount(10);
+    assert.deepEqual(await chosen(),['10']);
+    await chooseOne('03');
+    await box('01').check();
+    await expect(print).toBeEnabled();
+    const both=[...ids('01',basicKey),...ids('03',basicKey)];
+    await expect(numbers).toHaveText(both);
+    await expect(page.locator('.fixed-column .g-answer-item .g-no')).toHaveText(both);
+    await expect(page.locator('.preview-meta')).toContainText('2セット');
+    await page.reload();
+    await expect(entries).toHaveCount(10);
+    assert.deepEqual(await chosen(),['01','03']);
+    await expect(numbers).toHaveText(both);
+    await box('01').uncheck();
+    await box('03').uncheck();
+    await expect(print).toBeDisabled();
+    await expect(page.locator('#preview')).toContainText('1つ以上');
+    await chooseOne('01');
     await verify('01',true);
     fail08=true;
-    await select.selectOption('08');
-    await expect(page.locator('#action-error')).toHaveText('問題データが未登録です。');
+    await box('08').check();
+    await expect(page.locator('#action-error')).toHaveText('Test 08：問題データが未登録です。');
     await expect(print).toBeDisabled();
     await expect(numbers).toHaveCount(0);
     assert.deepEqual(errors,[]);

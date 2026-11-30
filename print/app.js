@@ -1,3 +1,4 @@
+import { buildSampledSets, grammarUnitBatches } from "./sampled-sets.mjs?v=1";
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
 import { WORD2_BOOKS, WORD2_QUESTION_COUNT, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=blank-2";
@@ -61,10 +62,10 @@ const state = loadState();
 function loadState() {
   const defaults = {
     mode: "word1",
-    word1: { seed: newSeed(), book: "", scopes: {}, scope: "range", sections: null, from: "", to: "", count: 50, direction: "spell", order: "seq", withAnswer: true },
-    word2: { book: "target-head", range: "01", withAnswer: true },
-    grammar1: { seed: newSeed(), book: "", units: null, count: 20, order: "seq", paper: "A4", withAnswer: true },
-    grammar2: { series: DEFAULT_GRAMMAR_SERIES, test: "01", paper: "A4", withAnswer: true },
+    word1: { seed: newSeed(), book: "", scopes: {}, scope: "range", sections: null, from: "", to: "", count: 50, setLayout: "combined", direction: "spell", order: "seq", withAnswer: true },
+    word2: { book: "target-head", selections: {}, withAnswer: true },
+    grammar1: { seed: newSeed(), book: "", units: null, count: 20, setLayout: "combined", order: "seq", paper: "A4", withAnswer: true },
+    grammar2: { series: DEFAULT_GRAMMAR_SERIES, selections: {}, paper: "A4", withAnswer: true },
   };
   try {
     const saved = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
@@ -94,40 +95,6 @@ function saveState() {
 
 function newSeed() {
   return Math.floor(Math.random() * 2 ** 31);
-}
-
-// --- シード付き乱数。同じシードなら、プレビュー・印刷・問題と解答で同じ並びになる ---
-
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function shuffled(items, seed) {
-  const rng = mulberry32(seed);
-  const arr = items.slice();
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
-
-// 母集団からn問を選ぶ。全件より少ないときは無作為に抜き出し、
-// 「出題順」ならそれを元の順番(No順)に並べ直す。
-function pickQuestions(pool, n, order, seed) {
-  const count = Math.min(n, pool.length);
-  if (order === "seq" && count === pool.length) return pool.slice();
-  const indexed = pool.map((item, index) => ({ item, index }));
-  const picked = shuffled(indexed, seed).slice(0, count);
-  if (order === "seq") picked.sort((a, b) => a.index - b.index);
-  return picked.map((p) => p.item);
 }
 
 // --- API ---
@@ -190,7 +157,7 @@ function setPageOrientation(orientation, size = "A4") {
 // 出題条件だけを識別子にする。用紙・解答の有無・シャッフルでは編集内容を失わない。
 let sheetTextAccount = "";
 const sheetTextFallback = new Map();
-let activeSheetText = null;
+const activeSheetTexts = new Map();
 let sheetTextEdit = null;
 
 function getSheetText(identity, title) {
@@ -229,8 +196,11 @@ function rememberSheetText(key, values) {
   } catch { /* keep the value for this visit if storage is unavailable */ }
 }
 
-function sheetEditable(node, field, label) {
+function sheetEditable(node, field, label, sheetText) {
+  if (!sheetText) return node;
+  activeSheetTexts.set(sheetText.key, sheetText);
   node.dataset.sheetEdit = field;
+  node.dataset.sheetKey = sheetText.key;
   node.tabIndex = 0;
   node.setAttribute("role", "button");
   node.setAttribute("aria-label", label);
@@ -255,11 +225,14 @@ function fitSheetText() {
 }
 
 function openSheetText(field, trigger) {
-  if (!activeSheetText || els.printBtn.disabled || els.sheetTextDialog.open) return;
-  sheetTextEdit = { key: activeSheetText.key, trigger };
-  els.sheetTextTitle.placeholder = activeSheetText.title;
-  els.sheetTextTitle.value = activeSheetText.values.title;
-  els.sheetTextName.value = activeSheetText.values.name;
+  const sheetText = trigger.dataset.sheetKey
+    ? activeSheetTexts.get(trigger.dataset.sheetKey)
+    : activeSheetTexts.values().next().value;
+  if (!sheetText || els.printBtn.disabled || els.sheetTextDialog.open) return;
+  sheetTextEdit = { key: sheetText.key, trigger };
+  els.sheetTextTitle.placeholder = sheetText.title;
+  els.sheetTextTitle.value = sheetText.values.title;
+  els.sheetTextName.value = sheetText.values.name;
   els.sheetTextDialog.showModal();
   const input = field === "name" ? els.sheetTextName : els.sheetTextTitle;
   input.focus();
@@ -267,6 +240,11 @@ function openSheetText(field, trigger) {
 }
 
 els.editSheetText.addEventListener("click", () => openSheetText("title", els.editSheetText));
+els.preview.addEventListener("click", (event) => {
+  if (event.pointerType !== "touch") return;
+  const node = event.target.closest("[data-sheet-edit]");
+  if (node) openSheetText(node.dataset.sheetEdit, node);
+});
 els.preview.addEventListener("dblclick", (event) => {
   const node = event.target.closest("[data-sheet-edit]");
   if (!node) return;
@@ -292,7 +270,8 @@ els.sheetTextDialog.addEventListener("close", () => {
 });
 els.sheetTextDialog.querySelector("form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!sheetTextEdit || activeSheetText?.key !== sheetTextEdit.key || els.printBtn.disabled) {
+  const sheetText = activeSheetTexts.get(sheetTextEdit?.key);
+  if (!sheetText || els.printBtn.disabled) {
     els.sheetTextDialog.close();
     return;
   }
@@ -300,11 +279,14 @@ els.sheetTextDialog.querySelector("form").addEventListener("submit", async (even
   const field = sheetTextEdit.trigger.dataset.sheetEdit;
   const title = normalizeSheetText(els.sheetTextTitle.value, 48);
   const name = normalizeSheetText(els.sheetTextName.value, 28);
-  rememberSheetText(key, { title: title === activeSheetText.title ? "" : title, name });
+  rememberSheetText(key, { title: title === sheetText.title ? "" : title, name });
   els.sheetTextDialog.close();
   await render();
-  if (activeSheetText?.key === key && !els.printBtn.disabled) {
-    (field ? els.preview.querySelector(`[data-sheet-edit="${field}"]`) : els.editSheetText)?.focus();
+  if (activeSheetTexts.has(key) && !els.printBtn.disabled) {
+    const target = field
+      ? [...els.preview.querySelectorAll(`[data-sheet-edit="${field}"]`)].find(node => node.dataset.sheetKey === key)
+      : els.editSheetText;
+    target?.focus();
   }
 });
 
@@ -314,7 +296,7 @@ function sheetHeader({ title, subtitle, total, isAnswer, continued, sheetText })
   const titleBox = h("div", "sheet-title");
   const heading = h("h1");
   const customTitle = sheetText?.values.title;
-  const titleText = sheetEditable(h("span", "sheet-edit-title"), "title", `テスト名を編集：${customTitle || title}`);
+  const titleText = sheetEditable(h("span", "sheet-edit-title"), "title", `テスト名を編集：${customTitle || title}`, sheetText);
   if (customTitle) {
     heading.classList.add("has-custom-title");
     titleText.classList.add("sheet-edit-fit");
@@ -345,7 +327,7 @@ function sheetHeader({ title, subtitle, total, isAnswer, continued, sheetText })
          <div class="sf sf-score"><span>得点</span><b><i></i>/ ${total}</b></div>`
       )
     );
-    const field = sheetEditable(head.querySelector(".sf-name > b"), "name", "生徒名を編集");
+    const field = sheetEditable(head.querySelector(".sf-name > b"), "name", "生徒名を編集", sheetText);
     const name = sheetText?.values.name;
     if (name) {
       field.classList.add("sheet-edit-fit");
@@ -437,8 +419,8 @@ function entryLabel(e) {
   return e.sub_no > 0 ? `${e.no}-${e.sub_no}` : String(e.no);
 }
 
-function buildWordSheet({ book, questions, s, isAnswer, rangeLabel, sheetText }) {
-  const { cols, orientation } = wordLayout(questions.length);
+function buildWordSheet({ book, questions, s, isAnswer, rangeLabel, orientation, sheetText }) {
+  const { cols } = wordLayout(questions.length);
   const { sheet, body } = makeSheet(orientation);
   const directionLabel = s.direction === "spell" ? "スペル出題" : "意味出題";
   sheet.append(
@@ -483,6 +465,7 @@ async function initWordForm() {
     .map((b) => `<option value="${b.id}">${escapeHtml(b.name)}（No.${b.min_no ?? "-"}〜${b.max_no ?? "-"}）</option>`)
     .join("");
   const s = state.word1;
+  if (s.setLayout !== "split") s.setLayout = "combined";
   if (!wordBooks.some((b) => String(b.id) === String(s.book))) {
     s.book = wordBooks[0] ? String(wordBooks[0].id) : "";
     s.from = "";
@@ -579,31 +562,63 @@ async function renderWord(isCurrent) {
   const pool = await apiGet(`/print/word-books/${book.id}/entries?${params}`);
   if (!isCurrent()) return;
   const n = clampInt(s.count, 1, WORD_MAX, 50);
-  const questions = pickQuestions(pool, n, s.order, s.seed);
-
-  summary.textContent =
-    `範囲内の該当 ${pool.length} 件から ${questions.length} 問を出題します。` +
-    (questions.length < n ? "（範囲内の件数が出題数より少ないため、全件を出題）" : "");
-  if (questions.length === 0) return renderEmpty("指定の範囲に該当する単語がありません。");
-
-  const sheetText = activeSheetText = getSheetText(["word1", String(book.id), bySections ? [...s.sections].sort((a, b) => a - b) : [from, to], bySections, s.direction, n], book.name);
+  const split = bySections && s.setLayout === "split";
   const rangeLabel = bySections ? sectionLabel(s.sections) : `No.${from}〜${to}`;
-  const { orientation } = wordLayout(questions.length);
+  const groups = bySections ? s.sections.map(id => ({ id, label: sectionLabel([id]) })) : [];
+  const sets = buildSampledSets(pool, {
+    groups, groupOf: row => Math.ceil(row.no / 100), split,
+    label: rangeLabel, count: n, order: s.order, seed: s.seed,
+  });
+  const nonempty = split
+    ? showSeparateSummary(summary, sets, n, "問")
+    : showCombinedSummary(summary, sets[0], n, "問");
+  if (!nonempty.length) return renderEmpty("指定の範囲に該当する単語がありません。");
+
+  // The print path has a single @page rule. Use one orientation even when a
+  // short section has fewer questions than the others.
+  const { orientation } = wordLayout(Math.max(...nonempty.map(set => set.questions.length)));
   setPageOrientation(orientation);
-  els.preview.innerHTML = "";
-  const sheets = [buildWordSheet({ book, questions, s, isAnswer: false, rangeLabel, sheetText })];
-  if (s.withAnswer) sheets.push(buildWordSheet({ book, questions, s, isAnswer: true, rangeLabel, sheetText }));
-  sheets.forEach(mountSheet);
+  els.preview.replaceChildren();
+  const setsWithText = nonempty.map(set => {
+    const scope = split ? [Number(set.groupId)] : bySections ? [...s.sections].sort((a,b) => a-b) : [from, to];
+    return { ...set, sheetText: getSheetText(["word1", String(book.id), scope, bySections, s.direction, n], book.name) };
+  });
+  for (const isAnswer of s.withAnswer ? [false, true] : [false]) {
+    for (const { questions, label, sheetText } of setsWithText) {
+      mountSheet(buildWordSheet({ book, questions, s, isAnswer, rangeLabel: label, orientation, sheetText }));
+    }
+  }
   fitWordSheets();
   if (document.fonts?.status === "loading") {
     void document.fonts.ready.then(() => {
       if (isCurrent()) fitWordSheets();
     });
   }
+  fitSheetText();
   fitPreview();
-  els.previewMeta.textContent = `A4${orientation === "portrait" ? "縦" : "横"}・${questions.length}問（${s.withAnswer ? "問題＋解答" : "問題のみ"}）`;
+  els.previewMeta.textContent = `A4${orientation === "portrait" ? "縦" : "横"}・${setCountLabel(nonempty, split, "問")}（${s.withAnswer ? "問題＋解答" : "問題のみ"}）`;
   els.printBtn.disabled = false;
   els.editSheetText.disabled = false;
+}
+
+function setCountLabel(sets, split, unit) {
+  const total = sets.reduce((sum, { questions }) => sum + questions.length, 0);
+  return `${split ? `${sets.length}セット・計` : ""}${total}${unit}`;
+}
+
+function showSeparateSummary(summary, sets, count, unit) {
+  summary.textContent = `各セット最大${count}${unit}：` + sets.map(({ label, questions }) => {
+    const size = questions.length;
+    return `${label} ${size}${unit}${size < count ? (size ? "（全件）" : "（対象なし・印刷なし）") : ""}`;
+  }).join(" / ");
+  return sets.filter(set => set.questions.length);
+}
+
+function showCombinedSummary(summary, set, count, unit) {
+  const size = set.questions.length;
+  summary.textContent = `範囲内の該当 ${set.available} 件から ${size} ${unit}を出題します。` +
+    (size < count ? "（出題数に満たないため、全件を出題）" : "");
+  return size ? [set] : [];
 }
 
 // --- 文法Ⅰ ---
@@ -720,6 +735,7 @@ async function initGrammarForm() {
   select.innerHTML = grammarBooks.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join("");
   const s = state.grammar1;
   if (s.paper !== "A3") s.paper = "A4";
+  if (s.setLayout !== "split") s.setLayout = "combined";
   if (!grammarBooks.some((b) => String(b.id) === String(s.book))) {
     s.book = grammarBooks[0] ? String(grammarBooks[0].id) : "";
     s.units = null;
@@ -753,32 +769,44 @@ async function renderGrammar(isCurrent) {
     return renderEmpty("単元を1つ以上選んでください。");
   }
 
-  const pool = await apiGet(`/print/grammar-questions?unit_ids=${s.units.join(",")}`);
-  if (!isCurrent()) return;
+  const units = book.units.filter(u => s.units.includes(String(u.id)));
+  const pool = [];
+  for (const batch of grammarUnitBatches(units)) {
+    const entries = await apiGet(`/print/grammar-questions?unit_ids=${batch.join(",")}`);
+    if (!isCurrent()) return;
+    pool.push(...entries);
+  }
   const n = clampInt(s.count, 1, GRAMMAR_MAX, 20);
-  const questions = pickQuestions(pool, n, s.order, s.seed);
-  els.grammarForm.querySelector(".form-summary").textContent =
-    `選択した単元の ${pool.length} 題から ${questions.length} 題を出題します。` +
-    (questions.length < n ? "（題数が出題数より少ないため、全題を出題）" : "");
-  if (questions.length === 0) return renderEmpty("選択した単元に問題がありません。");
+  const split = s.setLayout === "split";
+  const sets = buildSampledSets(pool, {
+    groups: units.map(u => ({ id: u.id, label: u.name })), groupOf: row => row.unit_id, split,
+    label: units.map(u => u.name).join("・"), count: n, order: s.order, seed: s.seed,
+  });
+  const summary = els.grammarForm.querySelector(".form-summary");
+  const nonempty = split
+    ? showSeparateSummary(summary, sets, n, "題")
+    : showCombinedSummary(summary, sets[0], n, "題");
+  if (!nonempty.length) return renderEmpty("選択した単元に問題がありません。");
 
-  const sheetText = activeSheetText = getSheetText(["grammar1", String(book.id), [...s.units].map(String).sort(), n], book.name);
-  const unitNames = book.units.filter((u) => s.units.includes(String(u.id))).map((u) => u.name);
-  const subtitle = `${unitNames.join("・")}　${questions.length}題`;
   const { paper } = s;
   const orientation = paper === "A3" ? "landscape" : "portrait";
   const layout = { paper, orientation };
   setPageOrientation(orientation, paper);
-  els.preview.innerHTML = "";
-  const header = { title: book.name, subtitle, sheetText, total: questions.length };
-  paginate(
-    questions.map((q, i) => buildGrammarItem(q, i + 1)),
-    { ...header, isAnswer: false },
-    layout,
-  );
-  if (s.withAnswer) {
+  els.preview.replaceChildren();
+  const setsWithText = nonempty.map(set => {
+    const scope = split ? [set.groupId] : [...s.units].map(String).sort();
+    return { ...set, sheetText: getSheetText(["grammar1", String(book.id), scope, n], book.name) };
+  });
+  for (const { questions, label, sheetText } of setsWithText) {
+    paginate(
+      questions.map((q, i) => buildGrammarItem(q, i + 1)),
+      { title: book.name, sheetText, subtitle: `${label}　${questions.length}題`, total: questions.length, isAnswer: false },
+      layout,
+    );
+  }
+  if (s.withAnswer) for (const { questions, label, sheetText } of setsWithText) {
     const answerItems = questions.map((q, i) => buildGrammarAnswerItem(q, i + 1));
-    const answerHeader = { ...header, isAnswer: true };
+    const answerHeader = { title: book.name, sheetText, subtitle: `${label}　${questions.length}題`, total: questions.length, isAnswer: true };
     let answers = paginate(answerItems, answerHeader, layout);
     // 通常は標準間隔。20問以下で少しはみ出すときだけ余白を詰める。
     // それでも1枚に入らない長い解説は、読みやすい標準間隔で改ページする。
@@ -793,14 +821,15 @@ async function renderGrammar(isCurrent) {
       }
     }
   }
+  fitSheetText();
   fitPreview();
-  els.previewMeta.textContent = `${paper}${orientation === "landscape" ? "横" : "縦"}・${questions.length}題（${s.withAnswer ? "問題＋解答" : "問題のみ"}）`;
+  els.previewMeta.textContent = `${paper}${orientation === "landscape" ? "横" : "縦"}・${setCountLabel(nonempty, split, "題")}（${s.withAnswer ? "問題＋解答" : "問題のみ"}）`;
   els.printBtn.disabled = false;
   els.editSheetText.disabled = false;
 }
 
 // --- 文法Ⅱ: DBから固定された大問構成・問題・解答・解説を印刷 ---
-let currentFixedBundle = null;
+const fixedGrammarCache = new Map();
 function initGrammar2Form() {
   const s = state.grammar2;
   if (!FIXED_GRAMMAR_SERIES.has(s.series)) s.series = DEFAULT_GRAMMAR_SERIES;
@@ -813,15 +842,64 @@ function initGrammar2Form() {
   writeForm(els.grammar2Form, s);
 }
 
+function fixedGrammarChoices(series) {
+  return fixedGrammarUnitLabels(series) || new Map(FIXED_TESTS.map(no => [no, `Test ${no}`]));
+}
+
 function refreshFixedTestPicker() {
   const s = state.grammar2;
-  const form = els.grammar2Form;
-  const units = fixedGrammarUnitLabels(s.series);
-  const choices = units || new Map(FIXED_TESTS.map(no => [no, `Test ${no}`]));
-  if (!choices.has(s.test)) s.test = "01";
-  form.querySelector("#grammar2-test-label").textContent = units ? "単元" : "テスト";
-  form.elements.test.replaceChildren(...Array.from(choices, ([no, label]) => new Option(label, no)));
-  form.elements.test.value = s.test;
+  els.grammar2Form.querySelector("#grammar2-test-label").textContent = fixedGrammarUnitLabels(s.series) ? "単元" : "テスト";
+  renderFixedChecklist(els.grammar2Form, s, s.series, fixedGrammarChoices(s.series), "test");
+}
+
+function word2ChoiceMap(book) {
+  return new Map(word2Ranges(book).map(({ value, label }) => [value, label]));
+}
+
+function selectedFixedIds(s, catalog, choices) {
+  const stored = s.selections?.[catalog];
+  if (!Array.isArray(stored)) return [...choices.keys()].slice(0, 1);
+  return [...choices.keys()].filter(id => stored.includes(id));
+}
+
+function renderFixedChecklist(form, s, catalog, choices, legacyKey) {
+  if (!s.selections || typeof s.selections !== "object" || Array.isArray(s.selections)) s.selections = {};
+  if (!Array.isArray(s.selections[catalog]) && choices.has(s[legacyKey])) s.selections[catalog] = [s[legacyKey]];
+  delete s[legacyKey];
+  const picked = new Set(selectedFixedIds(s, catalog, choices));
+  const checklist = form.querySelector("[data-fixed-choices]");
+  checklist.replaceChildren(...[...choices].map(([id, label]) => {
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.name = "fixedSelections";
+    checkbox.value = id;
+    checkbox.checked = picked.has(id);
+    const row = document.createElement("label");
+    row.append(checkbox, label);
+    return row;
+  }));
+}
+
+function saveFixedChecklist(form, s, catalog) {
+  s.selections[catalog] = [...form.querySelectorAll('input[name="fixedSelections"]:checked')].map(input => input.value);
+}
+
+function fixedSetCountLabel(ids, count, unit) {
+  return ids.length > 1 ? `${ids.length}セット・計${count}${unit}` : `${count}${unit}`;
+}
+
+// Small concurrent batches preserve catalogue order and don't start more
+// requests once a newer selection has superseded this preview.
+async function loadFixedBatch(ids, choices, isCurrent, load) {
+  const bundles = [];
+  for (let i = 0; i < ids.length && isCurrent(); i += 4) {
+    const part = await Promise.all(ids.slice(i, i + 4).map(async id => {
+      try { return await load(id); }
+      catch (error) { throw new Error(`${choices.get(id)}：${error?.message || error}`); }
+    }));
+    bundles.push(...part);
+  }
+  return bundles;
 }
 
 function fixedOptionLabel(index, labels) {
@@ -964,31 +1042,43 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText }, isAnsw
 }
 
 async function renderGrammar2(isCurrent) {
-  const { series, test, paper, withAnswer } = state.grammar2;
-  const unit = fixedGrammarUnitLabels(series)?.get(test);
-  renderEmpty(`${FIXED_GRAMMAR_SERIES.get(series).join(" ")} ${unit || "Test " + test} を読み込んでいます…`);
-  const path = `/print/grammar2/${series}/text/${test}`;
-  const bundle = currentFixedBundle?.path === path ? currentFixedBundle.bundle
-    : await apiGet(path, { cache: false });
+  const s = state.grammar2;
+  const { series, paper, withAnswer } = s;
+  const choices = fixedGrammarChoices(series);
+  const tests = selectedFixedIds(s, series, choices);
+  if (!tests.length) return renderEmpty("印刷するテスト・単元を1つ以上選んでください。");
+  renderEmpty(`${tests.length}セットを読み込んでいます…`);
+  const bundles = await loadFixedBatch(tests, choices, isCurrent, async test => {
+    const unit = fixedGrammarUnitLabels(series)?.get(test);
+    const path = `/print/grammar2/${series}/text/${test}`;
+    const bundle = fixedGrammarCache.get(path) ?? await apiGet(path, { cache: false });
+    if (bundle?.version !== 2 || bundle.test !== test || typeof bundle.title !== "string" ||
+        (unit && bundle.unitTitle !== unit) ||
+        !Array.isArray(bundle.sections) || !bundle.sections.length ||
+        !bundle.sections.every(section => Array.isArray(section.questions) && section.questions.length &&
+          section.questions.every(q => typeof q.stem === "string" && Array.isArray(q.options))) ||
+        bundle.sections.reduce((sum, section) => sum + section.questions.length, 0) !== bundle.count) {
+      throw new Error("テストデータが不完全です。");
+    }
+    fixedGrammarCache.set(path, bundle);
+    if (fixedGrammarCache.size > 40) fixedGrammarCache.delete(fixedGrammarCache.keys().next().value);
+    return bundle;
+  });
   if (!isCurrent()) return;
-  if (bundle?.version !== 2 || bundle.test !== test || typeof bundle.title !== "string" ||
-      (unit && bundle.unitTitle !== unit) ||
-      !Array.isArray(bundle.sections) || !bundle.sections.length ||
-      !bundle.sections.every(section => Array.isArray(section.questions) && section.questions.length &&
-        section.questions.every(q => typeof q.stem === "string" && Array.isArray(q.options))) ||
-      bundle.sections.reduce((sum, section) => sum + section.questions.length, 0) !== bundle.count) {
-    throw new Error("テストデータが不完全です。");
-  }
-  currentFixedBundle = { path, bundle };
-  const sheetText = activeSheetText = getSheetText(["grammar2", series, test], FIXED_GRAMMAR_SERIES.get(series)[0]);
   const orientation = paper === "A3" ? "landscape" : "portrait";
-  const layout = { paper, orientation, series, sheetText };
+  const title = FIXED_GRAMMAR_SERIES.get(series)[0];
+  const sets = bundles.map(bundle => ({
+    bundle, layout: { paper, orientation, series, sheetText: getSheetText(["grammar2", series, bundle.test], title) }
+  }));
   setPageOrientation(orientation, paper);
   els.preview.replaceChildren();
-  paginateFixed(bundle, layout, false);
-  if (withAnswer) paginateFixed(bundle, layout, true);
+  for (const isAnswer of withAnswer ? [false, true] : [false]) {
+    for (const { bundle, layout } of sets) paginateFixed(bundle, layout, isAnswer);
+  }
+  fitSheetText();
   fitPreview();
-  els.previewMeta.textContent = `${paper}${orientation === "landscape" ? "横" : "縦"}・${bundle.count}題（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
+  const total = bundles.reduce((sum, b) => sum + b.count, 0);
+  els.previewMeta.textContent = `${paper}${orientation === "landscape" ? "横" : "縦"}・${fixedSetCountLabel(tests, total, "題")}（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
   els.printBtn.disabled = false;
   els.editSheetText.disabled = false;
 }
@@ -997,7 +1087,7 @@ async function renderGrammar2(isCurrent) {
 
 function writeForm(form, s) {
   for (const el of form.elements) {
-    if (!el.name || ["units", "sections"].includes(el.name) || !(el.name in s)) continue;
+    if (!el.name || ["units", "sections", "fixedSelections"].includes(el.name) || !(el.name in s)) continue;
     if (el.type === "radio") el.checked = String(s[el.name]) === el.value;
     else if (el.type === "checkbox") el.checked = Boolean(s[el.name]);
     else el.value = s[el.name] ?? "";
@@ -1006,7 +1096,7 @@ function writeForm(form, s) {
 
 function readForm(form, s) {
   for (const el of form.elements) {
-    if (!el.name || ["units", "sections"].includes(el.name)) continue;
+    if (!el.name || ["units", "sections", "fixedSelections"].includes(el.name)) continue;
     if (el.type === "radio") {
       if (el.checked) s[el.name] = el.value;
     } else if (el.type === "checkbox") {
@@ -1022,30 +1112,41 @@ function initWord2Form() {
   const form = els.word2Form;
   if (!Object.hasOwn(WORD2_BOOKS, s.book)) s.book = "target-head";
   form.elements.book.replaceChildren(...Object.entries(WORD2_BOOKS).map(([value, { title, edition }]) => new Option([title, edition].filter(Boolean).join(" "), value)));
-  const ranges = word2Ranges(s.book);
-  if (!ranges.some(({ value }) => value === s.range)) s.range = ranges[0].value;
-  form.elements.range.replaceChildren(...ranges.map(({ value, label }) => new Option(label, value)));
+  renderFixedChecklist(form, s, s.book, word2ChoiceMap(s.book), "range");
   writeForm(form, s);
 }
 
 async function renderWord2(isCurrent) {
-  const { book, range, withAnswer } = state.word2;
-  const data = await apiGet(`/print/word2/${book}/${range}`);
+  const s = state.word2;
+  const { book, withAnswer } = s;
+  const choices = word2ChoiceMap(book);
+  const ranges = selectedFixedIds(s, book, choices);
+  if (!ranges.length) return renderEmpty("印刷する範囲を1つ以上選んでください。");
+  renderEmpty(`${ranges.length}セットを読み込んでいます…`);
+  const bundles = await loadFixedBatch(ranges, choices, isCurrent, async range => {
+    const data = await apiGet(`/print/word2/${book}/${range}`);
+    if (data?.book !== book || data.range !== range) throw new Error("指定の範囲とデータが一致しません。");
+    return data;
+  });
   if (!isCurrent()) return;
-  if (data.book !== book || data.range !== range) throw new Error("指定の範囲とデータが一致しません。");
   setPageOrientation("portrait", "A4");
   els.preview.replaceChildren();
   const { title, edition } = WORD2_BOOKS[book];
-  const sheetText = activeSheetText = getSheetText(["word2", book, range], title);
-  const rangeLabel = word2Ranges(book).find(({ value }) => value === range).label;
-  const subtitle = [edition, rangeLabel].filter(Boolean).join(" ");
+  const sets = bundles.map(data => ({
+    data,
+    subtitle: [edition, choices.get(data.range)].filter(Boolean).join(" "),
+    sheetText: getSheetText(["word2", book, data.range], title),
+  }));
   for (const isAnswer of withAnswer ? [false, true] : [false]) {
-    const page = makeSheet("portrait");
-    page.sheet.append(sheetHeader({ title, subtitle, sheetText, total: word2MaxScore(data), isAnswer }));
-    mountSheet(fillWord2Sheet(page, data, isAnswer));
+    for (const { data, subtitle, sheetText } of sets) {
+      const page = makeSheet("portrait");
+      page.sheet.append(sheetHeader({ title, subtitle, sheetText, total: word2MaxScore(data), isAnswer }));
+      mountSheet(fillWord2Sheet(page, data, isAnswer));
+    }
   }
+  fitSheetText();
   fitPreview();
-  els.previewMeta.textContent = `A4縦・${WORD2_QUESTION_COUNT}問（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
+  els.previewMeta.textContent = `A4縦・${fixedSetCountLabel(ranges, WORD2_QUESTION_COUNT * ranges.length, "問")}（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
   els.printBtn.disabled = false;
   els.editSheetText.disabled = false;
 }
@@ -1054,7 +1155,7 @@ const initErrors = { word1: null, grammar1: null };
 let renderToken = 0;
 async function render() {
   const token = ++renderToken;
-  activeSheetText = null;
+  activeSheetTexts.clear();
   els.printBtn.disabled = true;
   els.editSheetText.disabled = true;
   // API応答を待つ間に条件が変わった場合、古い応答でプレビューを上書きしない
@@ -1151,22 +1252,26 @@ els.grammarForm.querySelector("[data-units-toggle]").addEventListener("click", (
   render();
 });
 
-els.word2Form.addEventListener("input", (event) => {
-  readForm(els.word2Form, state.word2);
-  if (event.target.name === "book") {
-    state.word2.range = "01";
-    initWord2Form();
-  }
-  saveState();
-  scheduleRender();
-});
-
-els.grammar2Form.addEventListener("input", (e) => {
-  readForm(els.grammar2Form, state.grammar2);
-  if (e.target === els.grammar2Form.elements.series) refreshFixedTestPicker();
-  saveState();
-  scheduleRender();
-});
+for (const [form, settings, key, refresh] of [
+  [els.word2Form, state.word2, "book", initWord2Form],
+  [els.grammar2Form, state.grammar2, "series", refreshFixedTestPicker],
+]) {
+  form.addEventListener("input", (event) => {
+    readForm(form, settings);
+    if (event.target.name === key) refresh();
+    if (event.target.name === "fixedSelections") saveFixedChecklist(form, settings, settings[key]);
+    saveState();
+    scheduleRender();
+  });
+  form.querySelector("[data-fixed-toggle]").addEventListener("click", () => {
+    const boxes = [...form.querySelectorAll('input[name="fixedSelections"]')];
+    const checked = !boxes.every(box => box.checked);
+    boxes.forEach(box => { box.checked = checked; });
+    saveFixedChecklist(form, settings, settings[key]);
+    saveState();
+    render();
+  });
+}
 
 document.querySelectorAll(".print-form").forEach((form) => form.addEventListener("submit", (e) => e.preventDefault()));
 
@@ -1228,7 +1333,7 @@ watchAuth({
       ++renderToken;
       if (els.sheetTextDialog.open) els.sheetTextDialog.close();
       sheetTextFallback.clear();
-      activeSheetText = null;
+      activeSheetTexts.clear();
       renderEmpty("読み込み中…");
     }
     sheetTextAccount = key;
@@ -1249,8 +1354,8 @@ watchAuth({
     if (els.sheetTextDialog.open) els.sheetTextDialog.close();
     sheetTextAccount = "";
     sheetTextFallback.clear();
-    activeSheetText = null;
-    currentFixedBundle = null;
+    activeSheetTexts.clear();
+    fixedGrammarCache.clear();
     ++renderToken;
     renderEmpty("");
     els.signedOut.hidden = false;
