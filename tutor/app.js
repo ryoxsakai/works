@@ -1,5 +1,5 @@
 import { bindOccurrenceFields, occurrenceMarkup } from './occurrence-fields.mjs?v=2';
-import { connectStudentChart } from "./student-chart-print.mjs?v=1";
+import { connectStudentChart } from "./student-chart-print.mjs?v=student-chart-footer-1";
 import { placeServiceTabs } from "../shared/service-heading-tabs.mjs?v=1";
 import {termLessonPositions,termPosition,termUsesNumberedPlans} from '../shared/term-lesson-plan.mjs';
 import {createTermPlanEditors} from './term-lesson-editors.mjs?v=compact-card-1';
@@ -4017,9 +4017,7 @@ studentChart = connectStudentChart({
   describeContext(context) {
     if (!isCurrentStudentContext(context) || navigatingStudent || selectingStudent) return null;
     const label = studentChoices.find(item => item.name === context.name && item.group === context.group)?.label || context.name;
-    const subtitle = [els.curriculumYearSelect.selectedOptions[0]?.textContent, els.curriculumTermSelect.selectedOptions[0]?.textContent]
-      .filter(Boolean).join("　/　");
-    return { key: JSON.stringify([context.group, context.name]), name: els.curriculumPrintNameInput.value.trim() || label, subtitle };
+    return { key: JSON.stringify([context.group, context.name]), name: els.curriculumPrintNameInput.value.trim() || label };
   },
   onFailure: showActionError,
 });
