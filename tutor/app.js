@@ -1,4 +1,4 @@
-import { bindOccurrenceFields, occurrenceMarkup } from './occurrence-fields.mjs?v=1';
+import { bindOccurrenceFields, occurrenceMarkup } from './occurrence-fields.mjs?v=2';
 import { connectStudentChart } from "./student-chart-print.mjs?v=1";
 import { placeServiceTabs } from "../shared/service-heading-tabs.mjs?v=1";
 import {termLessonPositions,termPosition,termUsesNumberedPlans} from '../shared/term-lesson-plan.mjs';
@@ -2982,7 +2982,15 @@ function eventInTerm(ev, term) {
 }
 
 const occurrenceNotes = bindOccurrenceFields(els.curriculumTbody, data =>
-  apiFetch('/lesson-history/occurrence-fields', {method:'PUT',body:JSON.stringify(data)}, null));
+  apiFetch('/lesson-history/occurrence-fields', {method:'PUT',body:JSON.stringify(data)}, null),
+  async (target, context) => {
+    const [record]=await apiFetch('/lesson-records',{method:'POST',body:JSON.stringify({targets:[target]})},null);
+    if (!record?.record_read_target||!sameLessonEvent(target,record.record_read_target)||
+        !['owner_unassigned','confirmed'].includes(record.attribution_status)) return null;
+    const latest=record.occurrence_fields;
+    if (latest?.context!==context||!occurrenceMarkup(latest,target,escapeHtml)) return null;
+    return latest;
+  });
 async function renderCurriculumTable(events, context = captureStudentContext(), countEvents = events, term = null, displayTerms = []) {
   const numberedTerms = Array.isArray(term) ? term : term ? [term] : [];
   assertStudentContext(context);

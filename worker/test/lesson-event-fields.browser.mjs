@@ -43,9 +43,9 @@ try{
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const page=await context.newPage(),errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  await page.route('**/*',route=>new URL(route.request().url()).origin===f.base?route.fallback():route.abort());
+  await context.route('**/*',route=>new URL(route.request().url()).origin===f.base?route.fallback():route.abort());
   let held,release;
-  await page.route('**/api/**',async route=>{
+  await context.route('**/api/**',async route=>{
     const req=route.request(),url=new URL(req.url());
     try{
       if(url.pathname==='/api/lesson-records')return route.fulfill({json:await Promise.all(req.postDataJSON().targets.map(read))});
@@ -77,8 +77,55 @@ try{
   await page.locator('[data-student-index]').filter({hasText:first.summary}).click();
   await expect(editor('授業メモ')).toHaveValue('選択を切り替える直前の入力');
   await expect(view.getByText('確認テスト・宿題・授業メモは紐づけ後に入力できます。')).toHaveCount(0);
+  const competitor=await context.newPage();
+  await competitor.goto(f.base+'/tutor/?'+new URLSearchParams({record_date:f.today,student_calendar:'qa',student_event:first.id}));
+  const contender=label=>competitor.locator('.curriculum-panel').getByRole('textbox',{name:label,exact:true});
+  await expect(contender('確認テスト')).toHaveValue('新しいテスト');
+  await contender('宿題').fill('別画面の更新');
+  await contender('宿題').blur();
+  await expect.poll(async()=>(await read(ref)).occurrence_fields.homework).toBe('別画面の更新');
+  await editor('確認テスト').fill('競合しても残したい入力');
+  await editor('確認テスト').blur();
+  const recover=view.getByRole('button',{name:'保持した入力と最新内容を確認'});
+  await expect(recover).toBeVisible();
+  await expect(editor('確認テスト')).toBeDisabled();
+  await expect(editor('確認テスト')).toHaveValue('競合しても残したい入力');
+  assert.equal((await read(ref)).occurrence_fields.confirmation_test,'新しいテスト');
+  await recover.click();
+  const review=page.getByRole('dialog',{name:'予定単位の未保存入力'});
+  await expect(review.getByRole('textbox',{name:'保持した入力（コピー用）'})).toHaveValue(/競合しても残したい入力/);
+  await expect(review.getByRole('button',{name:'確認した内容で保存'})).toBeHidden();
+  await review.getByRole('button',{name:'同じ予定の最新内容と比較'}).click();
+  await expect(review.getByText(/最新の保存内容/)).toContainText('別画面の更新');
+  await expect(review.getByText(/保存する内容/)).toContainText('競合しても残したい入力');
+  await expect(review.getByText(/保存する内容/)).toContainText('別画面の更新');
+  assert.equal((await read(ref)).occurrence_fields.confirmation_test,'新しいテスト');
+  await review.getByRole('button',{name:'確認した内容で保存'}).click();
+  await expect(view.getByText('保存済み',{exact:true})).toBeVisible();
+  await expect(editor('宿題')).toHaveValue('別画面の更新');
+  await page.reload();
+  await expect(editor('確認テスト')).toHaveValue('競合しても残したい入力');
+  await expect(editor('宿題')).toHaveValue('別画面の更新');
+
+  // A recreated event never receives the old 409 draft, even with the same ID and name.
+  await expect(contender('確認テスト')).toHaveValue('新しいテスト');
+  first.iCalUID='replacement-before-recovery@example.invalid';
+  first.etag='replacement-recovery-v1';
+  await contender('確認テスト').fill('置き換え前の保持入力');
+  await contender('確認テスト').blur();
+  await competitor.getByRole('button',{name:'保持した入力と最新内容を確認'}).click();
+  const unavailable=competitor.getByRole('dialog',{name:'予定単位の未保存入力'});
+  await unavailable.getByRole('button',{name:'同じ予定の最新内容と比較'}).click();
+  await expect(unavailable.getByRole('status')).toContainText('同じ予定・保存先を確認できません');
+  await expect(unavailable.getByRole('textbox',{name:'保持した入力（コピー用）'})).toHaveValue(/置き換え前の保持入力/);
+  await expect(unavailable.getByRole('button',{name:'確認した内容で保存'})).toBeHidden();
+  assert.equal((await read(lessonEventRef(first))).occurrence_fields.confirmation_test,'');
+  await competitor.close({runBeforeUnload:false});
+  first.iCalUID='a@example.invalid';
+  first.etag=ref.etag;
+
   const saved=(await read(ref)).occurrence_fields;
-  assert.deepEqual([saved.confirmation_test,saved.homework],['新しいテスト','宿題を入力']);
+  assert.deepEqual([saved.confirmation_test,saved.homework],['競合しても残したい入力','別画面の更新']);
   assert.equal((await read(alt)).occurrence_fields.lesson_memo,'');
   assert.equal((await read(ref)).lesson_plan,'既存の予定は保持');
   const raw=await f.DB.prepare('SELECT lesson_plan,event_fields_json FROM lesson_pending_plans WHERE id=?').bind(saved.context).first();
@@ -103,5 +150,5 @@ try{
   assert.equal(linked.occurrence_fields,undefined);
   await assert.rejects(put({target:ref,context:saved.context,revision:saved.revision,values}),{status:409});
   assert.deepEqual(errors,[]);
-  console.log('PASS exact event input without owner, same-name calendar isolation, stale/forged refusal, switching and confirmed adoption.');
+  console.log('PASS exact event input without owner, same-name calendar isolation, stale/forged refusal, switching, 2-editor reviewed recovery, replacement copy-only, and confirmed adoption.');
 } finally {await browser?.close();await f.close();}
