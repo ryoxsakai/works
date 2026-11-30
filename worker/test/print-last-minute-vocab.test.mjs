@@ -118,3 +118,66 @@ test("signed browser-only print endpoint: no unauthorized, missing, staged or co
     assert.deepEqual(await response.json(),round("20"));
   } finally { db.close(); }
 });
+
+test("third sentences retain native initial casing and require three ordered meanings", () => {
+  const x = round("02");
+  const item=x.items[16];
+  Object.assign(item,{third:"[[T]] results were not yet available.",senses:["試験","検査","テスト"],thirdNote:"試験結果はまだ出ていなかった。"});
+  assert.ok(validLastMinutePayload(x));
+  for(const patch of [
+    {third:"[[q]] results were not yet available."},
+    {third:"[[t]] but also [[t]]."},
+    {senses:["only two","not enough"]},
+    {senses:["one","","three"]},
+    {senses:["one","x".repeat(46),"three"]},
+    {thirdNote:"x".repeat(101)},
+  ]) {
+    const copy=structuredClone(x);Object.assign(copy.items[16],patch);
+    assert.equal(validLastMinutePayload(copy),false);
+  }
+  const missing=structuredClone(x);delete missing.items[16].third;
+  assert.equal(validLastMinutePayload(missing),false);
+});
+
+test("revises all 80 pairs in one statement, refuses mixed and mismatched bases, cannot change old fields, and is repeatable", async () => {
+  const {lastMinutePairRevisionSql:revision} = await import("../scripts/last-minute-vocab-revise-pairs.mjs");
+  const {createHash} = await import("node:crypto");
+  const original = word2Ranges("last-minute-vocab").map(({value}) => round(value));
+  const revised = structuredClone(original);
+  for (const x of revised) for (const item of x.items.slice(16)) {
+    item.third = "The reviewer's [[t]] was useful.";
+    item.senses = ["テスト","試験","「検査」"];
+    if(item.number%2===1) item.thirdNote = "第三文の訳。";
+  }
+  const changed = structuredClone(revised); changed[1].items[17].second += " X";
+  assert.throws(()=>revision(original,changed,"apply"),/Original fields changed/);
+  const partial = structuredClone(revised); delete partial[10].items[16].third; delete partial[10].items[16].senses; delete partial[10].items[16].thirdNote;
+  assert.throws(()=>revision(original,partial,"apply"),/must change from two to three/);
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(read("../migrations/0008_fixed_last_minute_vocab_tests.sql"));
+    db.exec(read("../migrations/0006_fixed_word2_tests.sql"));
+    db.exec("INSERT INTO fixed_word2_tests VALUES ('teppeki',10,'{}',1);");
+    db.exec(lastMinuteImportSql(original,"stage"));
+    db.exec(lastMinuteImportSql(original,"publish"));
+    const apply=()=>db.exec(revision(original,revised,"apply"));
+    const check=()=>({...db.prepare(revision(original,revised,"check")).get()});
+    assert.deepEqual(check(),{total:20,ready:20,old_matches:20,new_matches:0});
+    const row20=db.prepare("SELECT source_sha256 FROM fixed_last_minute_vocab_tests WHERE range_no=20").get();
+    db.exec("UPDATE fixed_last_minute_vocab_tests SET ready=0 WHERE range_no=20;");
+    apply();
+    assert.deepEqual(check(),{total:20,ready:19,old_matches:19,new_matches:0});
+    db.prepare("UPDATE fixed_last_minute_vocab_tests SET ready=1,source_sha256=? WHERE range_no=20").run("f".repeat(64));
+    apply();
+    assert.deepEqual(check(),{total:20,ready:20,old_matches:19,new_matches:0});
+    db.prepare("UPDATE fixed_last_minute_vocab_tests SET source_sha256=? WHERE range_no=20").run(row20.source_sha256);
+    apply();apply();
+    assert.deepEqual(check(),{total:20,ready:20,old_matches:0,new_matches:20});
+    const rows=db.prepare("SELECT payload,source_sha256 FROM fixed_last_minute_vocab_tests ORDER BY range_no").all();
+    for(const [i,row] of rows.entries()){
+      assert.deepEqual(JSON.parse(row.payload),revised[i]);
+      assert.equal(createHash("sha256").update(row.payload).digest("hex"),row.source_sha256);
+    }
+    assert.equal(db.prepare("SELECT count(*) n FROM fixed_word2_tests").get().n,1);
+  } finally { db.close(); }
+});

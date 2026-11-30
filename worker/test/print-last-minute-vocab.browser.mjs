@@ -32,7 +32,26 @@ try {
       if (match) {
         got.push(match[1]);
         assert.equal(route.request().headers().authorization,"Bearer qa");
-        return route.fulfill({json:round(match[1])});
+        const data=round(match[1]);
+        if(match[1]==="20") for (const item of data.items.slice(16)) {
+          item.third="[[T]] results made the synthetic case clearer.";
+          item.senses=["模擬の試し","受ける試験","診断の検査"];
+          item.thirdNote="第三の文の模擬訳。";
+        }
+        return route.fulfill({json:data});
+      }
+      if (url.pathname === "/api/print/word2/target-head/01") {
+        const rows=Array.from({length:4},() => ({
+          translation:"模擬訳",glosses:["短い語義","説明が長い語義を折り返すための模擬テキスト","中くらい","短め"],
+        }));
+        return route.fulfill({json:{
+          book:"target-head",range:"01",directions:["語義","文脈","頭文字","選択"],
+          matching:Array(8).fill("sample"),meanings:Array(8).fill("意味"),
+          context:Array.from({length:4},()=>["A","sample",".",true,false]),
+          initial:Array(4).fill("A (s)."),choice:Array.from({length:4},()=>["A ( ).",["sample","faux","placeholder","synthetic"]]),
+          keys:{matching:"abcdefgh",context:Array(4).fill("意味"),initial:Array(4).fill("sample"),choice:"abcd"},
+          explanations:{contextJa:Array(4).fill("例文訳"),choiceJa:rows},
+        }});
       }
       return route.continue();
     });
@@ -49,15 +68,23 @@ try {
     await form.getByRole("checkbox",{name:"第1回",exact:true}).check();
     const sheets=service.locator(".sheet-frame .sheet");
     await expect(sheets).toHaveCount(4);
+    await expect(sheets.locator(".w2-body[data-w2-spacing]")).toHaveCount(4);
     await expect(sheets.locator(".sheet-title p")).toHaveText(["第1回","第20回","第1回","第20回"]);
-    await expect(sheets.locator(".sheet-title h1")).toHaveText(["直前語彙テスト","直前語彙テスト","直前語彙テスト 解答","直前語彙テスト 解答"]);
+    await expect(sheets.locator(".sheet-title h1")).toHaveText(["医学部入試直前語彙テスト","医学部入試直前語彙テスト","医学部入試直前語彙テスト 解答","医学部入試直前語彙テスト 解答"]);
     await expect(sheets.first().locator(".sf-score")).toContainText("100");
     await expect(sheets.first().locator(".w2-section u")).toHaveCount(4);
     await expect(sheets.first().locator(".w2-lm-bank .w2-label")).toHaveText([..."ABCDEFGH"]);
     await expect(sheets.first().locator(".w2-lm-pair")).toHaveCount(4);
     await expect(sheets.first().locator(".w2-slots .w2-item")).toHaveCount(20);
     await expect(sheets.first()).not.toContainText("下線部の模擬解答");
+    await expect(sheets.nth(0).locator(".w2-section h2").last()).toContainText("両方の英文");
+    await expect(sheets.nth(1).locator(".w2-section h2").last()).toContainText("3つの英文");
+    await expect(sheets.nth(1).locator(".w2-lm-pair").first().locator(".w2-text")).toHaveCount(3);
+    await expect(sheets.nth(1).locator(".w2-lm-pair").first().locator(".w2-lm-blank").last()).toContainText("T");
+    await expect(sheets.nth(1)).not.toContainText("模擬の試し");
     await expect(sheets.nth(2).locator(".w2-section strong")).toHaveCount(20);
+    await expect(sheets.nth(3).locator(".w2-lm-sense")).toHaveCount(12);
+    await expect(sheets.nth(3).locator(".w2-lm-senses").first().locator("b")).toHaveText(["①","②","③"]);
     await expect(sheets.nth(2)).toContainText("let me know");
     assert.deepEqual([...new Set(got)].sort(),["01","20"]);
     assert.ok(await sheets.evaluateAll(nodes=>nodes.every(sheet => {
@@ -71,6 +98,13 @@ try {
     assert.match(pdf,/\/MediaBox \[0 0 59[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
     await form.getByRole("checkbox",{name:"解答・解説をつける"}).uncheck();
     await expect(sheets).toHaveCount(2);
+    await book.selectOption("target-head");
+    await form.getByRole("checkbox",{name:"解答・解説をつける"}).check();
+    await expect(sheets).toHaveCount(2);
+    await expect(sheets.nth(1).locator(".w2-choice-gloss-label")).toHaveCount(16);
+    const rows=await sheets.nth(1).locator(".w2-choice-glosses").evaluateAll(nodes =>
+      nodes.map(row=>[...row.querySelectorAll(".w2-choice-gloss-label")].map(x=>[x.textContent,x.getBoundingClientRect().left])));
+    assert.ok(rows.every(row=>row.every(([label,left],i)=>label===`(${"abcd"[i]})` && Math.abs(left-rows[0][i][1])<=0.5)));
     assert.deepEqual(errors,[]);
     await context.close();
     console.log(`PASS ${width}px: authentic Works Print entry, books, two rounds, section layout, no clipped sheet, A4 PDF, question-only mode.`);
