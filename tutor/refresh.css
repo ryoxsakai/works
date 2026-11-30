@@ -258,9 +258,10 @@ body.tutor-bootstrap .curriculum-panel .student-picker #student-selector[aria-bu
   body.tutor-bootstrap .curriculum-panel .section-header-group .section-filter-checkbox::before { content: "一般のみ表示"; }
   body.tutor-bootstrap .curriculum-panel .section-header-group .section-toggle { order: 1; }
   body.tutor-bootstrap .curriculum-panel .schools-section .section-header-group { flex-wrap: wrap; row-gap: .3rem; }
+  body.tutor-bootstrap .curriculum-panel .schools-section .section-switches { display: flex; align-items: center; gap: .5rem; order: 2; }
 }
 
-@media print { .section-filter-checkbox { display: none !important; } }
+@media print { .schools-section .section-switches { display: none !important; } }
 
 /* --- 広い画面では「生徒メモ」と「目標」を横並びにして縦の長さを抑える --- */
 @media screen and (min-width: 1180px) {

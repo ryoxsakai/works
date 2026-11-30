@@ -62,11 +62,16 @@ try {
   await expect(general).not.toBeChecked();
   await expect(include).toBeChecked();
   await expect(visiblePrograms).toHaveText(['一般','前期','後期','一般','推薦','地域枠・一般','共テ利用','一般','推薦','総合型']);
-  const pills=await section.locator('[data-section-print="schools"],#schools-general-only').evaluateAll(els=>els.map(el=>{
+  const readPills=()=>section.locator('[data-section-print="schools"],#schools-general-only').evaluateAll(els=>els.map(el=>{
     const r=el.getBoundingClientRect(),s=getComputedStyle(el);
     const label=getComputedStyle(el,'::before');
     return {left:r.left,right:r.right,top:r.top,height:r.height,display:s.display,radius:s.borderRadius,label:label.content,color:label.color};
   }));
+  await page.setViewportSize({width:320,height:844});
+  const narrowPills=await readPills();
+  assert.ok(narrowPills[0].right <= narrowPills[1].left && Math.abs(narrowPills[0].top-narrowPills[1].top)<1,JSON.stringify(narrowPills));
+  await page.setViewportSize({width:390,height:844});
+  const pills=await readPills();
   assert.equal(pills[0].height,pills[1].height);
   assert.equal(pills[0].radius,pills[1].radius);
   assert.equal(pills[0].display,pills[1].display);
