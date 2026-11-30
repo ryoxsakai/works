@@ -40,10 +40,8 @@
 .student-chart-column { min-width: 0; min-height: 0; }
 .student-chart-section { margin: 0 0 3.5mm; }
 .student-chart-section h4 { margin: 0 0 1.4mm; padding: .2mm .8mm; border-left: 1mm solid var(--chart-blue); border-bottom: 1px solid var(--chart-line); color: var(--chart-blue); font-size: 10pt; line-height: 1.5; font-weight: 800; }
-.student-chart-line, .student-chart-label, .student-chart-school { margin: 0; padding: .45mm .9mm; white-space: pre-wrap; }
-.student-chart-label, .student-chart-school { font-weight: 700; margin-top: 1mm; color: var(--chart-blue); }
-.student-chart-school { display: flex; gap: 1.3mm; align-items: flex-start; line-height: 1.65; border-bottom: 1px solid var(--chart-line); }
-.student-chart-ordinal { flex: none; display: inline-grid; place-items: center; width: 5mm; height: 5mm; line-height: 1; border: 1px solid currentColor; color: var(--chart-ink); font-weight: 700; }
+.student-chart-line, .student-chart-label { margin: 0; padding: .45mm .9mm; white-space: pre-wrap; }
+.student-chart-label { font-weight: 700; margin-top: 1mm; color: var(--chart-blue); }
 .student-chart-row {
   display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: var(--chart-table-gap);
   padding: var(--chart-row-block) var(--chart-row-inline);
@@ -53,16 +51,32 @@
 .student-chart-row > span { min-width: 0; white-space: pre-wrap; }
 .student-chart-section-progress .student-chart-row { grid-template-columns: .55fr .85fr repeat(4, minmax(0, 1.45fr)); }
 .student-chart-table-head { color: var(--chart-blue); background: #eef4fc; font-weight: 700; line-height: 1.65; }
-.student-chart-school + .student-chart-table-head { margin-top: .9mm; }
-.student-chart-row + :is(.student-chart-school, .student-chart-label) { margin-top: 2mm; }
+.student-chart-schools-table .student-chart-row {
+  grid-template-columns: minmax(0, 2.5fr) repeat(4, minmax(0, 1fr));
+  line-height: 1.65;
+}
+.student-chart-school-row:not(.student-chart-school-start) { border-bottom-color: #e0e8f4; }
+.student-chart-school-cell { min-width: 0; }
+.student-chart-school-identity {
+  display: grid; grid-template-columns: 4.2mm minmax(0, 1fr); gap: 1.1mm; align-items: start;
+}
+.student-chart-ordinal {
+  display: inline-grid; place-items: center; width: 4.2mm; height: 4.2mm; margin-top: .35mm;
+  line-height: 1; border: 1px solid var(--chart-blue); color: var(--chart-blue); font-size: 7pt; font-weight: 700;
+}
+.student-chart-school-words { grid-column: 2; min-width: 0; }
+.student-chart-school-words > * + * { margin-inline-start: 1.3mm; }
+.student-chart-school-name { color: var(--chart-blue); }
+.student-chart-school-details { color: #465978; font-size: 7.25pt; }
+.student-chart-school-note { grid-column: 2 / -1; color: #465978; }
+.student-chart-row + .student-chart-label { margin-top: 2mm; }
 /* A3 has more room for gutters; the letter size and plain-text values remain shared. */
 .student-chart-a3 .student-chart-header { margin-bottom: 5mm; padding-block: 2.5mm 3mm; }
 .student-chart-a3 .student-chart-section { margin-bottom: 4.5mm; }
 .student-chart-a3 .student-chart-section h4 { margin-bottom: 1.8mm; padding-block: .35mm; line-height: 1.6; }
-.student-chart-a3 :is(.student-chart-line, .student-chart-label, .student-chart-school) { padding-block: .6mm; }
-.student-chart-a3 :is(.student-chart-label, .student-chart-school) { margin-top: 1.25mm; }
-.student-chart-a3 .student-chart-school + .student-chart-table-head { margin-top: 1.1mm; }
-.student-chart-a3 .student-chart-row + :is(.student-chart-school, .student-chart-label) { margin-top: 2.4mm; }
+.student-chart-a3 :is(.student-chart-line, .student-chart-label) { padding-block: .6mm; }
+.student-chart-a3 .student-chart-label { margin-top: 1.25mm; }
+.student-chart-a3 .student-chart-row + .student-chart-label { margin-top: 2.4mm; }
 .student-chart-dialog form { display: grid; gap: 10px; }
 .student-chart-dialog form > label { display: grid; gap: 4px; }
 .student-chart-dialog input { width: 100%; font-size: 1rem; min-height: 44px; }

@@ -1,5 +1,5 @@
 import { bindOccurrenceFields, occurrenceMarkup } from './occurrence-fields.mjs?v=2';
-import { connectStudentChart } from "./student-chart-print.mjs?v=student-chart-policy-1";
+import { connectStudentChart } from "./student-chart-print.mjs?v=student-chart-school-table-1";
 import { placeServiceTabs } from "../shared/service-heading-tabs.mjs?v=1";
 import {termLessonPositions,termPosition,termUsesNumberedPlans} from '../shared/term-lesson-plan.mjs';
 import {createTermPlanEditors} from './term-lesson-editors.mjs?v=compact-card-1';

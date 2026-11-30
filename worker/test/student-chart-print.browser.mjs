@@ -41,10 +41,16 @@ try {
       writes.push([req.method(),url.pathname]);
       return route.abort();
     }
-    if (url.pathname==="/api/schools") return route.fulfill({json:name===primary ? [{id:1,school_name:"合成大学",school_type:"private",rank:3}] : []});
+    if (url.pathname==="/api/schools") return route.fulfill({json:name===primary ? [
+      {id:1,school_name:"合成大学",school_type:"private",rank:3},
+      {id:2,school_name:"日程あり大学",school_type:"national",rank:1},
+      {id:3,school_name:"日程なし大学",school_type:"private",rank:2},
+    ] : []});
     if (url.pathname==="/api/admissions") return route.fulfill({json:[
       {university:"合成大学",selection_type:"general",stage:"primary",schedule_date:`${season}-02-12`},
       {university:"合成大学（3月日程）",selection_type:"regional",stage:"primary",schedule_date:`${season}-03-15`},
+      {university:"日程あり大学",selection_type:"general",stage:"primary",schedule_date:`${season}-02-25`},
+      {university:"日程あり大学",selection_type:"general",stage:"final_result",schedule_date:`${season}-03-03`},
     ]});
     if (url.pathname==="/api/goals") {
       if (name===second && holdSecond) await secondLoading;
@@ -72,14 +78,32 @@ try {
   await expect(preview).toContainText("✓ 合成目標のみ");
   await expect(preview).toContainText("✓ 第1章確認");
   await expect(preview).toContainText("合成大学");
-  await expect(preview.locator(".student-chart-ordinal")).toHaveText(["1"]);
+  const schoolTable = preview.getByRole("table", {name:"受験校・志望校",exact:true});
+  async function assertSchoolTable(table) {
+    await expect(table).toHaveCount(1);
+    await expect(table.locator("[role=columnheader]")).toHaveText(["大学・方式","一次試験","一次発表","二次試験","合格発表"]);
+    await expect(table.locator(".student-chart-ordinal")).toHaveText(["1","2","3"]);
+    await expect(table.locator(".student-chart-school-name")).toHaveText(["合成大学","日程あり大学","日程なし大学"]);
+    const rows = table.locator(".student-chart-school-row");
+    await expect(rows).toHaveCount(4);
+    await expect(rows.nth(0).locator("[role=rowheader]")).toHaveText("1合成大学一般第3志望 私立");
+    await expect(rows.nth(0).locator("[role=cell]").first()).toContainText("2/12");
+    await expect(rows.nth(1).locator("[role=rowheader]")).toContainText("3月日程");
+    await expect(rows.nth(1).locator(".student-chart-school-name")).toHaveCount(0);
+    await expect(rows.nth(2).locator("[role=cell]").last()).toContainText("3/3");
+    await expect(rows.nth(3).locator("[role=cell]")).toHaveAttribute("aria-colspan","4");
+    await expect(rows.nth(3).locator("[role=cell]")).toContainText("入試管理に日程が登録されていません");
+  }
+  await assertSchoolTable(schoolTable);
   await expect(panel.locator("[data-chart-status]")).toBeHidden();
 
   await ui.locator('[data-section-print="memo"]').check();
   await expect(preview).toContainText("既存の生徒メモ");
   await ui.getByRole("checkbox",{name:"後期",exact:true}).check();
   await expect(preview).toContainText("3月日程");
-  await expect(preview.locator(".student-chart-section-schools")).not.toContainText("2/12");
+  await expect(schoolTable).not.toContainText("2/12");
+  await expect(schoolTable.locator(".student-chart-school-row").first().locator("[role=rowheader]")).toContainText("3月日程");
+  await expect(schoolTable).toContainText("選択した時期に該当する一次試験の日程はありません");
   await ui.getByRole("checkbox",{name:"後期",exact:true}).uncheck();
   await expect(preview.locator(".student-chart-section-schools")).toContainText("2/12");
 
@@ -104,7 +128,7 @@ try {
       const row=css(".student-chart-section-progress .student-chart-row:not(.student-chart-table-head)");
       const value=css(".student-chart-section-progress .student-chart-row:not(.student-chart-table-head) > span");
       const header=css(".student-chart-section-progress .student-chart-table-head");
-      const schoolHeader=css(".student-chart-school + .student-chart-table-head");
+      const schoolRow=css(".student-chart-schools-table .student-chart-school-row");
       return {
         width:mm(page.width), height:mm(page.height),
         block:mm(page.paddingTop), inline:mm(page.paddingLeft), gap:content.columnGap==="normal"?null:mm(content.columnGap),
@@ -112,13 +136,13 @@ try {
         titleGap:mm(title.marginBottom), sectionGap:mm(section.marginBottom), headingGap:mm(heading.marginBottom),
         rowBlock:mm(row.paddingTop), rowInline:mm(row.paddingLeft), rowGap:mm(row.columnGap),
         headLeading:Number((parseFloat(header.lineHeight)/parseFloat(header.fontSize)).toFixed(2)),
-        schoolTableGap:mm(schoolHeader.marginTop),
+        schoolLeading:Number((parseFloat(schoolRow.lineHeight)/parseFloat(schoolRow.fontSize)).toFixed(2)),
         valuePadding:value.padding, valueBorder:value.borderWidth,
       };
     });
     assert.deepEqual(actual,size==="A3"
-      ? {width:420,height:296.7,block:12,inline:14,gap:10,leading:2.4,titleGap:5,sectionGap:4.5,headingGap:1.8,rowBlock:.85,rowInline:1.5,rowGap:2.6,headLeading:1.65,schoolTableGap:1.1,valuePadding:"0px",valueBorder:"0px"}
-      : {width:210,height:296.7,block:10,inline:11,gap:null,leading:2.37,titleGap:4,sectionGap:3.5,headingGap:1.4,rowBlock:.65,rowInline:1.2,rowGap:2,headLeading:1.65,schoolTableGap:.9,valuePadding:"0px",valueBorder:"0px"});
+      ? {width:420,height:296.7,block:12,inline:14,gap:10,leading:2.4,titleGap:5,sectionGap:4.5,headingGap:1.8,rowBlock:.85,rowInline:1.5,rowGap:2.6,headLeading:1.65,schoolLeading:1.65,valuePadding:"0px",valueBorder:"0px"}
+      : {width:210,height:296.7,block:10,inline:11,gap:null,leading:2.37,titleGap:4,sectionGap:3.5,headingGap:1.4,rowBlock:.65,rowInline:1.2,rowGap:2,headLeading:1.65,schoolLeading:1.65,valuePadding:"0px",valueBorder:"0px"});
   }
 
   async function pdfFor(size, pageBox) {
@@ -143,6 +167,7 @@ try {
     const staged=page.locator("#works-student-chart-output");
     await expect(staged.locator("article.student-chart-sheet")).toHaveCount(n);
     await expect(staged.locator(".student-chart-name").first()).toHaveText("印刷用だけの名前");
+    await assertSchoolTable(staged.locator(".student-chart-schools-table"));
     await expect(staged.locator(".student-chart-section-memo h4")).toHaveText("授業方針");
     await expect(staged.locator(".student-chart-section-memo")).toContainText("既存の生徒メモ");
     await expect(staged.locator(".student-chart-footer")).toHaveText(Array(n).fill("担当：酒井"));
@@ -160,6 +185,30 @@ try {
   await expect(sheets.first().locator(".student-chart-right h4").first()).toHaveText("授業進行");
   await expect(sheets.locator(".student-chart-right .student-chart-section-materials h4")).toHaveText("教材・提出物進捗");
   await pdfFor("A3",/\/MediaBox \[0 0 119[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
+
+  // Force a single university to span physical sheets without saving real data.
+  await ui.locator(".school-schedule-group").first().evaluate(group=>{
+    const row=group.querySelector(".school-schedule-row");
+    for (let i=1;i<=75;i++) {
+      const copy=row.cloneNode(true);
+      copy.dataset.syntheticSchoolRow="1";
+      copy.querySelector(".school-program").textContent=`追加方式 ${i}`;
+      group.append(copy);
+    }
+  });
+  await expect(schoolTable.last()).toContainText("追加方式 75");
+  const schoolPageCount=await schoolTable.count();
+  assert.ok(schoolPageCount>1, "a long school table must paginate");
+  for (let i=0;i<schoolPageCount;i++) {
+    const segment=schoolTable.nth(i);
+    await expect(segment.locator(".student-chart-table-head")).toHaveCount(1);
+    const first=segment.locator(".student-chart-school-row").first();
+    await expect(first.locator(".student-chart-school-name")).toHaveText("合成大学");
+    await expect(first.locator(".student-chart-ordinal")).toHaveText("1");
+  }
+  await expect(preview.locator(".student-chart-school-program").filter({hasText:/^追加方式 75$/})).toHaveCount(1);
+  await ui.locator(".school-schedule-group").first().evaluate(group=>group.querySelectorAll("[data-synthetic-school-row]").forEach(row=>row.remove()));
+  await assertSchoolTable(schoolTable);
 
   const secondButton=ui.locator('#student-selector [data-student-index]').filter({hasText:second});
   await secondButton.click();
