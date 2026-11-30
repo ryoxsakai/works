@@ -21,14 +21,14 @@
   font-size: 8.5pt; line-height: 1.5; color-scheme: light;
   overflow-wrap: anywhere;
 }
-.student-chart-sheet.student-chart-a3 { width: 420mm; padding-inline: 12mm; }
+.student-chart-sheet.student-chart-a3 { width: 420mm; padding: 12mm 14mm; line-height: 1.6; }
 .student-chart-header { flex: none; border-top: 1.2mm solid var(--chart-blue); border-bottom: 1px solid var(--chart-line); margin: 0 0 4mm; padding: 2mm 0 2.5mm; }
 .student-chart-header > * { margin: 0; }
 .student-chart-title { color: var(--chart-blue); font-weight: 800; font-size: 13pt; letter-spacing: .08em; }
 .student-chart-name { font-weight: 800; font-size: 18pt; line-height: 1.25; }
 .student-chart-meta { color: #465978; font-size: 8.5pt; }
 .student-chart-content { flex: 1; min-height: 0; display: grid; grid-template: minmax(0,1fr) / minmax(0,1fr); }
-.student-chart-a3 .student-chart-content { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); column-gap: 8mm; }
+.student-chart-a3 .student-chart-content { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); column-gap: 10mm; }
 .student-chart-column { min-width: 0; min-height: 0; }
 .student-chart-section { margin: 0 0 3mm; }
 .student-chart-section h4 { margin: 0 0 1mm; padding: 0 .8mm; border-left: 1mm solid var(--chart-blue); border-bottom: 1px solid var(--chart-line); color: var(--chart-blue); font-size: 10pt; line-height: 1.5; font-weight: 800; }
@@ -41,6 +41,13 @@
 .student-chart-row > span { min-width: 0; padding: .62mm .85mm; white-space: pre-wrap; }
 .student-chart-section-progress .student-chart-row:not(.student-chart-table-head) > span { padding: 0; }
 .student-chart-table-head { color: var(--chart-blue); background: #eef4fc; font-weight: 700; }
+/* Wider-format spacing only; progress body cells remain plain, unpadded text. */
+.student-chart-a3 .student-chart-header { margin-bottom: 5mm; padding-block: 2.5mm 3mm; }
+.student-chart-a3 .student-chart-section { margin-bottom: 4mm; }
+.student-chart-a3 .student-chart-section h4 { margin-bottom: 1.5mm; padding-block: .25mm; line-height: 1.6; }
+.student-chart-a3 :is(.student-chart-line, .student-chart-label, .student-chart-school) { padding-block: .6mm; }
+.student-chart-a3 :is(.student-chart-label, .student-chart-school) { margin-top: 1.25mm; }
+.student-chart-a3 .student-chart-table-head > span { padding-block: .85mm; }
 .student-chart-dialog form { display: grid; gap: 10px; }
 .student-chart-dialog form > label { display: grid; gap: 4px; }
 .student-chart-dialog input { width: 100%; font-size: 1rem; min-height: 44px; }

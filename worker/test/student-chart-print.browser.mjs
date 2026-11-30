@@ -93,7 +93,28 @@ try {
   await expect(ui.locator("#curriculum-print-name")).toHaveValue("印刷サンプル");
   assert.deepEqual(writes,[]);
 
+  async function assertSheetSpacing(size) {
+    const actual=await sheets.first().evaluate(sheet=>{
+      const mm=px=>Math.round(parseFloat(px)*25.4/96*100)/100;
+      const css=selector=>getComputedStyle(selector?sheet.querySelector(selector):sheet);
+      const page=css(), title=css(".student-chart-header"), content=css(".student-chart-content");
+      const section=css(".student-chart-section"), heading=css(".student-chart-section h4");
+      const value=css(".student-chart-section-progress .student-chart-row:not(.student-chart-table-head) > span");
+      return {
+        width:mm(page.width), height:mm(page.height),
+        block:mm(page.paddingTop), inline:mm(page.paddingLeft), gap:content.columnGap==="normal"?null:mm(content.columnGap),
+        leading:Number((parseFloat(page.lineHeight)/parseFloat(page.fontSize)).toFixed(2)),
+        titleGap:mm(title.marginBottom), sectionGap:mm(section.marginBottom), headingGap:mm(heading.marginBottom),
+        valuePadding:value.padding, valueBorder:value.borderWidth,
+      };
+    });
+    assert.deepEqual(actual,size==="A3"
+      ? {width:420,height:296.7,block:12,inline:14,gap:10,leading:1.6,titleGap:5,sectionGap:4,headingGap:1.5,valuePadding:"0px",valueBorder:"0px"}
+      : {width:210,height:296.7,block:10,inline:11,gap:null,leading:1.5,titleGap:4,sectionGap:3,headingGap:1,valuePadding:"0px",valueBorder:"0px"});
+  }
+
   async function pdfFor(size, pageBox) {
+    await assertSheetSpacing(size);
     const n=await sheets.count();
     assert.ok(n>1, "long synthetic curriculum must paginate");
     const exactParts=await sheets.locator(".student-chart-section-progress .student-chart-row:not(.student-chart-table-head) > span:nth-child(3)").allTextContents();
