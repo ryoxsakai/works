@@ -18,6 +18,7 @@ on:
       - 'worker/test/next-lesson-binding.browser.mjs'
       - 'worker/test/curriculum-term-scope.browser.mjs'
       - 'worker/test/student-school-primary-order.browser.mjs'
+      - 'worker/test/student-school-periods.browser.mjs'
       - 'worker/test/tutor-period-profiles*'
       - 'worker/src/tutor-period-profiles.js'
       - 'shared/tutor-period-display.mjs'
@@ -89,6 +90,7 @@ jobs:
         run: |
           node worker/test/admission-ui.browser.mjs
           node worker/test/student-school-primary-order.browser.mjs
+          node worker/test/student-school-periods.browser.mjs
       - name: Check Teaching and Materials dialog workflows
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node tests/tutor-material-dialogs.cjs

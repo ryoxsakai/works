@@ -57,6 +57,7 @@ const CURRICULUM_STATE_KEY = "works_curriculum_state";
 const COLLAPSED_SECTIONS_KEY = "works_collapsed_sections";
 const PRINT_SECTIONS_KEY = "works_print_sections";
 const SCHOOLS_GENERAL_ONLY_KEY = "works_schools_general_only";
+const SCHOOLS_PERIODS_KEY = "works_schools_admission_periods";
 const DEFAULT_PRINT_SECTIONS = ["goals", "schools", "progress", "materials"];
 const WEEKDAY_LABELS = ["日", "月", "火", "水", "木", "金", "土"];
 const TOKEN_DELIMITER_RE = /([\s　()（）【】\[\]・/,、:：\-])/;
@@ -212,6 +213,7 @@ const els = {
   schoolsModalCloseBtn: document.querySelector("#schools-modal-close"),
   schoolsSummary: document.querySelector("#schools-summary"),
   schoolsGeneralOnly: document.querySelector("#schools-general-only"),
+  schoolsPeriods: document.querySelectorAll(".schools-section [data-school-period]"),
   schoolsTabPanels: document.querySelectorAll("[data-schools-tab-panel]"),
   privateSchoolChecklist: document.querySelector("#private-school-checklist"),
   addNationalSchoolForm: document.querySelector("#add-national-school-form"),
@@ -3651,6 +3653,48 @@ function renderAdmissionStageCell(dates, today) {
   return items.join("");
 }
 
+function schoolAdmissionPeriod(date) {
+  const month = /^\d{4}-(0[1-3])-\d{2}$/.exec(date)?.[1];
+  return month === "03" ? "late" : month ? "early" : null;
+}
+
+// この画面では、一般選抜に加え、一次試験日が1〜3月の方式も表示対象にする。
+// 元の入試区分と方式名はそのまま。出願日・発表日だけでは対象にしない。
+function isGeneralSchoolDisplayProgram(program) {
+  return program.type === "general" || (program.stages.primary || []).some(schoolAdmissionPeriod);
+}
+
+// 分類には一次試験日だけを使い、名称・出願日・発表日からは推測しない。
+// 絞り込んだ方式の発表・二次試験は、月をまたいでも併せて表示する。
+function filterSchoolAdmissionPeriods(programs, periods) {
+  if (!periods.size) return programs;
+  return programs.flatMap((program) => {
+    const primary = (program.stages.primary || []).filter((date) => periods.has(schoolAdmissionPeriod(date)));
+    return primary.length ? [{ ...program, stages: { ...program.stages, primary } }] : [];
+  });
+}
+
+function selectedSchoolPeriods() {
+  return new Set([...els.schoolsPeriods].filter((input) => input.checked).map((input) => input.dataset.schoolPeriod));
+}
+
+try {
+  const saved = JSON.parse(localStorage.getItem(SCHOOLS_PERIODS_KEY) || "null");
+  if (Array.isArray(saved)) {
+    for (const input of els.schoolsPeriods) input.checked = saved.includes(input.dataset.schoolPeriod);
+  }
+} catch {
+  // 不正な値や利用不可のストレージは、既定の無指定のままにする。
+}
+for (const input of els.schoolsPeriods) input.addEventListener("change", () => {
+  try {
+    localStorage.setItem(SCHOOLS_PERIODS_KEY, JSON.stringify([...selectedSchoolPeriods()]));
+  } catch {
+    // 表示の設定は保存できなくても切り替えられる。
+  }
+  renderSchoolsSummary();
+});
+
 // スマホでは大学名だけを並べ、タップした学校の日程を開く(開閉状態は画面内で保持)。
 const openSchoolIds = new Set();
 try {
@@ -3710,9 +3754,13 @@ function renderSchoolsSummary() {
       <span>方式</span>${ADMISSION_STAGES.map(([, label]) => `<span>${label}</span>`).join("")}
     </div>`;
   const generalOnly = els.schoolsGeneralOnly.checked;
+  const periods = selectedSchoolPeriods();
   const rows = ordered
     .map(({ school, programs }) => {
-      const visiblePrograms = generalOnly ? programs.filter((program) => program.type === "general") : programs;
+      const visiblePrograms = filterSchoolAdmissionPeriods(
+        generalOnly ? programs.filter(isGeneralSchoolDisplayProgram) : programs,
+        periods,
+      );
       const rankBadge = school.rank
         ? `<span class="school-rank school-rank-${school.rank}">第${school.rank}志望</span>`
         : "";
@@ -3724,9 +3772,11 @@ function renderSchoolsSummary() {
           ? "日程を読み込み中…"
           : admissionEventsState.failed
             ? "入試日程を読み込めませんでした"
-            : generalOnly
-              ? "一般選抜の日程は登録されていません"
-              : "入試管理に日程が登録されていません";
+            : periods.size
+              ? "選択した時期に該当する一次試験の日程はありません"
+              : generalOnly
+                ? "一般のみ表示の条件に該当する入試日程はありません"
+                : "入試管理に日程が登録されていません";
         return `<div class="school-schedule-group" data-open="${open}">${nameCell}<p class="school-schedule-note">${note}</p></div>`;
       }
       return `<div class="school-schedule-group" data-open="${open}">${nameCell}${visiblePrograms

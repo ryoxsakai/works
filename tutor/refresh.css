@@ -255,12 +255,16 @@ body.tutor-bootstrap .curriculum-panel .student-picker #student-selector[aria-bu
   body.tutor-bootstrap .curriculum-panel .section-header-group .section-print-checkbox::before { content: "印刷しない"; }
   body.tutor-bootstrap .curriculum-panel .section-header-group .section-print-checkbox:checked::before { content: "印刷する"; }
   body.tutor-bootstrap .curriculum-panel .section-header-group .section-filter-checkbox { order: 3; }
-  body.tutor-bootstrap .curriculum-panel .section-header-group .section-filter-checkbox::before { content: "一般のみ表示"; }
+  body.tutor-bootstrap .curriculum-panel .section-header-group .section-filter-checkbox::before { content: attr(aria-label); }
   body.tutor-bootstrap .curriculum-panel .section-header-group .section-toggle { order: 1; }
   body.tutor-bootstrap .curriculum-panel .schools-section .section-header-group { flex-wrap: wrap; row-gap: .3rem; }
-  body.tutor-bootstrap .curriculum-panel .schools-section .section-switches { display: flex; align-items: center; gap: .5rem; order: 2; }
+  body.tutor-bootstrap .curriculum-panel .schools-section .section-switches { display: flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: .3rem .375rem; order: 2; }
 }
 
+@media screen and (max-width: 360px) {
+  body.tutor-bootstrap .curriculum-panel .schools-section .section-switches { column-gap: 4px; }
+  body.tutor-bootstrap .curriculum-panel .schools-section .section-switches :is(.section-print-checkbox, .section-filter-checkbox) { margin-inline-start: 0; padding-inline: 6px; }
+}
 @media print { .schools-section .section-switches { display: none !important; } }
 
 /* --- 広い画面では「生徒メモ」と「目標」を横並びにして縦の長さを抑える --- */
