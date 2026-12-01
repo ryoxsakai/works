@@ -154,7 +154,7 @@ function setPageOrientation(orientation, size = "A4") {
   els.pageSizeStyle.textContent = `@page { size: ${size} ${orientation}; margin: 0; }`;
 }
 
-// 出題条件だけを識別子にする。用紙・解答の有無・シャッフルでは編集内容を失わない。
+// モードと教材を共有キーにする。従来の回・範囲別キーは未編集の項目だけに引き継ぐ。
 let sheetTextAccount = "";
 const sheetTextFallback = new Map();
 const activeSheetTexts = new Map();
@@ -162,16 +162,20 @@ let sheetTextEdit = null;
 
 function getSheetText(identity, title) {
   const key = JSON.stringify(identity);
-  let saved = sheetTextFallback.get(key);
-  if (!saved && sheetTextAccount) {
+  const scopeKey = JSON.stringify(identity.slice(0, 2));
+  let entries;
+  if (sheetTextAccount) {
     try {
-      const entries = JSON.parse(localStorage.getItem(sheetTextAccount) || "{}");
-      saved = entries?.[key];
+      entries = JSON.parse(localStorage.getItem(sheetTextAccount) || "{}");
     } catch { /* localStorage unavailable */ }
   }
-  return {
-    key, title,
-    values: { title: normalizeSheetText(saved?.title, 48), name: normalizeSheetText(saved?.name, 28) },
+  const legacy = entries?.[key];
+  const shared = sheetTextFallback.get(scopeKey) ?? entries?.[scopeKey];
+  const field = (name, limit) => normalizeSheetText(
+    shared && Object.hasOwn(shared, name) ? shared[name] : legacy?.[name], limit,
+  );
+  return { key, scopeKey, title, shared,
+    values: { title: field("title", 48), name: field("name", 28) },
   };
 }
 
@@ -180,23 +184,19 @@ function normalizeSheetText(value, limit) {
   return Array.from(value.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim()).slice(0, limit).join("");
 }
 
-function rememberSheetTexts(changes) {
-  for (const [key, values] of changes) {
-    sheetTextFallback.delete(key);
-    sheetTextFallback.set(key, values);
-  }
+function rememberSheetText(scopeKey, values) {
+  sheetTextFallback.delete(scopeKey);
+  sheetTextFallback.set(scopeKey, values);
   while (sheetTextFallback.size > 100) sheetTextFallback.delete(sheetTextFallback.keys().next().value);
   if (!sheetTextAccount) return;
   try {
     const parsed = JSON.parse(localStorage.getItem(sheetTextAccount) || "{}");
     const entries = new Map(Object.entries(parsed ?? {}));
-    for (const [key, values] of changes) {
-      entries.delete(key);
-      if (values.title || values.name) entries.set(key, values);
-    }
+    entries.delete(scopeKey);
+    // 空欄への変更も記録し、以前の回別設定に戻らないようにする。
+    entries.set(scopeKey, values);
     while (entries.size > 100) entries.delete(entries.keys().next().value);
-    if (entries.size) localStorage.setItem(sheetTextAccount, JSON.stringify(Object.fromEntries(entries)));
-    else localStorage.removeItem(sheetTextAccount);
+    localStorage.setItem(sheetTextAccount, JSON.stringify(Object.fromEntries(entries)));
   } catch { /* keep the value for this visit if storage is unavailable */ }
 }
 
@@ -233,17 +233,15 @@ function openSheetText(field, trigger) {
     ? activeSheetTexts.get(trigger.dataset.sheetKey)
     : activeSheetTexts.values().next().value;
   if (!sheetText || els.printBtn.disabled || els.sheetTextDialog.open) return;
-  const group = [...activeSheetTexts.values()];
-  const multiple = group.length > 1;
-  sheetTextEdit = { key: sheetText.key, trigger, group, changed: new Set() };
-  els.sheetTextDialog.querySelector("#sheet-text-scope").textContent = multiple
-    ? `プレビュー内の全${group.length}セットに適用します。`
-    : "このテストだけに適用します。";
+  const group = [...activeSheetTexts.values()].filter(other => other.scopeKey === sheetText.scopeKey);
+  sheetTextEdit = { key: sheetText.key, trigger, group, sheetText, changed: new Set() };
+  els.sheetTextDialog.querySelector("#sheet-text-scope").textContent =
+    "この教材の全ての回・単元・範囲に適用します。";
   for (const [key, input] of [["title", els.sheetTextTitle], ["name", els.sheetTextName]]) {
     const value = sheetText.values[key];
     const mixed = group.some(other => other.values[key] !== value);
     input.value = mixed ? "" : value;
-    input.placeholder = mixed ? "セットごとに異なります" : key === "title" ? sheetText.title : "";
+    input.placeholder = mixed ? "以前の設定が回ごとに異なります" : key === "title" ? sheetText.title : "";
   }
   els.sheetTextDialog.showModal();
   const input = field === "name" ? els.sheetTextName : els.sheetTextTitle;
@@ -291,16 +289,16 @@ els.sheetTextDialog.querySelector("form").addEventListener("submit", async (even
     els.sheetTextDialog.close();
     return;
   }
-  const { key, trigger, group, changed } = edit;
+  const { key, trigger, sheetText, changed } = edit;
   const field = trigger.dataset.sheetEdit;
   const title = normalizeSheetText(els.sheetTextTitle.value, 48);
   const name = normalizeSheetText(els.sheetTextName.value, 28);
   els.sheetTextDialog.close();
   if (!changed.size) return;
-  rememberSheetTexts(group.map(sheet => [sheet.key, {
-    title: changed.has("title") ? (title === sheet.title ? "" : title) : sheet.values.title,
-    name: changed.has("name") ? name : sheet.values.name,
-  }]));
+  const values = { ...sheetText.shared };
+  if (changed.has("title")) values.title = title === sheetText.title ? "" : title;
+  if (changed.has("name")) values.name = name;
+  rememberSheetText(sheetText.scopeKey, values);
   await render();
   if (activeSheetTexts.has(key) && !els.printBtn.disabled) {
     const target = field
