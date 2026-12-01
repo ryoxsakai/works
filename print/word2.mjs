@@ -1,5 +1,6 @@
 export const WORD2_BOOKS = Object.freeze({
   "target-head": { title: "英単語Target 1900", edition: "見出し語", length: 19 },
+  "target-finish": { title: "英文法Target 1900 仕上げテスト", length: 20, numberedRounds: true },
   "target-derived": { title: "英単語Target 1900", edition: "派生語", length: 19 },
   teppeki: { title: "鉄壁", length: 10 },
   "last-minute-vocab": { title: "医学部入試直前語彙テスト", length: 20 },
@@ -19,9 +20,10 @@ const pad = (n) => String(n).padStart(2, "0");
 
 export function word2Ranges(book) {
   if (!Object.hasOwn(WORD2_BOOKS, book)) return [];
-  return Array.from({ length: WORD2_BOOKS[book].length }, (_, i) => ({
+  const definition = WORD2_BOOKS[book];
+  return Array.from({ length: definition.length }, (_, i) => ({
     value: pad(i + 1),
-    label: book === "last-minute-vocab" ? `第${i + 1}回` : book === "teppeki" ? `#${pad(i * 5 + 1)}-${pad(i * 5 + 5)}` : `Section ${pad(i + 1)}`,
+    label: (definition.numberedRounds || book === "last-minute-vocab") ? `第${i + 1}回` : book === "teppeki" ? `#${pad(i * 5 + 1)}-${pad(i * 5 + 5)}` : `Section ${pad(i + 1)}`,
   }));
 }
 
@@ -71,9 +73,10 @@ function clozeText(text) {
   return el;
 }
 
-function answerCell(label, answer, explanation, details) {
+function answerCell(label, answer, explanation, details, wordNumber) {
   const box = node("div", "w2-text");
   box.append(node("strong", "", answer));
+  if (Number.isInteger(wordNumber)) box.append(" ", node("span", "w2-word-number", `No.${wordNumber}`));
   if (explanation) box.append(node("div", "w2-note", explanation));
   if (details?.translation) {
     const translation = node("div", "w2-note w2-translation");
@@ -96,22 +99,23 @@ function answerCell(label, answer, explanation, details) {
 
 function answers(body, data) {
   const { keys, explanations } = data;
+  const wordNumber = (i) => data.book === "target-finish" ? data.wordNumbers[i] : undefined;
   if (explanations) body.classList.add("w2-answers-detailed");
   const note = (n, fallback = "") => keys.notes?.[String(n)] || fallback;
   const section1 = section(body, 1, "単語の意味", true);
   section1.append(grid("w2-answer-four", data.matching, (word, i) => {
     const a = keys.matching.charCodeAt(i) - 97;
     if (a < 0) return answerCell(NUMBERS[i], "原本に正答なし", note(i + 1));
-    return answerCell(NUMBERS[i], `${LETTERS[a]} ${data.meanings[a]}`, note(i + 1, word));
+    return answerCell(NUMBERS[i], `${LETTERS[a]} ${data.meanings[a]}`, note(i + 1, word), undefined, wordNumber(i));
   }));
   const section2 = section(body, 2, "下線部の意味（解答例）", true);
   section2.append(grid("w2-two", data.context, (parts, i) =>
     answerCell(NUMBERS[i + 8], keys.context[i], note(i + 9, parts[1]),
-      { translation: explanations?.contextJa?.[i] })));
+      { translation: explanations?.contextJa?.[i] }, wordNumber(i + 8))));
   const section3 = section(body, 3, "頭文字つき空所", true);
   section3.append(grid("w2-two", data.initial, (prompt, i) => {
     const completed = prompt.replace(/\(\s*[a-z]\s*\)/i, () => keys.initial[i]);
-    return answerCell(NUMBERS[i + 12], keys.initial[i], note(i + 13, completed));
+    return answerCell(NUMBERS[i + 12], keys.initial[i], note(i + 13, completed), undefined, wordNumber(i + 12));
   }));
   const section4 = section(body, 4, "空所補充", true);
   section4.append(grid("w2-one", data.choice, ([prompt, options], i) => {
@@ -119,7 +123,7 @@ function answers(body, data) {
     const details = explanations?.choiceJa?.[i];
     if (a < 0) return answerCell(NUMBERS[i + 16], "原本に正答なし", note(i + 17), details);
     const completed = prompt.replace(/\(\s*\)/, () => options[a]);
-    return answerCell(NUMBERS[i + 16], `${LETTERS[a]} ${options[a]}`, note(i + 17, completed), details);
+    return answerCell(NUMBERS[i + 16], `${LETTERS[a]} ${options[a]}`, note(i + 17, completed), details, wordNumber(i + 16));
   }));
 }
 
@@ -247,6 +251,7 @@ function lastMinuteAnswers(body, data) {
 
 export function fillWord2Sheet({ sheet, body }, data, isAnswer) {
   sheet.classList.add("word2-sheet");
+  if (data.book === "target-finish" && !isAnswer) sheet.classList.add("w2-target-finish-question");
   body.classList.add("w2-body", isAnswer ? "w2-answers" : "w2-questions");
   if (data.book === "last-minute-vocab") {
     body.classList.add("w2-lm-body");

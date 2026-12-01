@@ -257,6 +257,9 @@
   color: #444444;
 }
 
+/* Keep the full finish-test title on one line beside the score fields. */
+.w2-target-finish-question .sheet-title h1:not(.has-custom-title) { font-size: 13.5pt; }
+
 /* Personalized text keeps the shared header/field height in preview and print. */
 .sheet-title h1.has-custom-title {
   display: grid;
@@ -767,6 +770,7 @@
 .w2-slots { border-top: 0.25mm solid var(--rule); border-left: 0.25mm solid var(--rule); gap: 0; }
 .w2-slots .w2-item { border-right: 0.25mm solid var(--rule); border-bottom: 0.25mm solid var(--rule); min-height: 11mm; padding: 1mm 1.6mm; }
 .w2-item strong { color: var(--answer); }
+.w2-word-number { white-space: nowrap; font-size: .82em; color: #333; font-variant-numeric: tabular-nums; }
 .w2-note { font-size: 9pt; font-weight: normal; color: #333333; }
 
 .w2-source-notice { font-size: 9pt; margin: 0; }

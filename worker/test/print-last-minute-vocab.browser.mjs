@@ -42,12 +42,14 @@ try {
         }
         return route.fulfill({json:data});
       }
-      if (url.pathname === "/api/print/word2/target-head/01") {
+      const fixed = /^\/api\/print\/word2\/(target-head|target-finish)\/(01|20)$/.exec(url.pathname);
+      if (fixed) {
         const rows=Array.from({length:4},() => ({
           translation:"模擬訳",glosses:["短い語義","説明が長い語義を折り返すための模擬テキスト","中くらい","短め"],
         }));
         return route.fulfill({json:{
-          book:"target-head",range:"01",directions:["語義","文脈","頭文字","選択"],
+          book:fixed[1],range:fixed[2],
+          ...(fixed[1] === "target-finish" ? {wordNumbers:Array.from({length:20}, (_, i) => i+301)} : {}),directions:["語義","文脈","頭文字","選択"],
           matching:Array(8).fill("sample"),meanings:Array(8).fill("意味"),
           context:Array.from({length:4},()=>["A","sample",".",true,false]),
           initial:Array(4).fill("A (s)."),choice:Array.from({length:4},()=>["A ( ).",["sample","faux","placeholder","synthetic"]]),
@@ -113,6 +115,15 @@ try {
     const rows=await sheets.nth(1).locator(".w2-choice-glosses").evaluateAll(nodes =>
       nodes.map(row=>[...row.querySelectorAll(".w2-choice-gloss-label")].map(x=>[x.textContent,x.getBoundingClientRect().left])));
     assert.ok(rows.every(row=>row.every(([label,left],i)=>label===`(${"abcd"[i]})` && Math.abs(left-rows[0][i][1])<=0.5)));
+    await book.selectOption("target-finish");
+    await expect(form.locator("[data-fixed-choices] input")).toHaveCount(20);
+    await form.getByRole("checkbox",{name:"第20回",exact:true}).check();
+    await form.getByRole("checkbox",{name:"第1回",exact:true}).uncheck();
+    await expect(sheets).toHaveCount(2);
+    await expect(sheets.locator(".sheet-title h1")).toHaveText(["英文法Target 1900 仕上げテスト","英文法Target 1900 仕上げテスト 解答"]);
+    await expect(sheets.locator(".sheet-title p")).toHaveText(["第20回", "第20回"]);
+    await expect(sheets.first().locator(".w2-word-number")).toHaveCount(0);
+    await expect(sheets.nth(1).locator(".w2-word-number")).toHaveText(Array.from({length:20}, (_, i) => "No."+(i+301)));
     assert.deepEqual(errors,[]);
     await context.close();
     console.log(`PASS ${width}px: authentic Works Print entry, books, two rounds, section layout, no clipped sheet, A4 PDF, question-only mode.`);
