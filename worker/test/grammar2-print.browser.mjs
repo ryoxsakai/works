@@ -288,7 +288,7 @@ try {
     const originalSubtitles=await subtitles.allTextContents();
     await titles.last().press('Enter');
     const batchDialog=page.getByRole('dialog',{name:'印刷文字を編集'});
-    await expect(batchDialog).toContainText('プレビュー内の全2セットに適用します。');
+    await expect(batchDialog).toContainText('この教材の全ての回・単元・範囲に適用します。');
     await batchDialog.getByLabel('テスト名',{exact:true}).fill('固定文法タイトル');
     await batchDialog.getByLabel('生徒名',{exact:true}).fill('固定文法の生徒');
     await batchDialog.getByRole('button',{name:'適用',exact:true}).click();
@@ -316,9 +316,13 @@ try {
     }
     await page.reload();
     await expect(titles).toHaveText(Array(originalSubtitles.length).fill('固定文法タイトル'));
+    await chooseOne('02');  // Unselected when the shared heading was saved.
+    await expect(subtitles.first()).toHaveText('基礎編 Test 02');
+    await expect(titles.first()).toHaveText('固定文法タイトル');
+    await expect(page.locator('.sf-name > b').first()).toHaveText('固定文法の生徒');
     await titles.first().press('Enter');
     await batchDialog.getByRole('button',{name:'既定に戻す',exact:true}).click();
-    await expect(titles).toHaveText(Array(originalSubtitles.length).fill('ランダム総点検'));
+    await expect(titles.first()).toHaveText('ランダム総点検');
     await expect(page.locator('.sheet-compact-name')).toHaveCount(0);
     await chooseOne('10');
     await answer.uncheck();
