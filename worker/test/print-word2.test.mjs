@@ -59,3 +59,30 @@ test('authenticated Word II reads only the ready range and rejects mismatched pa
   payload=JSON.stringify({...data,range:'02'});
   assert.equal(await readFixedWord2(env,'target-head','01'),null);
 });
+
+test('Target finish requires twenty distinct Word I numbers and complete answer keys', async () => {
+  const data = {
+    ...make(), book:'target-finish', range:'20',
+    wordNumbers:Array.from({length:20}, (_, i) => 1881+i),
+    explanations: {
+      contextJa:Array(4).fill('和訳'),
+      choiceJa:Array.from({length:4}, () => ({translation:'和訳',glosses:Array(4).fill('語義')})),
+    },
+  };
+  assert.equal(validWord2Payload(data),true);
+  assert.deepEqual(word2Ranges('target-finish').at(-1),{value:'20',label:'第20回'});
+  for (const range of ['00','21','1']) assert.equal(isWord2Range('target-finish',range),false);
+  for (const wordNumbers of [null, data.wordNumbers.slice(1), Array(20).fill(1), [1901,...data.wordNumbers.slice(1)]]) {
+    assert.equal(validWord2Payload({...data,wordNumbers}),false);
+  }
+  assert.equal(validWord2Payload({...data,keys:{...data.keys,matching:'aacdefgh'}}),false);
+  assert.equal(validWord2Payload({...data,explanations:null}),false);
+  const env={DB:{prepare(sql){
+    assert.match(sql,/fixed_target_finish_tests WHERE range_no = \? AND ready = 1/);
+    return {bind(range){
+      assert.equal(range,20);
+      return {first:async()=>({payload:JSON.stringify(data)})};
+    }};
+  }}};
+  assert.deepEqual(await readFixedWord2(env,'target-finish','20'),data);
+});
