@@ -251,6 +251,7 @@ function lastMinuteAnswers(body, data) {
 
 export function fillWord2Sheet({ sheet, body }, data, isAnswer) {
   sheet.classList.add("word2-sheet");
+  if (data.book === "target-finish" && !isAnswer) sheet.classList.add("w2-target-finish-question");
   body.classList.add("w2-body", isAnswer ? "w2-answers" : "w2-questions");
   if (data.book === "last-minute-vocab") {
     body.classList.add("w2-lm-body");
