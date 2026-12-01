@@ -77,7 +77,7 @@ try {
   const setHeaderText = async (title, name) => {
     await sheets.nth(1).locator('.sheet-edit-title').press('Enter');
     const dialog=service.getByRole('dialog',{name:'印刷文字を編集'});
-    await expect(dialog).toContainText('プレビュー内の全2セットに適用します。');
+    await expect(dialog).toContainText('この教材の全ての回・単元・範囲に適用します。');
     await dialog.getByLabel('テスト名',{exact:true}).fill(title);
     await dialog.getByLabel('生徒名',{exact:true}).fill(name);
     await dialog.getByRole('button',{name:'適用',exact:true}).click();
@@ -127,7 +127,9 @@ try {
   await word.locator('[name="from"]').fill("201");
   await word.locator('[name="to"]').fill("215");
   await expect(meta).toHaveText("A4縦・15問（問題＋解答）");
-  await expect(sheets.locator(".sheet-edit-title")).toHaveText(["単語例","単語例"]);
+  await expect(sheets.locator(".sheet-edit-title")).toHaveText(Array(2).fill("単語Ⅰ一括"));
+  await expect(sheets.locator(".sf-name > b")).toHaveText("サンプル生徒");
+  await expect(sheets.locator(".sheet-compact-name")).toHaveText("氏名：サンプル生徒");
   await expect(sheets).toHaveCount(2);
 
   await service.getByRole("button",{name:"文法Ⅰ",exact:true}).click();
@@ -160,6 +162,11 @@ try {
   await expect(grammarSet()).toBeChecked();
   await expect(grammar.locator('[name="paper"]')).toHaveValue("A3");
   await expect(meta).toHaveText("A3横・2セット・計5題（問題＋解答）");
+  await expect(sheets.locator(".sheet-edit-title")).toHaveText(Array(4).fill("文法Ⅰ一括"));
+  await grammar.locator('[name="units"][value="9"]').uncheck();
+  await expect(meta).toHaveText("A3横・1セット・計2題（問題＋解答）");
+  await expect(sheets.locator(".sheet-edit-title")).toHaveText(Array(2).fill("文法Ⅰ一括"));
+  await expect(sheets.locator(".sf-name > b")).toHaveText("サンプル生徒");
   assert.deepEqual(errors,[]);
   console.log(`${width}px: combined/separate sets, per-set shortages, orientation, printed order, numeric range and saved settings OK`);
 } finally {
