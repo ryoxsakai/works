@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isWord2Range, readFixedWord2, validWord2Payload } from '../src/print-fixed-word2.js';
-import { word2Ranges } from '../../print/word2.mjs';
+import { WORD2_BOOKS, word2Ranges } from '../../print/word2.mjs';
 
 const make = () => ({
   book:'target-head', range:'01', directions:Array(4).fill('設問'), matching:Array(8).fill('sample'),
@@ -11,6 +11,8 @@ const make = () => ({
 });
 
 test('Word II catalog scope is exact, and unavailable ranges are not queried',async()=>{
+  assert.deepEqual(Object.keys(WORD2_BOOKS), ['target-head', 'target-derived', 'target-finish', 'teppeki', 'last-minute-vocab']);
+  assert.equal(WORD2_BOOKS['target-finish'].title, '英単語Target 1900 仕上げテスト');
   assert.equal(word2Ranges('target-head').length,19);
   assert.equal(word2Ranges('target-derived').at(-1).label,'Section 19');
   assert.deepEqual(word2Ranges('teppeki').at(-1),{value:'10',label:'#46-50'});
