@@ -257,6 +257,9 @@
   color: #444444;
 }
 
+/* Keep the full finish-test title on one line beside the score fields. */
+.w2-target-finish-question .sheet-title h1:not(.has-custom-title) { font-size: 13.5pt; }
+
 /* Personalized text keeps the shared header/field height in preview and print. */
 .sheet-title h1.has-custom-title {
   display: grid;
