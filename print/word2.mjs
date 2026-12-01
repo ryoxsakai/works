@@ -1,7 +1,7 @@
 export const WORD2_BOOKS = Object.freeze({
   "target-head": { title: "英単語Target 1900", edition: "見出し語", length: 19 },
-  "target-finish": { title: "英文法Target 1900 仕上げテスト", length: 20, numberedRounds: true },
   "target-derived": { title: "英単語Target 1900", edition: "派生語", length: 19 },
+  "target-finish": { title: "英文法Target 1900 仕上げテスト", length: 20, numberedRounds: true },
   teppeki: { title: "鉄壁", length: 10 },
   "last-minute-vocab": { title: "医学部入試直前語彙テスト", length: 20 },
 });
