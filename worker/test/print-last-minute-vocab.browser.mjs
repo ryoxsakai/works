@@ -80,6 +80,20 @@ try {
     await expect(sheets.first().locator(".w2-lm-bank .w2-label")).toHaveText([..."ABCDEFGH"]);
     await expect(sheets.first().locator(".w2-lm-pair")).toHaveCount(4);
     await expect(sheets.first().locator(".w2-slots .w2-item")).toHaveCount(20);
+    const hasPairedQuestionSpacing = (sheet) => sheet.evaluate(node => {
+      const sections = [...node.querySelectorAll(".w2-questions > .w2-section")];
+      if (sections.length !== 4) return false;
+      const scale = node.getBoundingClientRect().width / node.offsetWidth;
+      return sections.slice(0, 3).every((section, index) => {
+        const grids = [...section.querySelectorAll(":scope > .w2-grid")];
+        const gapAfter = sections[index + 1].getBoundingClientRect().top - section.getBoundingClientRect().bottom;
+        return parseFloat(getComputedStyle(section).marginBlockEnd) > 0
+          && grids.length > 0 && grids.every(grid => gapAfter > scale * parseFloat(getComputedStyle(grid).rowGap));
+      });
+    });
+    assert.ok(await hasPairedQuestionSpacing(sheets.first()), "last-minute questions group their pairs tightly");
+    assert.equal(await sheets.nth(2).locator(".w2-answers > .w2-section").first().evaluate(section =>
+      getComputedStyle(section).marginBlockEnd), "0px", "solution spacing is unaffected");
     await expect(sheets.first()).not.toContainText("下線部の模擬解答");
     await expect(sheets.nth(0).locator(".w2-section h2").last()).toContainText("両方の英文");
     await expect(sheets.nth(1).locator(".w2-section h2").last()).toContainText("3つの英文");
@@ -112,6 +126,7 @@ try {
     await form.getByRole("checkbox",{name:"解答・解説をつける"}).check();
     await expect(sheets).toHaveCount(2);
     await expect(sheets.nth(1).locator(".w2-choice-gloss-label")).toHaveCount(16);
+    assert.ok(await hasPairedQuestionSpacing(sheets.first()), "regular Word II follows the same question spacing");
     const rows=await sheets.nth(1).locator(".w2-choice-glosses").evaluateAll(nodes =>
       nodes.map(row=>[...row.querySelectorAll(".w2-choice-gloss-label")].map(x=>[x.textContent,x.getBoundingClientRect().left])));
     assert.ok(rows.every(row=>row.every(([label,left],i)=>label===`(${"abcd"[i]})` && Math.abs(left-rows[0][i][1])<=0.5)));
