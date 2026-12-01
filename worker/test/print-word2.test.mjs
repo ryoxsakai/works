@@ -12,6 +12,7 @@ const make = () => ({
 
 test('Word II catalog scope is exact, and unavailable ranges are not queried',async()=>{
   assert.deepEqual(Object.keys(WORD2_BOOKS), ['target-head', 'target-derived', 'target-finish', 'teppeki', 'last-minute-vocab']);
+  assert.equal(WORD2_BOOKS['target-finish'].title, '英単語Target 1900 仕上げテスト');
   assert.equal(word2Ranges('target-head').length,19);
   assert.equal(word2Ranges('target-derived').at(-1).label,'Section 19');
   assert.deepEqual(word2Ranges('teppeki').at(-1),{value:'10',label:'#46-50'});
