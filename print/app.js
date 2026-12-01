@@ -1,7 +1,7 @@
 import { buildSampledSets, grammarUnitBatches } from "./sampled-sets.mjs?v=1";
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
-import { WORD2_BOOKS, WORD2_QUESTION_COUNT, expandWord2Spacing, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=target1900-finish-1";
+import { WORD2_BOOKS, WORD2_QUESTION_COUNT, expandWord2Spacing, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=target1900-order-1";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
 import { setUserAvatar } from "../shared/avatar.mjs";
 import {
