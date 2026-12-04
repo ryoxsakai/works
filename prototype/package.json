@@ -8,7 +8,7 @@
     "test": "node --test test/*.test.mjs",
     "test:browser": "node test/run-browser.mjs",
     "preview": "vite preview --config vite.config.mjs --host 127.0.0.1 --port 4174 --strictPort",
-    "build:app": "vite build --config vite.app.config.mjs"
+    "build:app": "vite build --config vite.app.config.mjs && mkdir -p test-artifacts && cp ../app/assets/index-Cv6fQmer.js test-artifacts/"
   },
   "dependencies": {
     "framework7": "9.2.0"
