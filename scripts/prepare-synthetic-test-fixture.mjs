@@ -15,7 +15,7 @@ try {
   const synthetic = source.replaceAll(selected, '高2合成生徒');
   // Stop CI if the fixture changes, rather than risk sanitizing the wrong item.
   const digest = createHash('sha256').update(synthetic).digest('hex');
-  if (digest !== 'ee21b5e9d0cf84de03ec24000f3b9d27039f5717514ad4a0f28f38b44e254d42') throw new Error();
+  if (digest !== '78826123bb9bee2f467630a7c83118d82f44e6584a1dd7e1c2998f85140fde56') throw new Error();
   await writeFile(path, synthetic);
 } catch {
   console.error('Synthetic test fixture preparation failed.');
