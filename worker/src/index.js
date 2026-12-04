@@ -1,4 +1,3 @@
-import { printGrammarEditTools, callPrintGrammarEdit } from "./print-grammar-edits.js";
 import { workflowTools, callWorkflowTool, handleWorkflow, handleWorkflowExecution } from "./workflow.js";
 import { wikiTools, callWikiTool, handleWiki } from "./wiki.js";
 import { kdpTools, kdpWriteTools, availableKdpTools, callKdpTool, handleKdp } from "./kdp-services.js";
@@ -2622,6 +2621,7 @@ function normalizeMcpToolName(value) {
 async function handleMcp(request, env, url, printOnly = false) {
   if (printOnly && !printMcpWriteEnabled(env)) return new Response("Not Found", {status:404});
   const scope = printOnly ? PRINT_WRITE_SCOPE : MCP_SCOPE;
+  const printTools = printOnly ? await import("./print-grammar-edits.js") : null;
   if (request.method !== "POST") {
     return new Response("Method Not Allowed", { status: 405 });
   }
@@ -2646,7 +2646,7 @@ async function handleMcp(request, env, url, printOnly = false) {
     return new Response(null, { status: 202 });
   }
   if (method === "tools/list") {
-    return mcpResponse(id, { tools: printOnly ? printGrammarEditTools : [...MCP_SCHEDULE_TOOLS, ...todoTools, ...availableKdpTools(env), ...wikiTools, ...workflowTools] });
+    return mcpResponse(id, { tools: printOnly ? printTools.printGrammarEditTools : [...MCP_SCHEDULE_TOOLS, ...todoTools, ...availableKdpTools(env), ...wikiTools, ...workflowTools] });
   }
   if (method !== "tools/call") {
     return mcpError(id, -32601, "Method not found");
@@ -2674,8 +2674,8 @@ async function handleMcp(request, env, url, printOnly = false) {
     const args = params.arguments || {};
     const toolName = normalizeMcpToolName(params.name);
     if (printOnly) {
-      if (!printGrammarEditTools.some(tool => tool.name === toolName)) return mcpError(id, -32602, "Unknown tool");
-      return mcpToolResult(id, await callPrintGrammarEdit(env, toolName, args, mcpAuth));
+      if (!printTools.printGrammarEditTools.some(tool => tool.name === toolName)) return mcpError(id, -32602, "Unknown tool");
+      return mcpToolResult(id, await printTools.callPrintGrammarEdit(env, toolName, args, mcpAuth));
     }
     if (workflowTools.some(tool => tool.name === toolName)) return mcpToolResult(id, await callWorkflowTool(env, toolName, args));
     if (wikiTools.some(tool => tool.name === toolName)) return mcpToolResult(id, await callWikiTool(env, toolName, args));
