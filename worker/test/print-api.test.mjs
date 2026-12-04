@@ -327,6 +327,7 @@ test('Grammar II 1000 offers only Unit 01–20 and preserves original continuous
   const typeMigration = read('../migrations/0007_fixed_grammar_question_types.sql');
   db.exec(typeMigration);
   db.exec(typeMigration);
+  db.exec(read('../migrations/fixed-grammar-question-translations.sql'));
   const target='grammar2/grammar-1000/text/20';
   assert.equal((await request(target,{auth:null})).status,401);
   assert.equal((await request('grammar2/grammar-1000/text/21')).status,404);
@@ -341,7 +342,8 @@ test('Grammar II 1000 offers only Unit 01–20 and preserves original continuous
     VALUES(1,1,1,1,1,'choice','(A) Choose ( ).','[]',1,'one','理由'),(2,1,1,2,2,'choice','(B) Select ( ).','[]',2,'two','理由'),
           (3,1,1,3,3,'order','(C) (① up　② look).','[]',NULL,'look up','順序');
     INSERT INTO fixed_grammar_question_format VALUES(1,'998',NULL,NULL),(2,'999',NULL,NULL),(3,'1000',NULL,NULL);
-    INSERT INTO fixed_grammar_question_types VALUES(1,'A'),(3,'C');`);
+    INSERT INTO fixed_grammar_question_types VALUES(1,'A'),(3,'C');
+    INSERT INTO fixed_grammar_question_translations VALUES(1,'これは一つです。');`);
   assert.throws(() => db.exec("INSERT INTO fixed_grammar_question_types VALUES(2,'Z')"), /CHECK constraint/);
   const res=await request(target);
   assert.equal(res.status,200);
@@ -351,6 +353,8 @@ test('Grammar II 1000 offers only Unit 01–20 and preserves original continuous
   assert.deepEqual(x.sections[0].questions.map(q=>q.sourceLabel),['998','999','1000']);
   assert.deepEqual(x.sections[0].questions.map(q=>q.questionType ?? null),['A',null,'C']);
   assert.equal(x.sections[0].questions[0].stem, '(A) Choose ( ).');
+  assert.equal(x.sections[0].questions[0].explanation, '「これは一つです。」\n理由');
+  assert.equal(x.sections[0].questions[1].explanation, '理由');
   assert.deepEqual(x.sections[0].sharedOptionLabels,['①','②']);
   assert.equal(x.sections[0].sharedOptionsPlacement,'after');
   assert.equal(x.sections[0].context,'Context [999] and [1000].');

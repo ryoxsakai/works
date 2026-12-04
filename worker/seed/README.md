@@ -97,3 +97,5 @@ npx wrangler d1 execute tutor-db --remote --file=/tmp/works-print-dummy-cleanup.
 ```
 
 ダミー削除SQLは1ファイルとして実行します。対象は `print_dummy.sql` とすべての登録内容が一致する専用の単語帳・問題集だけです。同名でも中身や件数が異なる教材は残ります。残った場合は削除条件を緩めず、差分を調べてください。実行後に、3冊の新しい表示名、既存教材の件数、ダミー2冊が除かれたことを確認してください。
+
+「英文法・語法1000」の訳を読み込む Worker の配信前に `migrations/fixed-grammar-question-translations.sql` を適用します。教材データは非公開DBにのみ投入します。
