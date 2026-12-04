@@ -1,4 +1,4 @@
-import {isGroupLessonTitle,selectionTitleWithoutAnnotation} from '../shared/student-profile-key.js';
+import {essayLessonName,isGroupLessonTitle,selectionTitleWithoutAnnotation} from '../shared/student-profile-key.js';
 export {isGroupLessonTitle,selectionTitleWithoutAnnotation,curriculumSelectionName} from '../shared/student-profile-key.js';
 // Original Tutor selection/color semantics. Keep source comparison tests in sync.
 
@@ -18,6 +18,9 @@ export function normalizeCurriculumText(text) {
 }
 
 export function eventMatchesCurriculumName(event, name) {
+  const essayEvent = essayLessonName(event.summary);
+  const essaySelection = essayLessonName(name);
+  if (essayEvent || essaySelection) return !!essayEvent && essayEvent === essaySelection;
   const query = normalizeCurriculumText(name);
   if ((event.summary || "").trim() === name.trim()) return true;
   const source = normalizeCurriculumText(`${event.summary || ""} ${event.description || ""}`);

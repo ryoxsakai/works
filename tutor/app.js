@@ -1,3 +1,4 @@
+import { essayLessonName } from "../shared/student-profile-key.js?v=essay-record-split-1";
 import { bindOccurrenceFields, occurrenceMarkup } from './occurrence-fields.mjs?v=2';
 import { connectStudentChart } from "./student-chart-print.mjs?v=student-chart-saved-1";
 import { placeServiceTabs } from "../shared/service-heading-tabs.mjs?v=1";
@@ -84,6 +85,9 @@ function normalizeCurriculumText(text) {
 }
 
 function eventMatchesCurriculumName(event, name) {
+  const essayEvent = essayLessonName(event.summary);
+  const essaySelection = essayLessonName(name);
+  if (essayEvent || essaySelection) return !!essayEvent && essayEvent === essaySelection;
   const query = normalizeCurriculumText(name);
   if ((event.summary || "").trim() === name.trim()) return true;
   const source = normalizeCurriculumText(`${event.summary || ""} ${event.description || ""}`);
@@ -2677,7 +2681,7 @@ function selectionTitleWithoutAnnotation(title) {
 function curriculumSelectionName(title) {
   const text = String(title || "").trim();
   if (isGroupLessonTitle(text)) return text;
-  return selectionTitleWithoutAnnotation(text);
+  return essayLessonName(text) || selectionTitleWithoutAnnotation(text);
 }
 
 // Administrative and circle-marked slots remain in schedules, not student choices.

@@ -12,10 +12,18 @@ export function selectionTitleWithoutAnnotation(title) {
   return String(title || "").split(/[（(【\[/／]/, 1)[0].trim();
 }
 
+// This explicit subject marker is part of the student selection key, not an annotation.
+export function essayLessonName(title) {
+  const text = String(title || "").trim();
+  if (!/[（(]\s*小論文\s*[）)]/.test(text)) return "";
+  const name = selectionTitleWithoutAnnotation(text);
+  return name ? `${name}（小論文）` : "";
+}
+
 export function curriculumSelectionName(title) {
   const text = String(title || "").trim();
   if (isGroupLessonTitle(text)) return text;
-  return selectionTitleWithoutAnnotation(text);
+  return essayLessonName(text) || selectionTitleWithoutAnnotation(text);
 }
 
 export function studentProfileName(ref,binding){const title=String(ref.title||'').trim();if(!binding)return title;const name=curriculumSelectionName(title);if(binding.context!=='curriculum'||!name||binding.name!==name)throw Object.assign(new Error('元の予定から確定できる名前キーを確認してください。'),{status:400});return name;}
