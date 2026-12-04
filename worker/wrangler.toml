@@ -18,6 +18,8 @@ ALLOWED_EMAIL = "ryoxsakai@gmail.com"
 ALLOWED_ORIGIN = "https://works.lrnr.jp"
 # Owner approved MCP editing release; each connection still needs kdp:write consent.
 KDP_MCP_WRITE_ENABLED = "true"
+# Separate explicit OAuth consent; existing Works grants do not gain editing rights.
+PRINT_MCP_WRITE_ENABLED = "true"
 
 # 以下はここに書かず、Cloudflareダッシュボード(Workers & Pages → works →
 # 設定 → 変数とシークレット)でSecretとして追加すること:

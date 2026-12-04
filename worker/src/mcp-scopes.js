@@ -1,20 +1,28 @@
 export const MCP_SCOPE = "schedule:read";
 export const KDP_WRITE_SCOPE = "kdp:write";
+export const PRINT_WRITE_SCOPE = "print:write";
 
 // Release gate: enabling it requires an owner-approved authentication change.
 // Never add this scope to an existing code, access token, or refresh family.
 export const kdpMcpWriteEnabled = (env) => env.KDP_MCP_WRITE_ENABLED === "true";
-export const mcpScopes = (env) => [MCP_SCOPE, ...(kdpMcpWriteEnabled(env) ? [KDP_WRITE_SCOPE] : [])];
+export const printMcpWriteEnabled = env => env.PRINT_MCP_WRITE_ENABLED === "true";
+export const mcpScopes = env => [MCP_SCOPE, ...(kdpMcpWriteEnabled(env) ? [KDP_WRITE_SCOPE] : []),
+  ...(printMcpWriteEnabled(env) ? [PRINT_WRITE_SCOPE] : [])];
 export function canonicalMcpScope(value) {
+  if (value === PRINT_WRITE_SCOPE) return PRINT_WRITE_SCOPE;
   const scopes = String(value).split(" ");
+  const supported = [MCP_SCOPE, KDP_WRITE_SCOPE];
   if (!scopes.includes(MCP_SCOPE) || new Set(scopes).size !== scopes.length ||
-      scopes.some(scope => ![MCP_SCOPE, KDP_WRITE_SCOPE].includes(scope))) return null;
-  return scopes.includes(KDP_WRITE_SCOPE) ? `${MCP_SCOPE} ${KDP_WRITE_SCOPE}` : MCP_SCOPE;
+      scopes.some(scope => !supported.includes(scope))) return null;
+  return supported.filter(scope=>scopes.includes(scope)).join(" ");
 }
 export function supportedMcpScope(env, value) {
   const canonical = canonicalMcpScope(value);
-  return canonical === MCP_SCOPE ||
-    (kdpMcpWriteEnabled(env) && canonical === `${MCP_SCOPE} ${KDP_WRITE_SCOPE}`);
+  return canonical !== null && canonical.split(" ").every(x=>mcpScopes(env).includes(x));
+}
+export function requirePrintWrite(env, auth) {
+  if (!printMcpWriteEnabled(env) || !auth?.fid || !auth.scope?.split(" ").includes(PRINT_WRITE_SCOPE))
+    throw Object.assign(new Error("テスト印刷の編集には、新しい接続で print:write の明示的な同意が必要です。"), {status:403});
 }
 export function requireKdpWrite(env, auth) {
   if (!kdpMcpWriteEnabled(env))
