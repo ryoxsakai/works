@@ -198,20 +198,20 @@ for (const [target,save,selector] of [
 }
 
 test('the parenthesized essay subject gets its own selected student and never joins English results', () => {
-  const english = event('山岡（前期）', undefined, 'tomas');
-  const essay = event('山岡（小論文）', undefined, 'tomas');
-  const ascii = event('山岡 (小論文)', undefined, 'tomas');
-  const unrelated = {...event('山田', undefined, 'tomas'), description:'山岡（小論文）'};
+  const english = event('合成生徒甲（前期）', undefined, 'tomas');
+  const essay = event('合成生徒甲（小論文）', undefined, 'tomas');
+  const ascii = event('合成生徒甲 (小論文)', undefined, 'tomas');
+  const unrelated = {...event('合成生徒乙', undefined, 'tomas'), description:'合成生徒甲（小論文）'};
   const state = setup({rawEvents:[english,essay,ascii,unrelated]});
   state.renderCurriculumNameSuggestions();
-  assert.deepEqual(Array.from(state.studentChoices, item => item.name).sort(), ['山岡','山岡（小論文）','山田'].sort());
-  assert.equal(state.eventMatchesCurriculumName(english, '山岡'), true);
-  assert.equal(state.eventMatchesCurriculumName(essay, '山岡'), false);
-  assert.equal(state.eventMatchesCurriculumName(english, '山岡（小論文）'), false);
-  assert.equal(state.eventMatchesCurriculumName(unrelated, '山岡（小論文）'), false);
-  assert.equal(state.eventMatchesCurriculumName(essay, '山岡（小論文）'), true);
-  assert.equal(state.eventMatchesCurriculumName(ascii, '山岡（小論文）'), true);
-  assert.equal(workerSelectionName(ascii.summary), '山岡（小論文）');
-  assert.deepEqual(curriculumProfileBinding({title:ascii.summary}), {name:'山岡（小論文）',context:'curriculum'});
-  assert.equal(workerSelectionName('山岡（通知）'), '山岡');
+  assert.deepEqual(Array.from(state.studentChoices, item => item.name).sort(), ['合成生徒甲','合成生徒甲（小論文）','合成生徒乙'].sort());
+  assert.equal(state.eventMatchesCurriculumName(english, '合成生徒甲'), true);
+  assert.equal(state.eventMatchesCurriculumName(essay, '合成生徒甲'), false);
+  assert.equal(state.eventMatchesCurriculumName(english, '合成生徒甲（小論文）'), false);
+  assert.equal(state.eventMatchesCurriculumName(unrelated, '合成生徒甲（小論文）'), false);
+  assert.equal(state.eventMatchesCurriculumName(essay, '合成生徒甲（小論文）'), true);
+  assert.equal(state.eventMatchesCurriculumName(ascii, '合成生徒甲（小論文）'), true);
+  assert.equal(workerSelectionName(ascii.summary), '合成生徒甲（小論文）');
+  assert.deepEqual(curriculumProfileBinding({title:ascii.summary}), {name:'合成生徒甲（小論文）',context:'curriculum'});
+  assert.equal(workerSelectionName('合成生徒甲（通知）'), '合成生徒甲');
 });
