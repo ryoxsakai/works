@@ -6,7 +6,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sensitiveFixture = 'tutor/test/student-selector.test.mjs';
-const safeFixtureDigest = 'ee21b5e9d0cf84de03ec24000f3b9d27039f5717514ad4a0f28f38b44e254d42';
+const safeFixtureDigest = '78826123bb9bee2f467630a7c83118d82f44e6584a1dd7e1c2998f85140fde56';
 const excludedDirs = new Set(['.git', '.github', 'node_modules', 'test', 'tests', '__tests__', 'fixtures', '__fixtures__', 'test-artifacts']);
 const stop = () => { throw new Error('Pages staging safety check failed.'); };
 export function isExcluded(path) {
