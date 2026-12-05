@@ -23,19 +23,20 @@ async function fixture(t) {
   const { client_id } = await (await request("/oauth/register", { method: "POST", body: JSON.stringify({ redirect_uris: [callback] }) })).json();
   const verifier = "synthetic-verifier-at-least-forty-three-characters-long";
   const base = { response_type: "code", client_id, redirect_uri: callback, code_challenge: await hash(verifier), code_challenge_method: "S256", state: "write-fixture" };
-  const getForm = async (scope = writeScope, cookie = "", override = {}) => {
-    const params = new URLSearchParams({ ...base, scope });
+  const getForm = async (scope = writeScope, cookie = "", override = {}, resource) => {
+    const params = new URLSearchParams({ ...base, ...(scope ? {scope} : {}), ...(resource===undefined ? {} : {resource}) });
     const response = await request("/oauth/authorize?" + params, { headers: { Cookie: cookie } }, override);
     const html = await response.text();
     if (response.status === 200) {
       params.set("csrf_token", html.match(/name="csrf_token" value="([^"]+)"/)[1]);
+      params.set("scope", html.match(/name="scope" value="([^"]+)"/)[1]);
       const csrf = response.headers.getSetCookie().find(c => c.startsWith("__Host-works_mcp_csrf="));
       cookie = [cookie.split("; ").filter(c => !c.startsWith("__Host-works_mcp_csrf=")).join("; "), csrf.split(";")[0]].filter(Boolean).join("; ");
     }
     return { params, html, cookie, status: response.status };
   };
   const postForm = (form, extra = {}, override = {}) => request("/oauth/authorize", { method: "POST", headers: { Origin: origin, Cookie: form.cookie, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ ...Object.fromEntries(form.params), ...extra }).toString() }, override);
-  const exchange = code => request("/oauth/token", { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code, client_id, redirect_uri: callback, code_verifier: verifier }).toString() });
+  const exchange = (code, extra = {}) => request("/oauth/token", { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code, client_id, redirect_uri: callback, code_verifier: verifier, ...extra }).toString() });
   const authorize = async (scope = writeScope) => {
     const form = await getForm(scope);
     const response = await postForm(form, { api_key: env.WORKS_API_KEY, ...(scope === writeScope ? { allow_print_write: "1" } : {}) });
@@ -140,4 +141,33 @@ test("confirmed patch is atomic, isolated, repeatable and shown by the print rea
   assert.deepEqual(rendered.map(q=>[q.stem,q.answer,q.explanation]),[["A new ( ).","blue","「新しい和訳」\nOriginal one"],["Other prompt.","answer","Revised explanation."]]);
   f.bad(await call(get,{...target,test_no:2}),/公開済み/);
   f.bad(await call(plan,{...target,edits:[{no:1,revision:f.good(await call(get,target)).questions[0].revision,changes:{options:["only"]}}]}),/件数/);
+});
+
+test("authorization-code exchange and refresh enforce the advertised resource without breaking old clients",async t=>{
+  const f=await fixture(t);
+  const print=origin+"/api/print/mcp", legacy=origin+"/mcp";
+  assert.equal((await f.getForm(writeScope,"",{},legacy)).status,400);
+  assert.equal((await f.getForm("schedule:read","",{},print)).status,400);
+  const printForm=await f.getForm(null,"",{},print);
+  assert.match(printForm.html,/name="scope" value="print:write"/);
+  assert.equal((await f.postForm(printForm,{resource:legacy,api_key:f.env.WORKS_API_KEY,allow_print_write:"1"})).status,400);
+  assert.equal((await f.postForm(printForm,{resource:legacy,scope:"schedule:read",api_key:f.env.WORKS_API_KEY})).status,403);
+  for(const [resource,scope,wrong] of [[print,writeScope,legacy],[legacy,"schedule:read",print]]) {
+    const form=await f.getForm(scope,"",{},resource);
+    const granted=await f.postForm(form,{api_key:f.env.WORKS_API_KEY,...(scope===writeScope?{allow_print_write:"1"}:{})});
+    assert.equal(granted.status,302);
+    const code=new URL(granted.headers.get("Location")).searchParams.get("code");
+    assert.equal((await (await f.exchange(code,{resource:wrong})).json()).error,"invalid_target");
+    assert.equal((await (await f.exchange(code,{resource:"https://other.example.test/mcp"})).json()).error,"invalid_target");
+    const valid=await f.exchange(code,{resource});
+    assert.equal(valid.status,200);
+    const tokens=await valid.json();
+    assert.equal(tokens.scope,scope);
+    assert.equal((await (await f.refresh(tokens,{resource:wrong})).json()).error,"invalid_target");
+    const rotated=await f.refresh(tokens,{resource});
+    assert.equal(rotated.status,200);
+    const after=await rotated.json();
+    assert.equal(after.scope,scope);
+    assert.equal((await f.refresh(after)).status,200);
+  }
 });

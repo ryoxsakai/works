@@ -42,7 +42,7 @@ export async function readRefreshFamily(env, origin, id) {
   if (!family || family.revoked_at !== null || family.expires_at <= Date.now() || family.origin !== origin || family.credential_version !== await credentialVersion(env, origin)) return null;
   return family;
 }
-export async function rotateRefreshGrant(env, origin, params) {
+export async function rotateRefreshGrant(env, origin, params, targetScope = null) {
   const token = params.get("refresh_token") || "";
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return { error: "invalid_grant" };
   const tokenHash = await hash(token);
@@ -50,6 +50,7 @@ export async function rotateRefreshGrant(env, origin, params) {
   if (!old) return { error: "invalid_grant" };
   let family = await readRefreshFamily(env, origin, old.family_id);
   if (!family || family.client_id !== params.get("client_id")) return { error: "invalid_grant" };
+  if (targetScope && !family.scope.split(" ").includes(targetScope)) return { error: "invalid_target" };
   // Preserve the exact consented scope set; refresh cannot expand a grant.
   if (params.has("scope") && canonicalMcpScope(params.get("scope")) !== family.scope) return { error: "invalid_scope" };
   const nextToken = await sign(env.SESSION_SECRET, JSON.stringify(["works-refresh-rotation:v1", token, family.id, old.generation + 1]));

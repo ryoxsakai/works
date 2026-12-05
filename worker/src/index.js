@@ -122,6 +122,12 @@ const MCP_TOKEN_MAX_AGE_MS = 60 * 60 * 1000;
 const MCP_AUTH_CODE_MAX_AGE_MS = 5 * 60 * 1000;
 const PRINT_MCP_PATH = "/api/print/mcp";
 const PRINT_MCP_METADATA = "/.well-known/oauth-protected-resource" + PRINT_MCP_PATH;
+function resourceScope(origin, resource) {
+  if (resource === null) return null;
+  if (resource === origin + PRINT_MCP_PATH) return PRINT_WRITE_SCOPE;
+  if (resource === origin + "/mcp") return MCP_SCOPE;
+  return false;
+}
 
 function mcpBaseUrl(url) { return `${url.protocol}//${url.host}`; }
 function mcpJson(payload, status = 200, extraHeaders = {}) {
@@ -168,7 +174,7 @@ const MCP_BROWSER_SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const MCP_BROWSER_FORM_MAX_AGE_MS = 10 * 60 * 1000;
 const MCP_BROWSER_COOKIE = "__Host-works_mcp_session";
 const MCP_BROWSER_CSRF_COOKIE = "__Host-works_mcp_csrf";
-const MCP_AUTHORIZE_FIELDS = ["response_type", "client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method", "scope"];
+const MCP_AUTHORIZE_FIELDS = ["response_type", "client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method", "scope", "resource"];
 
 function randomBrowserToken() {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
@@ -251,7 +257,7 @@ function oauthErrorPage(message, status = 400) {
 }
 async function renderMcpAuthorizeForm(request, env, params, session, message = "", status = 200, cookies = []) {
   const form = await issueMcpBrowserForm(request, env, "authorize", params, session);
-  const fields = MCP_AUTHORIZE_FIELDS.map((name) => `<input type="hidden" name="${name}" value="${escapeHtml(params.get(name) || "")}">`).join("");
+  const fields = MCP_AUTHORIZE_FIELDS.filter(name => name !== "resource" || params.has(name)).map((name) => `<input type="hidden" name="${name}" value="${escapeHtml(params.get(name) || "")}">`).join("");
   const credentials = session
     ? `<p>このブラウザのログイン状態を確認しました（期限: ${escapeHtml(new Date(session.expires_at).toISOString().slice(0, 10))} UTC）。</p><p><a href="/oauth/logout">このブラウザのログイン状態を解除</a></p>`
     : `<label for="api-key" style="display:block;margin:24px 0 8px">WORKS APIキー</label><input id="api-key" name="api_key" type="password" autocomplete="current-password" required style="box-sizing:border-box;width:100%;padding:12px;font-size:16px">`;
@@ -277,9 +283,12 @@ async function authorizeMcpClient(request, env, url) {
   const clientId = params.get("client_id") || "";
   const redirectUri = params.get("redirect_uri") || "";
   const codeChallenge = params.get("code_challenge") || "";
-  const requestedScope = params.get("scope") || MCP_SCOPE;
+  const targetScope = resourceScope(url.origin, params.get("resource"));
+  if (targetScope === false) return oauthErrorPage("要求された接続先はサポートされていません。");
+  const requestedScope = params.get("scope") || targetScope || MCP_SCOPE;
   if (!supportedMcpScope(env, requestedScope)) return oauthErrorPage("要求された権限はサポートされていません。");
   const scope = canonicalMcpScope(requestedScope);
+  if (targetScope && !scope.split(" ").includes(targetScope)) return oauthErrorPage("要求された権限が接続先と一致しません。");
   params.set("scope", scope);
   const client = await readMcpOAuthClient(env, clientId);
   if (params.get("response_type") !== "code" || !client || !client.redirect_uris.includes(redirectUri) || !codeChallenge || params.get("code_challenge_method") !== "S256" || !(scope === PRINT_WRITE_SCOPE || scope.split(" ").includes(MCP_SCOPE))) return oauthErrorPage("認可リクエストが正しくありません。");
@@ -339,9 +348,10 @@ async function exchangeMcpToken(request, env) {
   await ensureMcpOAuthSchema(env);
   const params = new URLSearchParams(await request.text());
   if (["grant_type", "code", "client_id", "redirect_uri", "code_verifier", "refresh_token", "scope", "resource"].some(name => params.getAll(name).length > 1)) return mcpJson({ error: "invalid_request" }, 400);
-  if (params.has("resource") && params.get("resource") !== `${origin}/mcp`) return mcpJson({ error: "invalid_target" }, 400);
+  const targetScope = resourceScope(origin, params.get("resource"));
+  if (targetScope === false) return mcpJson({ error: "invalid_target" }, 400);
   if (params.get("grant_type") === "refresh_token") {
-    const grant = await rotateRefreshGrant(env, origin, params);
+    const grant = await rotateRefreshGrant(env, origin, params, targetScope);
     if (grant.error) return mcpJson({ error: grant.error }, 400);
     return mcpTokenResponse(env, grant);
   }
@@ -349,6 +359,7 @@ async function exchangeMcpToken(request, env) {
   const code = params.get("code") || "";
   const row = await env.DB.prepare("SELECT * FROM mcp_oauth_codes WHERE code = ?").bind(code).first();
   if (!row || row.client_id !== params.get("client_id") || row.redirect_uri !== params.get("redirect_uri") || row.expires_at < Date.now() || !params.get("code_verifier") || !(await constantTimeEqual(await sha256Base64Url(params.get("code_verifier")), row.code_challenge))) return mcpJson({ error: "invalid_grant" }, 400);
+  if (targetScope && !row.scope.split(" ").includes(targetScope)) return mcpJson({ error: "invalid_target" }, 400);
   const grant = await issueRefreshGrant(env, origin, row.client_id, row.scope, row);
   if (!grant) return mcpJson({ error: "invalid_grant" }, 400);
   return mcpTokenResponse(env, grant);
