@@ -16,7 +16,7 @@ const AUTH_INPUT_BYTES = 16 * 1024;
 const AUTH_QUERY_BYTES = 8 * 1024;
 const AUTH_BUCKET_LIMIT = 4096;
 function authEndpoint(path) {
-  return ["/oauth/register", "/oauth/authorize", "/oauth/logout", "/oauth/token", "/oauth/revoke", "/api/auth/callback"].includes(path);
+  return ["/oauth/register", "/oauth/authorize", "/oauth/logout", "/oauth/token", "/oauth/revoke", "/oauth/print-device/claim", "/oauth/print-device/approved", "/api/auth/callback"].includes(path);
 }
 function consumeAuthBudget(request, path, now = Date.now()) {
   const ip = request.headers.get("CF-Connecting-IP");
@@ -122,6 +122,8 @@ const MCP_TOKEN_MAX_AGE_MS = 60 * 60 * 1000;
 const MCP_AUTH_CODE_MAX_AGE_MS = 5 * 60 * 1000;
 const PRINT_MCP_PATH = "/api/print/mcp";
 const PRINT_MCP_METADATA = "/.well-known/oauth-protected-resource" + PRINT_MCP_PATH;
+const PRINT_DEVICE_CALLBACK = "/oauth/print-device/approved";
+const PRINT_DEVICE_CLAIM = "/oauth/print-device/claim";
 function resourceScope(origin, resource) {
   if (resource === null) return null;
   if (resource === origin + PRINT_MCP_PATH) return PRINT_WRITE_SCOPE;
@@ -295,6 +297,9 @@ async function authorizeMcpClient(request, env, url) {
   let redirect;
   try { redirect = new URL(redirectUri); } catch { return oauthErrorPage("接続先が正しくありません。"); }
   if (redirect.protocol !== "https:") return oauthErrorPage("接続先が正しくありません。");
+  // This first-party callback is restricted to the print resource, never regular Works.
+  if (redirectUri === url.origin + PRINT_DEVICE_CALLBACK && (scope !== PRINT_WRITE_SCOPE || targetScope !== PRINT_WRITE_SCOPE))
+    return oauthErrorPage("この接続方法はテスト印刷専用です。");
   const session = await readMcpBrowserSession(request, env);
   if (request.method === "GET") return renderMcpAuthorizeForm(request, env, params, session);
   if (!(await consumeMcpBrowserForm(request, env, "authorize", params, session))) return renderMcpAuthorizeForm(request, env, params, session, "認証フォームの期限が切れたか、すでに送信済みです。内容を確認して再度送信してください。", 403);
@@ -312,7 +317,7 @@ async function authorizeMcpClient(request, env, url) {
     cookies.push(await forgetMcpBrowserSession(request, env));
   }
   const code = crypto.randomUUID();
-  await env.DB.prepare("INSERT INTO mcp_oauth_codes (code, client_id, redirect_uri, code_challenge, scope, expires_at) VALUES (?, ?, ?, ?, ?, ?)").bind(code, clientId, redirectUri, codeChallenge, scope, Date.now() + MCP_AUTH_CODE_MAX_AGE_MS).run();
+  await env.DB.prepare("INSERT INTO mcp_oauth_codes (code, client_id, redirect_uri, code_challenge, scope, expires_at) VALUES (?, ?, ?, ?, ?, ?)").bind(code, clientId, redirectUri, codeChallenge, scope, Date.now() + (redirectUri === url.origin + PRINT_DEVICE_CALLBACK ? 10 * 60 * 1000 : MCP_AUTH_CODE_MAX_AGE_MS)).run();
   redirect.searchParams.set("code", code);
   if (params.get("state")) redirect.searchParams.set("state", params.get("state"));
   return addBrowserCookies(new Response(null, { status: 302, headers: { Location: redirect.toString(), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } }), cookies);
@@ -363,6 +368,33 @@ async function exchangeMcpToken(request, env) {
   const grant = await issueRefreshGrant(env, origin, row.client_id, row.scope, row);
   if (!grant) return mcpJson({ error: "invalid_grant" }, 400);
   return mcpTokenResponse(env, grant);
+}
+// Cross-device OAuth handoff. The browser receives only the normal one-use code.
+// The cloud client proves possession of the private PKCE verifier, which is never sent to the phone.
+async function claimPrintDevice(request, env, url) {
+  if (!printMcpWriteEnabled(env) || !env.SESSION_SECRET || !env.WORKS_API_KEY || !env.ALLOWED_EMAIL)
+    return mcpJson({error:"temporarily_unavailable"},503);
+  const params=new URLSearchParams(await request.text());
+  if ([...params].length!==2 || params.getAll("client_id").length!==1 || params.getAll("code_verifier").length!==1)
+    return mcpJson({error:"invalid_request"},400);
+  const client=params.get("client_id"), verifier=params.get("code_verifier");
+  if (!/^[a-f0-9-]{36}$/.test(client) || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier))
+    return mcpJson({error:"invalid_request"},400);
+  await ensureMcpOAuthSchema(env);
+  const redirect=url.origin+PRINT_DEVICE_CALLBACK;
+  const challenge=await sha256Base64Url(verifier);
+  const code=await env.DB.prepare(`SELECT * FROM mcp_oauth_codes WHERE client_id=? AND redirect_uri=? AND scope=?
+    AND code_challenge=? AND expires_at>? ORDER BY expires_at DESC LIMIT 1`).bind(client,redirect,PRINT_WRITE_SCOPE,challenge,Date.now()).first();
+  if(!code) return mcpJson({error:"authorization_pending"},400);
+  const grant=await issueRefreshGrant(env,url.origin,client,PRINT_WRITE_SCOPE,code);
+  if(!grant) return mcpJson({error:"invalid_grant"},400);
+  return mcpTokenResponse(env,grant);
+}
+async function printDeviceApproved(env,url) {
+  if (!printMcpWriteEnabled(env) || !/^[a-f0-9-]{36}$/.test(url.searchParams.get("code") || "")) return oauthErrorPage("テスト印刷の許可を確認できません。");
+  const code=await env.DB.prepare("SELECT expires_at FROM mcp_oauth_codes WHERE code=? AND redirect_uri=? AND scope=?").bind(url.searchParams.get("code"),url.origin+PRINT_DEVICE_CALLBACK,PRINT_WRITE_SCOPE).first();
+  if (!code || code.expires_at<=Date.now()) return oauthErrorPage("許可を確認できません。接続済みの場合は元の会話に戻ってください。");
+  return mcpBrowserPage("テスト印刷の接続を許可しました", "<p>ChatGPTの会話に戻って、接続を許可したことをお知らせください。コードやAPIキーをチャットに貼り付ける必要はありません。</p>");
 }
 async function mcpTokenResponse(env, grant) {
   return mcpJson({ access_token: await createMcpAccessToken(env, grant.family.scope, grant.family), token_type: "Bearer", expires_in: Math.max(0, Math.floor(Math.min(MCP_TOKEN_MAX_AGE_MS, grant.family.expires_at - Date.now()) / 1000)), refresh_token: grant.token, scope: grant.family.scope });
@@ -6068,6 +6100,8 @@ export default {
       if (url.pathname === "/oauth/authorize" && ["GET", "POST"].includes(request.method)) return await authorizeMcpClient(request, env, url);
       if (url.pathname === "/oauth/logout" && ["GET", "POST"].includes(request.method)) return await logoutMcpBrowser(request, env, url);
       if (url.pathname === "/oauth/token" && request.method === "POST") return await exchangeMcpToken(request, env);
+      if (url.pathname === PRINT_DEVICE_CALLBACK && request.method === "GET") return await printDeviceApproved(env,url);
+      if (url.pathname === PRINT_DEVICE_CLAIM && request.method === "POST") return await claimPrintDevice(request,env,url);
       if (url.pathname === "/oauth/revoke" && request.method === "POST") {
         await ensureMcpOAuthSchema(env);
         const params = new URLSearchParams(await request.text());

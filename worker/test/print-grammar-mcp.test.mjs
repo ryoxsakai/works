@@ -171,3 +171,38 @@ test("authorization-code exchange and refresh enforce the advertised resource wi
     assert.equal((await f.refresh(after)).status,200);
   }
 });
+
+test("phone consent connects a cloud device without copying credentials", async t=>{
+  const f=await fixture(t);
+  const same=origin+"/oauth/print-device/approved";
+  const client=(await (await f.request("/oauth/register",{method:"POST",body:JSON.stringify({redirect_uris:[same]})})).json()).client_id;
+  const verifier="phone-consent-synthetic-verifier-only-1234567890123456789";
+  const claim=(code_verifier=verifier,client_id=client)=>f.request("/oauth/print-device/claim",{method:"POST",body:new URLSearchParams({client_id,code_verifier})});
+  const targetResource=origin+"/api/print/mcp";
+  const args={response_type:"code",client_id:client,redirect_uri:same,resource:targetResource,scope:writeScope,code_challenge_method:"S256",code_challenge:await hash(verifier),state:"phone-private-test"};
+  const req=p=>f.request("/oauth/authorize?"+new URLSearchParams(p));
+  assert.equal((await req({...args,scope:"schedule:read",resource:origin+"/mcp"})).status,400);
+  assert.equal((await req({...args,resource:""})).status,400);
+  assert.equal((await (await claim()).json()).error,"authorization_pending");
+  const page=await req(args);
+  assert.equal(page.status,200);
+  const csrf=(await page.text()).match(/name="csrf_token" value="([^"]+)"/)[1];
+  const cookie=page.headers.getSetCookie().find(c=>c.startsWith("__Host-works_mcp_csrf=")).split(";")[0];
+  const consent=await f.request("/oauth/authorize",{method:"POST",headers:{Cookie:cookie,Origin:origin},body:new URLSearchParams({...args,csrf_token:csrf,api_key:f.env.WORKS_API_KEY,allow_print_write:"1"})});
+  assert.equal(consent.status,302);
+  const approved=new URL(consent.headers.get("Location"));
+  assert.equal(approved.pathname,"/oauth/print-device/approved");
+  const done=await f.request(approved.pathname+approved.search);
+  assert.match(await done.text(),/テスト印刷の接続を許可しました/);
+  assert.equal((await (await claim("incorrect-but-valid-looking-verifier-of-44-characters",client)).json()).error,"authorization_pending");
+  assert.equal((await (await claim(verifier,f.client_id)).json()).error,"authorization_pending");
+  const result=await claim();
+  assert.equal(result.status,200);
+  const x=await result.json();
+  assert.equal(x.scope,"print:write");
+  assert.equal(f.good(await f.call(get,{...target,limit:1},x.access_token)).questions.length,1);
+  assert.equal((await (await claim()).json()).error,"authorization_pending");
+  assert.equal((await f.refresh({...x,refresh_token:x.refresh_token},{resource:targetResource})).status,400); // legacy helper uses another client
+  const rotate=await f.request("/oauth/token",{method:"POST",body:new URLSearchParams({grant_type:"refresh_token",client_id:client,refresh_token:x.refresh_token,resource:targetResource})});
+  assert.equal(rotate.status,200);
+});
