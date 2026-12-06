@@ -17,8 +17,10 @@ const AUTH_QUERY_BYTES = 8 * 1024;
 const AUTH_BUCKET_LIMIT = 4096;
 const MEDICAL_APPROVE_PATH = "/oauth/print-medical-unit01/approve";
 const MEDICAL_IMPORT_PATH = "/api/print/medical-unit01/import";
+const MEDICAL_SERIES_APPROVE_PATH = "/oauth/print-medical-series/approve";
+const MEDICAL_SERIES_IMPORT_PATH = "/api/print/medical-series/import";
 function authEndpoint(path) {
-  return [MEDICAL_APPROVE_PATH, "/oauth/register", "/oauth/authorize", "/oauth/logout", "/oauth/token", "/oauth/revoke", "/oauth/print-device/claim", "/oauth/print-device/approved", "/api/auth/callback"].includes(path);
+  return [MEDICAL_APPROVE_PATH, MEDICAL_SERIES_APPROVE_PATH, "/oauth/register", "/oauth/authorize", "/oauth/logout", "/oauth/token", "/oauth/revoke", "/oauth/print-device/claim", "/oauth/print-device/approved", "/api/auth/callback"].includes(path);
 }
 function consumeAuthBudget(request, path, now = Date.now()) {
   const ip = request.headers.get("CF-Connecting-IP");
@@ -400,40 +402,55 @@ async function printDeviceApproved(env,url) {
 }
 // Sole ownership proof is the existing remembered browser session or its key.
 // The form is bound to this exact digest and proof challenge, never a general OAuth token.
-async function approveMedicalPrintUnit(request, env, url) {
+async function approveMedicalPrintUnit(request, env, url, series=false) {
   if (!env.WORKS_API_KEY || !env.SESSION_SECRET || url.protocol !== "https:" || url.origin !== env.ALLOWED_ORIGIN) return oauthErrorPage("認証を利用できません。",503);
-  const {medicalApprovalMatches,recordMedicalApproval}=await import("./print-medical-import.js");
+  const {medicalApprovalMatches,recordMedicalApproval,recordMedicalSeriesApproval,revokeMedicalSeriesApproval}=await import("./print-medical-import.js");
   const post=request.method==="POST";
   if (post && !isSameOriginMcpForm(request,url)) return oauthErrorPage("認証フォームの送信元を確認できません。",403);
   const params=post?new URLSearchParams(await request.text()):url.searchParams;
-  const allowed=post?["code_challenge","state","csrf_token","approve","api_key"]:["code_challenge","state"];
+  const allowed=["code_challenge",...(!series?["state"]:[]),...(post?["csrf_token","approve","api_key"]:[])];
   const entries=[...params.keys()];
   const challenge=params.get("code_challenge"),digest=params.get("state");
   if (entries.some(k=>!allowed.includes(k)) || new Set(entries).size!==entries.length ||
-      !medicalApprovalMatches(challenge,digest)) return oauthErrorPage("取り込み先または確認番号が正しくありません。");
+      !medicalApprovalMatches(challenge,series?"0".repeat(64):digest)) return oauthErrorPage("取り込み先または確認番号が正しくありません。");
   await ensureMcpOAuthSchema(env);
   const session=await readMcpBrowserSession(request,env);
-  const action="approve-medical-unit01";
+  const action=series?"approve-medical-series":"approve-medical-unit01";
   if(post) {
-    if(params.get("approve")!=="1" || !(await consumeMcpBrowserForm(request,env,action,params,session)))
+    const choice=params.get("approve");
+    if((choice!=="1" && !(series&&choice==="revoke")) || !(await consumeMcpBrowserForm(request,env,action,params,session)))
       return oauthErrorPage("確認が必要です。元のリンクを開き直してください。",403);
     const key=params.get("api_key")||"";
     if(!session && (!key || !(await constantTimeEqual(key,env.WORKS_API_KEY))))
       return oauthErrorPage("WORKSの認証を確認できません。元のリンクを開き直してください。",401);
-    try { await recordMedicalApproval(env.DB,challenge,digest); }
+    try {
+      if(series) {
+        if(choice==="revoke") {
+          await revokeMedicalSeriesApproval(env.DB,challenge);
+          return mcpBrowserPage("医学部版の追加登録を停止しました","<p>登録済みの単元はそのままです。</p>");
+        }
+        await recordMedicalSeriesApproval(env.DB,challenge);
+        return mcpBrowserPage("残りの単元の新規登録を許可しました","<p>ChatGPTの会話に戻り、許可したことをお知らせください。許可の有効期間は14日間です。</p>");
+      }
+      await recordMedicalApproval(env.DB,challenge,digest);
+    }
     catch { return oauthErrorPage("許可を保存できませんでした。",409); }
     return mcpBrowserPage("Unit 01の取り込みを許可しました","<p>ChatGPTの会話に戻り、許可したことをお知らせください。許可はこの50問に限り、10分で失効します。この画面を開いただけでは教材はまだ登録されません。</p>");
   }
   const form=await issueMcpBrowserForm(request,env,action,params,session);
   const keyPrompt=session?"":"<p><label>WORKS APIキー <input type='password' name='api_key' autocomplete='current-password' required></label></p>";
-  return addBrowserCookies(mcpBrowserPage("医学部の英文法・語法1000 Unit 01",`<p>文法ⅡにUnit 01の50問だけを1回取り込む許可です。既存の問題や他の教材は変更できません。授業管理や既存の接続の権限は変わりません。</p><p>照合番号：<code>${digest.slice(0,12)}</code></p><form method="post" action="${MEDICAL_APPROVE_PATH}">${keyPrompt}<input type="hidden" name="state" value="${digest}"><input type="hidden" name="code_challenge" value="${challenge}"><input type="hidden" name="csrf_token" value="${form.token}"><label><input type="checkbox" name="approve" value="1" required> この50問の本番登録を許可する</label><p><button type="submit">Unit 01の登録を許可</button></p></form>`), [form.cookie]);
+  const common=`<input type="hidden" name="code_challenge" value="${challenge}"><input type="hidden" name="csrf_token" value="${form.token}">`;
+  if(series) return addBrowserCookies(mcpBrowserPage("医学部の英文法・語法1000 Unit 02〜20",
+    `<p>これから14日間、この医学部版の<strong>未登録のUnit 02〜20</strong>に限って、1単元ずつ新規登録することを許可します。既存の単元・文法Ⅱの別教材・授業管理は上書きできません。</p><p>停止する場合は、同じリンクの「登録の許可を取り消す」を使えます。</p><form method="post" action="${MEDICAL_SERIES_APPROVE_PATH}">${keyPrompt}${common}<p><button type="submit" name="approve" value="1">Unit 02〜20の新規登録を許可</button></p><p><button type="submit" name="approve" value="revoke">登録の許可を取り消す</button></p></form>`),[form.cookie]);
+  return addBrowserCookies(mcpBrowserPage("医学部の英文法・語法1000 Unit 01",`<p>文法ⅡにUnit 01の50問だけを1回取り込む許可です。既存の問題や他の教材は変更できません。授業管理や既存の接続の権限は変わりません。</p><p>照合番号：<code>${digest.slice(0,12)}</code></p><form method="post" action="${MEDICAL_APPROVE_PATH}">${keyPrompt}${common}<input type="hidden" name="state" value="${digest}"><label><input type="checkbox" name="approve" value="1" required> この50問の本番登録を許可する</label><p><button type="submit">Unit 01の登録を許可</button></p></form>`), [form.cookie]);
 }
-async function handleMedicalPrintUnitImport(request,env) {
+async function handleMedicalPrintUnitImport(request,env,series=false) {
   const verifier=(request.headers.get("Authorization")||"").match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
   if (!verifier) return mcpJson({error:"approval_required"},403);
   const challenge=await sha256Base64Url(verifier);
-  const {importMedicalUnit01,readMedicalBody}=await import("./print-medical-import.js");
-  try { return mcpJson(await importMedicalUnit01(env.DB,await readMedicalBody(request),challenge)); }
+  const {importMedicalUnit01,importMedicalSeriesUnit,readMedicalBody}=await import("./print-medical-import.js");
+  const execute=series?importMedicalSeriesUnit:importMedicalUnit01;
+  try { return mcpJson(await execute(env.DB,await readMedicalBody(request),challenge)); }
   catch (error) { return mcpJson({error:error.code||"check_before_retry"},error.status||503); }
 }
 async function mcpTokenResponse(env, grant) {
@@ -6136,11 +6153,11 @@ export default {
         const baseUrl = mcpBaseUrl(url);
         return mcpJson({ issuer: baseUrl, authorization_endpoint: `${baseUrl}/oauth/authorize`, token_endpoint: `${baseUrl}/oauth/token`, registration_endpoint: `${baseUrl}/oauth/register`, revocation_endpoint: `${baseUrl}/oauth/revoke`, revocation_endpoint_auth_methods_supported: ["none"], response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"], token_endpoint_auth_methods_supported: ["none"], code_challenge_methods_supported: ["S256"], scopes_supported: mcpScopes(env) });
       }
-      if (url.pathname === MEDICAL_APPROVE_PATH && ["GET","POST"].includes(request.method)) return approveMedicalPrintUnit(request,env,url);
-      if (url.pathname === MEDICAL_IMPORT_PATH && request.method === "POST") {
-        if (!consumeAuthBudget(request, MEDICAL_IMPORT_PATH)) return mcpJson({error:"too_many_requests"},429,{"Retry-After":"1"});
+      if ([MEDICAL_APPROVE_PATH,MEDICAL_SERIES_APPROVE_PATH].includes(url.pathname) && ["GET","POST"].includes(request.method)) return approveMedicalPrintUnit(request,env,url,url.pathname===MEDICAL_SERIES_APPROVE_PATH);
+      if ([MEDICAL_IMPORT_PATH,MEDICAL_SERIES_IMPORT_PATH].includes(url.pathname) && request.method === "POST") {
+        if (!consumeAuthBudget(request, url.pathname)) return mcpJson({error:"too_many_requests"},429,{"Retry-After":"1"});
         if (url.protocol !== "https:" || url.origin !== env.ALLOWED_ORIGIN) return mcpJson({error:"invalid_target"},403);
-        return handleMedicalPrintUnitImport(request,env);
+        return handleMedicalPrintUnitImport(request,env,url.pathname===MEDICAL_SERIES_IMPORT_PATH);
       }
       if (url.pathname === "/oauth/register" && request.method === "POST") return await registerMcpOAuthClient(request, env);
       if (url.pathname === "/oauth/authorize" && ["GET", "POST"].includes(request.method)) return await authorizeMcpClient(request, env, url);

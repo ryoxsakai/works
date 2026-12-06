@@ -5,7 +5,7 @@ import {DatabaseSync} from "node:sqlite";
 import {test} from "node:test";
 import {Miniflare} from "miniflare";
 import worker from "../src/index.js";
-import {importMedicalUnit01,recordMedicalApproval,validateMedicalUnit01,medicalDigest,MEDICAL_BYTES} from "../src/print-medical-import.js";
+import {importMedicalUnit01,recordMedicalApproval,validateMedicalUnit01,medicalDigest,MEDICAL_BYTES,recordMedicalSeriesApproval,revokeMedicalSeriesApproval,importMedicalSeriesUnit} from "../src/print-medical-import.js";
 import {callPrintGrammarEdit} from "../src/print-grammar-edits.js";
 import {readTextGrammarTest} from "../src/print-fixed-grammar.js";
 
@@ -131,4 +131,82 @@ test("local D1 accepts the JSON projection and transactional batch",async t=>{
   assert.equal(r.count,50);
   const printed=await readTextGrammarTest({DB:db},key,1);
   assert.equal(printed.sections.flatMap(s=>s.questions).length,50);
+});
+
+function nextPacket(n) {
+  const p=makePacket();
+  p.test=String(n).padStart(2,"0");p.unitTitle="Unit "+p.test;
+  for(const section of p.sections) for(const item of section.questions)
+    item.sourceLabel=String((n-1)*50+item.no).padStart(3,"0");
+  return p;
+}
+
+test("one separate grant allows only successive new units, cannot replace content, and can be revoked",async()=>{
+  const db=database(), c=nonce(), c2=nonce(), now=Date.now();
+  const choiceOnly=nextPacket(2);
+  Object.assign(choiceOnly.sections[0].questions[0],{stem:"[[options-only]]",options:["[[u:sample]] answer","sample distractor"]});
+  const u1=encode(makePacket()),u2=encode(choiceOnly),u3=encode(nextPacket(3)),u4=encode(nextPacket(4));
+  await recordMedicalApproval(db,c,await medicalDigest(u1),now);
+  await importMedicalUnit01(db,u1,c,now+1);
+  await assert.rejects(importMedicalSeriesUnit(db,u2,c,now+2),/approval_required/);
+  await recordMedicalSeriesApproval(db,c2,now+3);
+  await assert.rejects(importMedicalSeriesUnit(db,u1,c2,now+4),/invalid_medical_unit/);
+  await assert.rejects(importMedicalSeriesUnit(db,u3,c2,now+4),/unit_not_imported/);
+  assert.deepEqual(db.sql.prepare("SELECT test_no FROM fixed_grammar_tests WHERE series_key=? AND ready=1").all(key).map(x=>x.test_no),[1]);
+  const first=await importMedicalSeriesUnit(db,u2,c2,now+5);
+  assert.equal(first.unit,"02");assert.equal(first.count,50);
+  assert.equal((await readTextGrammarTest({DB:db},key,2)).sections[0].questions[0].stem,"");
+  const replay=await importMedicalSeriesUnit(db,u2,c2,now+6);
+  assert.equal(replay.replayed,true);assert.equal(replay.importedAt,first.importedAt);
+  const changed=nextPacket(2);changed.sections[0].questions[0].explanation="edited";
+  await assert.rejects(importMedicalSeriesUnit(db,encode(changed),c2,now+7),/unit_not_imported/);
+  await assert.rejects(importMedicalSeriesUnit(db,encode(nextPacket(21)),c2,now+7),/invalid_medical_unit/);
+  const third=await importMedicalSeriesUnit(db,u3,c2,now+8);
+  assert.equal(third.unit,"03");
+  await assert.rejects(importMedicalSeriesUnit(db,u4,c2,now+14*86400_000+4),/approval_required/);
+  const c3=nonce();
+  await recordMedicalSeriesApproval(db,c3,now+9);
+  await assert.rejects(recordMedicalSeriesApproval(db,c2,now+10),/approval_conflict/);
+  await assert.rejects(importMedicalSeriesUnit(db,u4,c2,now+11),/approval_required/);
+  await revokeMedicalSeriesApproval(db,c3,now+12);
+  await assert.rejects(importMedicalSeriesUnit(db,u4,c3,now+13),/approval_required/);
+  assert.deepEqual(db.sql.prepare("SELECT test_no FROM fixed_grammar_tests WHERE series_key=? AND ready=1").all(key).map(x=>x.test_no),[1,2,3]);
+  assert.equal(db.sql.prepare("SELECT count(*) n FROM fixed_grammar_tests WHERE series_key='grammar-1000'").get().n,1);
+});
+
+test("series approval browser form distinguishes one grant for new units and a revoke action",async()=>{
+  const e=env(database()), c=nonce(), h=hash(c);
+  const path="/oauth/print-medical-series/approve";
+  const body=async ()=>{
+    const page=await worker.fetch(request(path+"?"+new URLSearchParams({code_challenge:h})),e);
+    assert.equal(page.status,200);
+    const html=await page.text();
+    assert.ok(html.includes("14日間")&&html.includes("Unit 02〜20の新規登録を許可"));
+    const csrf=html.match(/name="csrf_token" value="([A-Za-z0-9_-]{43})"/)[1];
+    return {cookie:page.headers.get("Set-Cookie").split(";")[0],fields:{csrf_token:csrf,code_challenge:h,api_key:fakeKey}};
+  };
+  const go=async (originHeader,mode)=>{
+    const {cookie,fields}=await body();
+    return worker.fetch(request(path,{method:"POST",headers:{Origin:originHeader,Cookie:cookie,"Content-Type":"application/x-www-form-urlencoded"},
+      body:new URLSearchParams({...fields,approve:mode})}),e);
+  };
+  assert.equal((await go("https://wrong.invalid","1")).status,403);
+  assert.equal((await go(origin,"1")).status,200);
+  assert.equal(e.DB.sql.prepare("SELECT revoked_at FROM print_medical_series_grants WHERE id=?").get(h).revoked_at,null);
+  assert.equal((await go(origin,"revoke")).status,200);
+  assert.ok(e.DB.sql.prepare("SELECT revoked_at FROM print_medical_series_grants WHERE id=?").get(h).revoked_at);
+});
+
+
+test("medical editions with one Exercise preserve their 30/10/10 layout",async()=>{
+  const db=database(),c=nonce(),now=Date.now();
+  for(let unit=1;unit<=4;unit++) db.sql.prepare("INSERT INTO fixed_grammar_tests(series_key,series_title,test_no,expected_questions,ready) VALUES(?,?,?,?,?)")
+    .run(key,"医学部の英文法・語法1000",unit,50,1);
+  await recordMedicalSeriesApproval(db,c,now);
+  await assert.rejects(importMedicalSeriesUnit(db,encode(nextPacket(5)),c,now+1),/invalid_medical_unit01/);
+  const p=nextPacket(5), tail=p.sections.pop();
+  p.sections[2]={position:3,label:"Exercise",directions:"Synthetic exercise",questions:[...p.sections[2].questions,...tail.questions]};
+  assert.equal((await importMedicalSeriesUnit(db,encode(p),c,now+2)).unit,"05");
+  const out=await readTextGrammarTest({DB:db},key,5);
+  assert.deepEqual(out.sections.map(s=>[s.label,s.questions.length]),[["Grammar Review",30],["Vocabulary Review",10],["Exercise",10]]);
 });
