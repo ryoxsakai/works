@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 import { createFixture } from './next-lesson-fixture.mjs';
-import { READING_FOLDER, READING_SERIES, READING_TITLES_FILE, attachReadingTitles, expositoryFilename, readingFilename, selectReadingFile, spaceReadingSentences, validateReadingPacket } from '../../print/reading1.mjs';
+import { READING_FOLDER, READING_SERIES, READING_TITLES_FILE, attachReadingTitles, expositoryFilename, lexicalFilename, readingFilename, selectReadingFile, spaceReadingSentences, validateReadingPacket } from '../../print/reading1.mjs';
 
 assert.equal(spaceReadingSentences('Dr. Lee waited 3.5 seconds. “Done!” The experiment ended.'),
   'Dr. Lee waited 3.5 seconds.\u00a0 “Done!”\u00a0 The experiment ended.');
@@ -74,9 +74,29 @@ if (preferredDir) {
   uneven.rounds[1].domain='humanities';
   assert.throws(()=>validateReadingPacket(series,uneven),/3分野/);
 }
+const lexical = new Map();
+if (process.env.READING_LEXICAL_PACKETS) {
+  for (const series of ["high-cloze", "standard-cloze"]) {
+    const data = JSON.parse(await readFile(`${process.env.READING_LEXICAL_PACKETS}/${lexicalFilename(series)}`, 'utf8'));
+    lexical.set(series, validateReadingPacket(series,data,{requireEdition:"lexical"}));
+  }
+} else if (!realDir) {
+  const series = "high-cloze";
+  const data = structuredClone(editions.get(series));
+  data.edition = "lexical";
+  data.rounds.forEach(r => r.questions.forEach((q,i) => {q.kind=["grammar","logic","vocabulary","vocabulary","vocabulary"][i];}));
+  lexical.set(series, validateReadingPacket(series,data,{requireEdition:"lexical"}));
+  const invalid = structuredClone(data);
+  invalid.rounds[0].questions[0].kind = "vocabulary";
+  assert.throws(()=>validateReadingPacket(series,invalid,{requireEdition:"lexical"}),/語彙3問/);
+  assert.throws(()=>validateReadingPacket(series,data,{requireEdition:"expository"}),/指定の版/);
+}
 const syntheticLegacy={id:'old',name:readingFilename('high-cloze')};
 const syntheticEdition={id:'current',name:expositoryFilename('high-cloze')};
+const syntheticLexical={id:'lexical',name:lexicalFilename('high-cloze')};
+assert.equal(selectReadingFile([syntheticLegacy,syntheticEdition,syntheticLexical],'high-cloze').file.id,'lexical');
 assert.equal(selectReadingFile([syntheticLegacy,syntheticEdition],'high-cloze').file.id,'current');
+assert.throws(()=>selectReadingFile([syntheticLexical,syntheticLexical],'high-cloze'),/重複/);
 assert.equal(selectReadingFile([syntheticLegacy],'high-cloze').file.id,'old');
 assert.throws(()=>selectReadingFile([syntheticLegacy,syntheticEdition,syntheticEdition],'high-cloze'),/重複/);
 const fixture = await createFixture();
@@ -105,13 +125,14 @@ try {
         if(url.searchParams.get('folder_id')!=='reading-store') return route.fulfill({json:[]});
         return route.fulfill({json:[{id:'titles',name:READING_TITLES_FILE,size:Buffer.byteLength(JSON.stringify(titles))},
           ...[...packets].map(([series,data])=>({id:series,name:readingFilename(series),size:Buffer.byteLength(JSON.stringify(data))})),
-          ...[...editions].map(([series,data])=>({id:'ex-'+series,name:expositoryFilename(series),size:Buffer.byteLength(JSON.stringify(data))}))]});
+          ...[...editions].map(([series,data])=>({id:'ex-'+series,name:expositoryFilename(series),size:Buffer.byteLength(JSON.stringify(data))})),
+          ...[...lexical].map(([series,data])=>({id:'lex-'+series,name:lexicalFilename(series),size:Buffer.byteLength(JSON.stringify(data))}))]});
       }
       const file=url.pathname.match(/^\/api\/material-library\/files\/([^/]+)\/download$/);
       if(file) {
         assert.equal(route.request().headers().authorization,'Bearer qa');
         downloaded.add(file[1]);
-        return route.fulfill({json:file[1]==='titles'?titles:file[1].startsWith('ex-')?editions.get(file[1].slice(3)):packets.get(file[1])});
+        return route.fulfill({json:file[1]==='titles'?titles:file[1].startsWith('lex-')?lexical.get(file[1].slice(4)):file[1].startsWith('ex-')?editions.get(file[1].slice(3)):packets.get(file[1])});
       }
       if (url.pathname.startsWith('/api/')) return route.fulfill({json:[]});
       return route.continue();
@@ -130,7 +151,7 @@ try {
     const course=form.locator('[name=series]');
     await expect(course.locator('option')).toHaveText([...READING_SERIES.values()].map(v=>v.label));
     for (const [series, legacy] of packets) {
-      const packet = editions.get(series) ?? legacy;
+      const packet = lexical.get(series) ?? editions.get(series) ?? legacy;
       await course.selectOption(series);
       await form.getByRole('button',{name:'すべて選択／解除'}).click();
       for (const size of ['A3','A4']) {
@@ -224,7 +245,7 @@ try {
     await expect(form.getByLabel('解答・解説も印刷')).not.toBeChecked();
     assert.deepEqual(errors,[]);
     for (const series of editions.keys()) {
-      assert.ok(downloaded.has("ex-"+series) && !downloaded.has(series));
+      assert.ok(downloaded.has(lexical.has(series) ? "lex-"+series : "ex-"+series) && !downloaded.has(series));
     }
     await context.close();
   }

@@ -13,26 +13,38 @@ export const READING_TITLES_FILE = "works-reading1-titles-ja.json";
 export const READING_TITLES_MAX_BYTES = 20000;
 export const readingFilename = series => `works-reading1-${series}.json`;
 export const expositoryFilename = series => `works-reading1-${series}-expository.json`;
+export const lexicalFilename = series => `works-reading1-${series}-lexical.json`;
+const LEXICAL_SERIES = new Set(["high-cloze", "standard-cloze"]);
 const DOMAINS = new Set(["humanities", "natural", "social"]);
 
 export function selectReadingFile(files, series) {
-  const edition = files.filter(file => file.name === expositoryFilename(series));
-  const candidates = edition.length ? edition : files.filter(file => file.name === readingFilename(series));
-  if (candidates.length > 1) throw new Error("教材データが重複しています。");
-  return { file: candidates[0] ?? null, expository: edition.length > 0 };
+  const editions = [
+    ...(LEXICAL_SERIES.has(series) ? [["lexical", lexicalFilename(series)]] : []),
+    ["expository", expositoryFilename(series)],
+    [null, readingFilename(series)],
+  ];
+  for (const [edition, filename] of editions) {
+    const candidates = files.filter(file => file.name === filename);
+    if (candidates.length > 1) throw new Error("教材データが重複しています。");
+    if (candidates.length === 1) return { file: candidates[0], edition };
+  }
+  return { file: null, edition: null };
 }
 const nonEmpty = (value, max) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
 const markers = text => Array.from(text.matchAll(/\[\[(\d+)\]\]/g), match => Number(match[1]));
 export const readingWordCount = text => text.match(/[A-Za-z0-9]+(?:['’–-][A-Za-z0-9]+)*/g)?.length ?? 0;
 
-export function validateReadingPacket(series, packet, {requireExpository = false} = {}) {
+export function validateReadingPacket(series, packet, {requireExpository = false, requireEdition = null} = {}) {
   const rule = READING_SERIES.get(series);
   if (!rule || packet?.version !== 1 || packet.series !== series || !Array.isArray(packet.rounds) || packet.rounds.length !== 10) {
     throw new Error("長文Ⅰの教材データは、同じ教材の第1回から第10回まで必要です。");
   }
   const domainCounts = new Map(Array.from(DOMAINS, field => [field, 0]));
-  const expository = packet.edition === "expository";
-  if (requireExpository && !expository) throw new Error("説明文版の教材データではありません。");
+  const lexical = packet.edition === "lexical";
+  const expository = packet.edition === "expository" || lexical;
+  if ((requireEdition && packet.edition !== requireEdition) || (requireExpository && !expository))
+    throw new Error("指定の版の教材データではありません。");
+  if (lexical && !LEXICAL_SERIES.has(series)) throw new Error("語彙重点版の対象教材ではありません。");
   for (const [i, round] of packet.rounds.entries()) {
     const fail = reason => { throw new Error(`第${i + 1}回：${reason}`); };
     if (round?.round !== i + 1 || !nonEmpty(round.title, 120) || !nonEmpty(round.passage, 6000) ||
@@ -52,6 +64,11 @@ export function validateReadingPacket(series, packet, {requireExpository = false
           !Number.isInteger(q.answer) || q.answer < 0 || q.answer > 3 || !nonEmpty(q.rationale, 850)) {
         fail(`問${j + 1}の選択肢・解答・解説を確認してください。`);
       }
+    }
+    if (lexical) {
+      const kinds = round.questions.map(q => q.kind).sort().join(",");
+      if (kinds !== "grammar,logic,vocabulary,vocabulary,vocabulary")
+        fail("語彙3問・文法1問・論理1問が必要です。");
     }
     const expectedMarkers = rule.cloze ? [1, 2, 3, 4, 5] : [];
     if (String(markers(round.passage)) !== String(expectedMarkers) ||
