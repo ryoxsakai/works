@@ -92,11 +92,31 @@ const el = (tag, cls, text) => {
 const paragraphBlocks = text => text.trim().split(/\n\s*\n/);
 const label = index => "ⓐⓑⓒⓓ"[index];
 
+const englishSentences = typeof Intl.Segmenter === "function"
+  ? new Intl.Segmenter("en", { granularity: "sentence" })
+  : null;
+const nonterminalPeriod = /(?:\b(?:Mr|Mrs|Ms|Dr|Prof|St|Mt|No|Fig|vs)|\be\.g|\bi\.e|\b[A-Z])\.$/;
+
+export function spaceReadingSentences(paragraph) {
+  if (!englishSentences) return paragraph;
+  // A cloze placeholder can start a sentence. Match with an equal-length stand-in
+  // so segment offsets still correspond to the unmodified passage.
+  const analysisText = paragraph.replace(/\[\[\d+\]\]/g, token => "X".repeat(token.length));
+  const segments = [...englishSentences.segment(analysisText)];
+  return segments.map(({ index, segment }, i) => {
+    const source = paragraph.slice(index, index + segment.length);
+    if (i === segments.length - 1 || nonterminalPeriod.test(source.trimEnd())) return source;
+    // Keep the first space visible in HTML and allow wrapping at the second.
+    return source.replace(/\s+$/u, "\u00a0 ");
+  }).join("");
+}
+
 function passageBlock(text, cloze, translated = false) {
   const p = el("p", translated ? "reading-translation" : "reading-passage");
   p.lang = translated ? "ja" : "en";
-  if (!cloze) { p.textContent = text; return p; }
-  for (const part of text.split(/(\[\[\d+\]\])/g)) {
+  const displayText = translated ? text : spaceReadingSentences(text);
+  if (!cloze) { p.textContent = displayText; return p; }
+  for (const part of displayText.split(/(\[\[\d+\]\])/g)) {
     const marker = /^\[\[(\d+)\]\]$/.exec(part);
     if (!marker) { p.append(part); continue; }
     const blank = el("span", "reading-blank", marker[1]);
