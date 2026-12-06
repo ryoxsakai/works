@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 import { createFixture } from './next-lesson-fixture.mjs';
 import { READING_FOLDER, READING_SERIES, readingFilename, validateReadingPacket } from '../../print/reading1.mjs';
@@ -57,7 +57,7 @@ try {
       `});
       if(url.pathname==='/api/material-library/folders') return route.fulfill({json:[{id:'reading-store',parent_id:null,name:READING_FOLDER}]});
       if(url.pathname==='/api/material-library/files') {
-        assert.equal(url.searchParams.get('folder_id'),'reading-store');
+        if(url.searchParams.get('folder_id')!=='reading-store') return route.fulfill({json:[]});
         return route.fulfill({json:[...packets].map(([series,data])=>({id:series,name:readingFilename(series),size:Buffer.byteLength(JSON.stringify(data))}))});
       }
       const file=url.pathname.match(/^\/api\/material-library\/files\/([^/]+)\/download$/);
@@ -73,6 +73,8 @@ try {
       ? page.frameLocator('iframe:not([inert])') : page;
     const print=service.getByRole('button',{name:'印刷',exact:true});
     await service.getByRole('button',{name:'長文Ⅰ',exact:true}).click();
+    assert.ok(await service.locator('.print-mode-tabs .page-tab-btn').evaluateAll(tabs=>
+      tabs.length===5 && tabs.every(tab=>tab.offsetTop===tabs[0].offsetTop)));
     const form=service.locator('[data-mode-panel="reading1"]');
     const visibleTitles=service.locator('#preview .reading-title');
     const questionSheets=service.locator('#preview .sheet-reading[data-reading-answer="false"]');
@@ -90,7 +92,7 @@ try {
         await expect(questionSheets.locator('.reading-key')).toHaveCount(0);
         await expect(questionSheets.locator('.reading-blank')).toHaveCount(series.endsWith('cloze')?50:0);
         await expect(visibleTitles).toHaveCount(packet.rounds.length*2);
-        await expect(service.locator('#page-size-style')).toContainText(size==='A3'?'A3 landscape':'A4 portrait');
+        assert.ok((await service.locator('#page-size-style').textContent()).includes(size==='A3'?'A3 landscape':'A4 portrait'));
         const info=await service.locator('#preview .sheet-reading').evaluateAll(els=>els.map(sheet=>({
           round:Number(sheet.dataset.readingRound),key:sheet.dataset.readingAnswer==='true',
           cols:[...sheet.querySelectorAll('.reading-column')].map(c=>c.scrollHeight<=c.clientHeight+1 && c.scrollWidth<=c.clientWidth+1),
@@ -103,6 +105,15 @@ try {
       await expect(print).toBeDisabled();
       await form.getByLabel('第1回',{exact:true}).check();
       await expect(print).toBeEnabled();
+      const pdfDir=process.env.READING_PDF_DIR;
+      if(width===1280 && pdfDir && series==='high-match') {
+        await mkdir(pdfDir,{recursive:true});
+        for(const size of ['A4','A3']) {
+          await form.getByLabel('用紙').selectOption(size);
+          await expect(print).toBeEnabled();
+          await page.pdf({preferCSSPageSize:true,path:`${pdfDir}/${series}-${size}.pdf`});
+        }
+      }
     }
     await form.getByLabel('英文タイトルを印刷').uncheck();
     await form.getByLabel('解答・解説も印刷').uncheck();

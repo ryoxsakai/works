@@ -18,6 +18,7 @@
 }
 @media screen and (max-width: 730px) {
   .test-print-page .print-form :is(select, input[type="number"]) { font-size: 16px; }
+  .test-print-page .print-mode-tabs .page-tab-btn { flex: 1 1 0; padding-inline: .25rem; }
 }
 
 
