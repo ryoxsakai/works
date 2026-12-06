@@ -1,5 +1,5 @@
 import { buildSampledSets, grammarUnitBatches } from "./sampled-sets.mjs?v=1";
-import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs";
+import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit01-1";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
 import { WORD2_BOOKS, WORD2_QUESTION_COUNT, expandWord2Spacing, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=target1900-order-2";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
@@ -1024,7 +1024,7 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText }, isAnsw
   const [title, edition] = FIXED_GRAMMAR_SERIES.get(series);
   const subtitle = [edition, bundle.unitTitle || `Test ${bundle.test}`].filter(Boolean).join(" ");
   const columnCount = orientation === "landscape" ? 2 : 1;
-  const grammar1000 = series === GRAMMAR_1000_KEY;
+  const grammar1000 = usesGrammar1000Format(series);
   const jWriting = series === "j-grammar-a";
   let count = 0;
   let col = null;
@@ -1400,6 +1400,9 @@ watchAuth({
     initErrors.word1 = words.status === "rejected" ? words.reason : null;
     initErrors.grammar1 = grammar.status === "rejected" ? grammar.reason : null;
     initWord2Form();
+    FIXED_GRAMMAR_SERIES.delete(MEDICAL_GRAMMAR_1000_KEY);
+    if ((await apiGet("/print/grammar2/medical-availability", {cache:false}).catch(() => null))?.unit01 === true)
+      FIXED_GRAMMAR_SERIES.set(MEDICAL_GRAMMAR_1000_KEY, [MEDICAL_GRAMMAR_1000_TITLE]);
     initGrammar2Form();
     await setMode(["word2", "grammar1", "grammar2"].includes(state.mode) ? state.mode : "word1");
     document.body.dataset.serviceReady = "true";

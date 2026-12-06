@@ -1,4 +1,4 @@
-import { GRAMMAR_1000_KEY, fixedGrammarUnitLabels } from "../../shared/print-grammar-j.mjs";
+import { usesGrammar1000Format, fixedGrammarUnitLabels } from "../../shared/print-grammar-j.mjs";
 
 // Browser session gating is applied by the parent /api/print router.
 const ordinarySeries = new Set(["random-review-basic", "random-review-advanced"]);
@@ -34,7 +34,7 @@ export async function readTextGrammarTest(env, seriesKey, number) {
      WHERE series_key = ? AND test_no = ? AND ready = 1
   `).bind(seriesKey, number).first();
   if (!test) return null;
-  const hasQuestionTypes = seriesKey === GRAMMAR_1000_KEY;
+  const hasQuestionTypes = usesGrammar1000Format(seriesKey);
   const withContext = contextualSeries.has(seriesKey) || hasQuestionTypes;
   const { results } = await env.DB.prepare(`
     SELECT s.position AS section_position, s.directions,
@@ -90,7 +90,7 @@ export async function readTextGrammarTest(env, seriesKey, number) {
     if (row.kind === "choice" && !row.answer_label && !withFormat) return null;
     if (withFormat && !row.source_label) return null;
     const inlineOrderBank = / +\/ +/.test(row.stem) ||
-      (seriesKey === GRAMMAR_1000_KEY && /①[\s\S]+②/.test(row.stem));
+      (usesGrammar1000Format(seriesKey) && /①[\s\S]+②/.test(row.stem));
     if (row.kind === "order" && options.length < 2 &&
         !(options.length === 0 && (contextualSeries.has(seriesKey) || withFormat) && inlineOrderBank)) return null;
     const optionsOnly = row.stem === "[[options-only]]";
