@@ -12,20 +12,37 @@ export const READING_MAX_BYTES = 180000;
 export const READING_TITLES_FILE = "works-reading1-titles-ja.json";
 export const READING_TITLES_MAX_BYTES = 20000;
 export const readingFilename = series => `works-reading1-${series}.json`;
+export const expositoryFilename = series => `works-reading1-${series}-expository.json`;
+const DOMAINS = new Set(["humanities", "natural", "social"]);
+
+export function selectReadingFile(files, series) {
+  const edition = files.filter(file => file.name === expositoryFilename(series));
+  const candidates = edition.length ? edition : files.filter(file => file.name === readingFilename(series));
+  if (candidates.length > 1) throw new Error("教材データが重複しています。");
+  return { file: candidates[0] ?? null, expository: edition.length > 0 };
+}
 const nonEmpty = (value, max) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
 const markers = text => Array.from(text.matchAll(/\[\[(\d+)\]\]/g), match => Number(match[1]));
 export const readingWordCount = text => text.match(/[A-Za-z0-9]+(?:['’–-][A-Za-z0-9]+)*/g)?.length ?? 0;
 
-export function validateReadingPacket(series, packet) {
+export function validateReadingPacket(series, packet, {requireExpository = false} = {}) {
   const rule = READING_SERIES.get(series);
   if (!rule || packet?.version !== 1 || packet.series !== series || !Array.isArray(packet.rounds) || packet.rounds.length !== 10) {
     throw new Error("長文Ⅰの教材データは、同じ教材の第1回から第10回まで必要です。");
   }
+  const domainCounts = new Map(Array.from(DOMAINS, field => [field, 0]));
+  const expository = packet.edition === "expository";
+  if (requireExpository && !expository) throw new Error("説明文版の教材データではありません。");
   for (const [i, round] of packet.rounds.entries()) {
     const fail = reason => { throw new Error(`第${i + 1}回：${reason}`); };
     if (round?.round !== i + 1 || !nonEmpty(round.title, 120) || !nonEmpty(round.passage, 6000) ||
         !nonEmpty(round.translation, 6000) || !Array.isArray(round.questions) || round.questions.length !== rule.count) {
       fail("本文・全訳・設問の構成が一致しません。");
+    }
+    if (expository) {
+      if (!DOMAINS.has(round.domain) || !nonEmpty(round.titleJa, 100) || !/[ぁ-龯]/u.test(round.titleJa))
+        fail("説明文の分野または邦題が登録されていません。");
+      domainCounts.set(round.domain, domainCounts.get(round.domain) + 1);
     }
     for (const [j, q] of round.questions.entries()) {
       if (!q || (!rule.cloze && !nonEmpty(q.stem, 300)) || !Array.isArray(q.options) || q.options.length !== 4 ||
@@ -45,6 +62,9 @@ export function validateReadingPacket(series, packet) {
     });
     const length = readingWordCount(completed);
     if (length < rule.min || length > rule.max) fail(`本文の語数（${length}語）が目安の範囲外です。`);
+  }
+  if (expository && ![...domainCounts.values()].every(n => n >= 3 && n <= 4)) {
+    throw new Error("説明文の3分野は各3〜4回が必要です。");
   }
   return packet;
 }
