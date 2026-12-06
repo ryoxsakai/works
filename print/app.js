@@ -509,6 +509,7 @@ const formatSection = (number) => String(number).padStart(2, "0");
 
 function wordSections(book) {
   if (!book?.min_no || !book.max_no) return [];
+  if (book.units?.length) return book.units.map(unit => unit.section_no);
   const first = Math.ceil(book.min_no / 100);
   const last = Math.ceil(book.max_no / 100);
   // 範囲のパラメーターはD1のクエリ上限まで。大きな教材は番号指定で扱う。
@@ -521,6 +522,10 @@ function showWordScope(book) {
     el.hidden = el.dataset.wordScope !== state.word1.scope;
   });
   els.wordForm.querySelector('[value="sections"]').disabled = wordSections(book).length === 0;
+  const label = book?.units?.length ? "Unit" : "セクション";
+  els.wordForm.querySelector("[data-section-scope-label]").textContent = `${label}選択`;
+  els.wordForm.querySelector("[data-section-legend-label]").textContent = label;
+  els.wordForm.querySelector("[data-section-split-label]").textContent = `${label}ごとに1セット`;
 }
 
 function applyWordScope(book, { reset = false } = {}) {
@@ -540,10 +545,11 @@ function applyWordScope(book, { reset = false } = {}) {
     ? sections.filter((no) => s.sections.includes(no))
     : sections;
   els.wordForm.querySelector(".section-checklist").innerHTML = sections.map((no) => {
-    const from = Math.max(book.min_no, (no - 1) * 100 + 1);
-    const to = Math.min(book.max_no, no * 100);
+    const unit = book.units?.find(unit => unit.section_no === no);
+    const from = unit?.first_no ?? Math.max(book.min_no, (no - 1) * 100 + 1);
+    const to = unit?.last_no ?? Math.min(book.max_no, no * 100);
     return `<label><input type="checkbox" name="sections" value="${no}" ${s.sections.includes(no) ? "checked" : ""} />
-      Section ${formatSection(no)} <small>No.${from}–${to}</small></label>`;
+      ${unit ? "Unit" : "Section"} ${formatSection(no)} <small>No.${from}–${to}</small></label>`;
   }).join("");
   writeForm(els.wordForm, s);
   showWordScope(book);
@@ -555,14 +561,14 @@ function saveWordScope() {
   s.scopes = { ...s.scopes, [s.book]: { scope: s.scope, sections: s.sections, from: s.from, to: s.to } };
 }
 
-function sectionLabel(sections) {
+function sectionLabel(sections, book) {
   const groups = [];
   for (const no of sections) {
     const group = groups.at(-1);
     if (group && no === group[1] + 1) group[1] = no;
     else groups.push([no, no]);
   }
-  return `Section ${groups.map(([first, last]) =>
+  return `${book.units?.length ? "Unit" : "Section"} ${groups.map(([first, last]) =>
     first === last ? formatSection(first) : `${formatSection(first)}–${formatSection(last)}`).join(", ")}`;
 }
 
@@ -577,7 +583,7 @@ async function renderWord(isCurrent) {
   const summary = els.wordForm.querySelector(".form-summary");
   if (bySections && s.sections.length === 0) {
     summary.textContent = "";
-    return renderEmpty("セクションを1つ以上選んでください。");
+    return renderEmpty(`${book.units?.length ? "Unit" : "セクション"}を1つ以上選んでください。`);
   }
   if (!bySections && from > to) {
     summary.textContent = "";
@@ -593,10 +599,14 @@ async function renderWord(isCurrent) {
   if (!isCurrent()) return;
   const n = clampInt(s.count, 1, WORD_MAX, 50);
   const split = bySections && s.setLayout === "split";
-  const rangeLabel = bySections ? sectionLabel(s.sections) : `No.${from}〜${to}`;
-  const groups = bySections ? s.sections.map(id => ({ id, label: sectionLabel([id]) })) : [];
+  const rangeLabel = bySections ? sectionLabel(s.sections, book) : `No.${from}〜${to}`;
+  const groups = bySections ? s.sections.map(id => ({ id, label: sectionLabel([id], book) })) : [];
   const sets = buildSampledSets(pool, {
-    groups, groupOf: row => Math.ceil(row.no / 100), split,
+    groups,
+    groupOf: row => book.units?.length
+      ? book.units.find(unit => row.no >= unit.first_no && row.no <= unit.last_no)?.section_no
+      : Math.ceil(row.no / 100),
+    split,
     label: rangeLabel, count: n, order: s.order, seed: s.seed,
   });
   const nonempty = split

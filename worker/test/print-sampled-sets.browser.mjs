@@ -35,12 +35,18 @@ try {
       export const isStandaloneHomeScreenApp=()=>false;
       export const watchAuth=({onSignedIn})=>onSignedIn({email:'teacher@example.invalid',picture:''});
     `});
-    if (url.pathname==="/api/print/word-books") return route.fulfill({json:[{id:1,name:"単語例",min_no:1,max_no:300}]});
+    if (url.pathname==="/api/print/word-books") return route.fulfill({json:[{id:1,name:"単語例",min_no:1,max_no:300},{id:2,name:"Unit付き教材",min_no:1,max_no:240,units:[{section_no:1,first_no:1,last_no:120},{section_no:2,first_no:121,last_no:240}]}]});
     if (url.pathname==="/api/print/word-books/1/entries") {
       assert.equal(url.searchParams.get("target"),"head");
       const sections = url.searchParams.get("sections")?.split(",").map(Number);
       const from = Number(url.searchParams.get("from")), to = Number(url.searchParams.get("to"));
       return route.fulfill({json:wordPool.filter(row=>sections ? sections.includes(Math.ceil(row.no/100)) : row.no>=from&&row.no<=to)});
+    }
+    if (url.pathname==="/api/print/word-books/2/entries") {
+      const sections = url.searchParams.get("sections")?.split(",").map(Number);
+      const from = Number(url.searchParams.get("from")), to = Number(url.searchParams.get("to"));
+      return route.fulfill({json:[1,100,120,121,200,240].filter(no=>sections ? sections.includes(Math.ceil(no/120)) : no>=from&&no<=to)
+        .map(no=>({no,sub_no:0,kind:"word",headword:`英語-${no}`,meaning:`意味-${no}`}))});
     }
     if (url.pathname==="/api/print/grammar-books") return route.fulfill({json:[{id:1,name:"文法例",units}]});
     if (url.pathname==="/api/print/grammar-questions") {
@@ -131,6 +137,25 @@ try {
   await expect(sheets.locator(".sf-name > b")).toHaveText("サンプル生徒");
   await expect(sheets.locator(".sheet-compact-name")).toHaveText("氏名：サンプル生徒");
   await expect(sheets).toHaveCount(2);
+
+  await expect(word.locator('[name="book"] option').last()).toContainText("Unit付き教材");
+  await word.locator('[name="book"]').selectOption("2");
+  await word.getByRole("radio",{name:"Unit選択",exact:true}).check();
+  await expect(word.getByRole("checkbox",{name:"Unit 01 No.1–120"})).toBeChecked();
+  await expect(word.getByRole("checkbox",{name:"Unit 02 No.121–240"})).toBeChecked();
+  await word.getByRole("radio",{name:"Unitごとに1セット"}).check();
+  await expect(meta).toHaveText("A4縦・2セット・計6問（問題＋解答）");
+  const unitPages = await words();
+  assert.deepEqual([...unitPages[0].prompts].sort(), ["意味-1","意味-100","意味-120"]);
+  assert.deepEqual([...unitPages[1].prompts].sort(), ["意味-121","意味-200","意味-240"]);
+  await word.getByRole("radio",{name:"番号で範囲指定"}).check();
+  await word.locator('[name="from"]').fill("120");
+  await word.locator('[name="to"]').fill("121");
+  await expect(meta).toHaveText("A4縦・2問（問題＋解答）");
+  await page.reload();
+  await expect(word.locator('[name="book"]')).toHaveValue("2");
+  await expect(word.locator('[name="from"]')).toHaveValue("120");
+  await expect(word.locator('[name="to"]')).toHaveValue("121");
 
   await service.getByRole("button",{name:"文法Ⅰ",exact:true}).click();
   await grammar.locator('[name="count"]').fill("3");
