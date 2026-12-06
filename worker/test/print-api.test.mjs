@@ -10,6 +10,7 @@ import worker from '../src/index.js';
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
 const origin = 'https://example.invalid';
 const sql = read('../migrations/0002_test_print.sql');
+const wordSectionsSql = read('../migrations/word-book-sections.sql');
 const seed = read('../seed/print_dummy.sql');
 const fixedSql = read('../migrations/0003_fixed_grammar_tests.sql');
 const namesSql = read('../migrations/0004_print_target_names.sql');
@@ -66,6 +67,7 @@ test('Worker API uses the browser session, exposes only GET, and reads the inten
   assert.equal(unready.status,503);
   assert.doesNotMatch(JSON.stringify(await unready.json()),/no such table/i);
   db.exec(sql);
+  db.exec(wordSectionsSql);
   db.exec(seed);
   const words = await request('word-books');
   assert.equal(words.headers.get('Cache-Control'),'private, no-store');
@@ -87,6 +89,7 @@ test('Worker API uses the browser session, exposes only GET, and reads the inten
 test('word Sections follow the original book number; disjoint selection includes derivatives and not intervening numbers', async () => {
   const {db,request} = fixture();
   db.exec(sql);
+  db.exec(wordSectionsSql);
   db.exec(`INSERT INTO word_books (id, name) VALUES (5, 'Target 1900');
     INSERT INTO word_entries (book_id, no, sub_no, headword, meaning) VALUES
     (5,100,0,'w100','m'),(5,100,1,'d100','m'),(5,101,0,'w101','m'),(5,1800,0,'w1800','m'),
