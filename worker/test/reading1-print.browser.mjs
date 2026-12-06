@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 import { createFixture } from './next-lesson-fixture.mjs';
-import { READING_FOLDER, READING_SERIES, READING_TITLES_FILE, attachReadingTitles, expositoryFilename, readingFilename, selectReadingFile, validateReadingPacket } from '../../print/reading1.mjs';
+import { READING_FOLDER, READING_SERIES, READING_TITLES_FILE, attachReadingTitles, expositoryFilename, readingFilename, selectReadingFile, spaceReadingSentences, validateReadingPacket } from '../../print/reading1.mjs';
+
+assert.equal(spaceReadingSentences('Dr. Lee waited 3.5 seconds. “Done!” The experiment ended.'),
+  'Dr. Lee waited 3.5 seconds.\u00a0 “Done!”\u00a0 The experiment ended.');
+assert.equal(spaceReadingSentences('Here is [[1]]. [[2]], it works.'),
+  'Here is [[1]].\u00a0 [[2]], it works.');
+assert.equal(spaceReadingSentences('One sentence only.'), 'One sentence only.');
 
 const makeRound = (round, cloze) => {
   const sentences = Array.from({length:cloze ? 25 : 50}, () => 'The team recorded the changes carefully before publishing its report.').join(' ');
@@ -141,6 +147,7 @@ try {
           const s=getComputedStyle(p);
           return s.textAlign==='justify' && s.textAlignLast==='left' && parseFloat(s.textIndent)>0;
         })));
+        assert.ok(await questionSheets.locator('.reading-passage').evaluateAll(rows=>rows.some(p=>p.textContent.includes('\u00a0 '))));
         assert.ok(await answerSheets.locator('.reading-translation').evaluateAll(rows=>rows.every(p=>parseFloat(getComputedStyle(p).textIndent)>0)));
         if(series.endsWith('cloze')) {
           await expect(questionSheets.locator('.reading-blank').first()).toHaveText('1');
