@@ -912,6 +912,10 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.reading-options-paired {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: .55mm;
+}
 .reading-key { margin-bottom: 0.7mm; }
 .reading-rationale { margin: 1mm 0 0; }
 .sheet-a3 .reading-column { line-height: 1.52; }
