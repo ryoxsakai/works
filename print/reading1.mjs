@@ -143,7 +143,7 @@ export function readingBlocks(round, rule, { showTitle, isAnswer }) {
       const word = el("span", "", q.options[q.answer]);
       word.lang = "en";
       key.append(el("strong", "", `正答 ${label(q.answer)}`), " ", word);
-      questionText.append(key, choiceRows(q.meanings, "ja"));
+      questionText.append(key, choiceRows(q.meanings, "ja", rule.cloze));
       const grounds = el("p", "reading-rationale");
       grounds.append(el("strong", "", "根拠"), "　", q.rationale);
       questionText.append(grounds);
