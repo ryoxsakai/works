@@ -90,7 +90,7 @@ const el = (tag, cls, text) => {
   return result;
 };
 const paragraphBlocks = text => text.trim().split(/\n\s*\n/);
-const label = index => `(${"abcd"[index]})`;
+const label = index => "ⓐⓑⓒⓓ"[index];
 
 function passageBlock(text, cloze, translated = false) {
   const p = el("p", translated ? "reading-translation" : "reading-passage");
@@ -121,8 +121,8 @@ export function readingBlocks(round, rule, { showTitle, isAnswer }) {
   const blocks = [];
   if (!isAnswer) {
     blocks.push(el("p", "reading-instructions", rule.cloze
-      ? "次の英文を読み、空所 (1)〜(5) に入る最も適切なものを (a)〜(d) から1つずつ選びなさい。"
-      : "次の英文を読み、各設問に対する最も適切な答えを (a)〜(d) から1つずつ選びなさい。"));
+      ? "次の英文を読み、空所 (1)〜(5) に入る最も適切なものを ⓐ〜ⓓ から1つずつ選びなさい。"
+      : "次の英文を読み、各設問に対する最も適切な答えを ⓐ〜ⓓ から1つずつ選びなさい。"));
   }
   const printedTitle = isAnswer ? round.titleJa : round.title;
   const heading = showTitle && printedTitle ? el("h2", "reading-title", printedTitle) : null;

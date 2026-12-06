@@ -1,4 +1,4 @@
-import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES } from "./reading1.mjs?v=4";
+import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES } from "./reading1.mjs?v=5";
 import { buildSampledSets, grammarUnitBatches } from "./sampled-sets.mjs?v=1";
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
@@ -1228,6 +1228,18 @@ function paginateReading(round, { series, paper, orientation, showTitle }, isAns
   for (const block of readingBlocks(round, rule, { showTitle, isAnswer })) {
     const hadContent = col.childElementCount > 0;
     col.append(block);
+    // Measure against the final paper column, not the scaled preview viewport.
+    const grid = block.querySelector('.reading-options-across[lang="en"]');
+    if (grid) {
+      const wraps = [...grid.children].some(option => {
+        const text = option.lastElementChild;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const lines = [...range.getClientRects()];
+        return lines.length > 1 || text.scrollWidth > text.clientWidth + 1;
+      });
+      grid.classList.toggle("reading-options-paired", wraps);
+    }
     if (col.scrollHeight > col.clientHeight + 1 && hadContent) {
       block.remove();
       col = newColumn();

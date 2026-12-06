@@ -13,7 +13,7 @@ const makeRound = (round, cloze) => {
     translation:Array(cloze?4:7).fill('調査チームは報告書を公開する前に、変化を慎重に記録した。'.repeat(8)).join('\n\n'),
     questions:Array.from({length:5},(_,i)=>({
       stem:`What can be inferred from the report in paragraph ${i+1}?`,
-      options:cloze?['carefully','quietly','briefly','anyway']:['It was checked before the researchers decided to share the results.','It was reviewed only after a company published a competing report.','It was delayed when the team found a major problem.','It was written with no reference to the original observations.'],
+      options:cloze?['carefully','quietly','briefly',i===1?'in spite of the considerable disagreement among the participants and their advisers':'anyway']:['It was checked before the researchers decided to share the results.','It was reviewed only after a company published a competing report.','It was delayed when the team found a major problem.','It was written with no reference to the original observations.'],
       meanings:['正しい選択肢','誤答A','誤答B','誤答C'], answer:0,
       rationale:'「資料の公開前に調査チームが記録を取った」という英文の順序が正答の根拠となる。',
     })),
@@ -150,9 +150,20 @@ try {
             await expect(groups).toHaveCount(READING_SERIES.get(series).count*10);
             assert.ok(await groups.evaluateAll(rows=>rows.every(g=>{
               const placements=[...g.children].map(c=>c.getBoundingClientRect());
-              return placements.length===4 && placements.every((p,i)=>p.top===placements[0].top && (!i || p.left>placements[i-1].left));
+              const labelTexts=[...g.children].map(c=>c.firstChild.textContent);
+              if (labelTexts.join('')!=='ⓐⓑⓒⓓ' || placements.length!==4) return false;
+              if(g.matches('.reading-options-paired')) {
+                const [a,b,c,d]=placements;
+                return g.lang==='en' && a.top===b.top && c.top===d.top && c.top>a.top && a.left===c.left && b.left===d.left && b.left>a.left;
+              }
+              return placements.every((p,i)=>p.top===placements[0].top && (!i || p.left>placements[i-1].left));
             })));
           }
+          if (!realDir && series==='high-cloze') {
+            await expect(questionSheets.locator('.reading-options-paired')).toHaveCount(10);
+            await expect(questionSheets.locator('.reading-options-across:not(.reading-options-paired)')).toHaveCount(40);
+          }
+          assert.ok(await questionSheets.locator('.reading-option > :last-child').evaluateAll(choices=>choices.every(c=>c.scrollWidth<=c.clientWidth+1)));
           await expect(answerSheets.locator('.reading-option > :last-child')).toHaveText(packet.rounds.flatMap(r=>r.questions.flatMap(q=>q.meanings)));
         } else {
           for (const sheets of [questionSheets, answerSheets])
