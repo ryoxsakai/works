@@ -1,5 +1,7 @@
 import { MEDICAL_GRAMMAR_1000_KEY as KEY, MEDICAL_GRAMMAR_1000_TITLE as TITLE } from "../../shared/print-grammar-j.mjs";
 
+import { readTextGrammarTest, prefixProblemTranslation } from "./print-fixed-grammar.js";
+
 export const MEDICAL_BYTES = 65536;
 const TTL = 10 * 60_000;
 const labels = ["Grammar Review", "Vocabulary Review", "Exercise 1", "Exercise 2"];
@@ -99,18 +101,41 @@ const receipt = (db, challenge, digest) => sql(db,`SELECT created_at AS createdA
   WHERE challenge=? AND digest=?`,challenge,digest).first().catch(()=>null);
 const target = "(SELECT id FROM fixed_grammar_tests WHERE series_key=? AND test_no=1)";
 const result = (r, replayed) => ({series:KEY,unit:"01",count:50,importedAt:r.createdAt,replayed});
+function decodePacket(bytes) {
+  try { return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)); }
+  catch { throw fail(400,"invalid_medical_unit01"); }
+}
+async function confirmMedicalReadback(db, packet) {
+  const visible=await readTextGrammarTest({DB:db},KEY,1);
+  if(!visible || visible.test !== "01" || visible.title !== TITLE || visible.count !== 50 ||
+      visible.sections.length !== packet.sections.length) throw fail(503,"unit_readback_mismatch");
+  const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  for (const [i,source] of packet.sections.entries()) {
+    const seen=visible.sections[i];
+    if(seen.position!==source.position || seen.label!==source.label || seen.directions!==source.directions ||
+        !eq(seen.sharedOptions??[],source.sharedOptions??[]) || seen.sharedOptionsPlacement!==source.sharedOptionsPlacement ||
+        seen.questions.length!==source.questions.length) throw fail(503,"unit_readback_mismatch");
+    for (const [j,q] of source.questions.entries()) {
+      const observed=seen.questions[j];
+      if(observed.no!==q.no || observed.sourceLabel!==q.sourceLabel || observed.kind!==q.kind ||
+          observed.stem!==q.stem || !eq(observed.options,q.options) ||
+          !eq(observed.optionLabels??[],q.optionLabels??[]) || observed.questionType!==q.questionType ||
+          observed.answerLabel!==q.answerLabel || observed.answer!==q.answer ||
+          observed.explanation!==prefixProblemTranslation(q.explanation,q.translation)) throw fail(503,"unit_readback_mismatch");
+    }
+  }
+}
+
 
 export async function importMedicalUnit01(db, bytes, challenge, now=Date.now()) {
   if (!base64digest.test(challenge ?? "")) throw fail(403,"approval_required");
   if (!(bytes instanceof Uint8Array) || bytes.byteLength > MEDICAL_BYTES) throw fail(413,"unit_too_large");
   const digest=await medicalDigest(bytes);
   const before=await receipt(db,challenge,digest);
-  if(before) return result(before,true);
+  if(before) { await confirmMedicalReadback(db,decodePacket(bytes)); return result(before,true); }
   const approved=await sql(db,"SELECT expires_at FROM print_medical01_approvals WHERE challenge=? AND digest=? AND expires_at>?",challenge,digest,now).first().catch(()=>null);
   if(!approved)throw fail(403,"approval_required");
-  let payload;
-  try { payload=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)); }
-  catch { throw fail(400,"invalid_medical_unit01"); }
+  const payload=decodePacket(bytes);
   const {sections,questions}=validateMedicalUnit01(payload);
   const sectionJson=JSON.stringify(sections), questionJson=JSON.stringify(questions);
   // A NOT NULL constraint makes an invalid or concurrently consumed approval
@@ -146,12 +171,11 @@ export async function importMedicalUnit01(db, bytes, challenge, now=Date.now()) 
   try { await db.batch(statements); }
   catch {
     const repeat=await receipt(db,challenge,digest);
-    if(repeat)return result(repeat,true);
+    if(repeat){await confirmMedicalReadback(db,payload);return result(repeat,true);}
     throw fail(409,"unit_not_imported");
   }
   const after=await receipt(db,challenge,digest);
   if(!after)throw fail(503,"check_before_retry");
-  const ready=await sql(db,"SELECT ready FROM fixed_grammar_tests WHERE series_key=? AND test_no=1",KEY).first();
-  if(ready?.ready!==1)throw fail(503,"unit_not_published");
+  await confirmMedicalReadback(db,payload);
   return result(after,false);
 }
