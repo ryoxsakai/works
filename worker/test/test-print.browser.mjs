@@ -586,3 +586,5 @@ try {
   await fixture.close();
 }
 console.log('Test print: shared mobile masthead, root restore, stale print prevention, A3/A4 portrait/landscape, signatures and grammar pagination passed.');
+
+await import("./reading1-print.browser.mjs");

@@ -1,3 +1,4 @@
+import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, readingFilename, readingBlocks, validateReadingPacket } from "./reading1.mjs?v=1";
 import { buildSampledSets, grammarUnitBatches } from "./sampled-sets.mjs?v=1";
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
@@ -46,6 +47,7 @@ const els = {
   word2Form: document.querySelector('[data-mode-panel="word2"]'),
   grammarForm: document.querySelector('[data-mode-panel="grammar1"]'),
   grammar2Form: document.querySelector('[data-mode-panel="grammar2"]'),
+  readingForm: document.querySelector('[data-mode-panel="reading1"]'),
   preview: document.querySelector("#preview"),
   previewMeta: document.querySelector("#preview-meta"),
   editSheetText: document.querySelector("#edit-sheet-text"),
@@ -67,6 +69,7 @@ function loadState() {
     word2: { book: "target-head", selections: {}, withAnswer: true },
     grammar1: { seed: newSeed(), book: "", units: null, count: 20, setLayout: "combined", order: "seq", paper: "A4", withAnswer: true },
     grammar2: { series: DEFAULT_GRAMMAR_SERIES, selections: {}, paper: "A4", withAnswer: true },
+    reading1: { series: "high-cloze", selections: {}, paper: "A4", withAnswer: true, showTitle: true },
   };
   try {
     const saved = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
@@ -80,6 +83,7 @@ function loadState() {
       word2: { ...defaults.word2, ...saved.word2 },
       grammar1: { ...defaults.grammar1, seed: saved.seed ?? defaults.grammar1.seed, ...saved.grammar1 },
       grammar2: { ...defaults.grammar2, ...saved.grammar2 },
+      reading1: { ...defaults.reading1, ...saved.reading1 },
     };
   } catch {
     return defaults;
@@ -1158,6 +1162,103 @@ async function renderGrammar2(isCurrent) {
   els.editSheetText.disabled = false;
 }
 
+// Workbook contents live in the authenticated Works materials library, not Pages.
+const READING_ROUNDS = new Map(FIXED_TESTS.map(id => [id, `第${Number(id)}回`]));
+
+function initReadingForm() {
+  const s = state.reading1;
+  if (!READING_SERIES.has(s.series)) s.series = "high-cloze";
+  if (s.paper !== "A3") s.paper = "A4";
+  els.readingForm.elements.series.replaceChildren(...Array.from(READING_SERIES, ([key, v]) =>
+    new Option(v.label, key)));
+  writeForm(els.readingForm, s);
+  refreshReadingChecklist();
+}
+
+function refreshReadingChecklist() {
+  const s = state.reading1;
+  renderFixedChecklist(els.readingForm, s, s.series, READING_ROUNDS);
+}
+
+async function loadReadingPacket(series) {
+  const endpoint = "/material-library";
+  const folders = await apiGet(endpoint + "/folders", { cache: false });
+  const matches = folders.filter(folder => folder.parent_id == null && folder.name === READING_FOLDER);
+  if (matches.length > 1) throw new Error("長文Ⅰデータのフォルダが重複しています。");
+  if (!matches.length) return null;
+  const files = await apiGet(endpoint + "/files?folder_id=" + encodeURIComponent(matches[0].id), { cache: false });
+  const entries = files.filter(file => file.name === readingFilename(series));
+  if (entries.length > 1) throw new Error("教材データが重複しています。");
+  if (!entries.length) return null;
+  const file = entries[0];
+  if (file.size < 1 || file.size > READING_MAX_BYTES) throw new Error("教材データのサイズが不正です。");
+  const packet = await apiGet(endpoint + "/files/" + encodeURIComponent(file.id) + "/download", { cache: false });
+  return validateReadingPacket(series, packet);
+}
+
+function paginateReading(round, { series, paper, orientation, showTitle }, isAnswer) {
+  const rule = READING_SERIES.get(series);
+  const title = rule.label;
+  const subtitle = `第${round.round}回`;
+  const sheetText = getSheetText(["reading1", series, round.round], title);
+  let columns = [];
+  let columnIndex = 0;
+  let pages = 0;
+  function newColumn() {
+    if (columnIndex >= columns.length) {
+      const { sheet, body } = makeSheet(orientation, paper);
+      sheet.classList.add("sheet-reading");
+      sheet.dataset.readingRound = round.round;
+      sheet.dataset.readingAnswer = String(isAnswer);
+      body.classList.add("fixed-columns");
+      columns = Array.from({ length: paper === "A3" ? 2 : 1 }, () => h("div", "fixed-column reading-column"));
+      body.append(...columns);
+      sheet.append(sheetHeader({ title, subtitle, total: round.questions.length, isAnswer, continued: pages > 0, sheetText }), body);
+      mountSheet(sheet);
+      pages++;
+      columnIndex = 0;
+    }
+    return columns[columnIndex++];
+  }
+  let col = newColumn();
+  for (const block of readingBlocks(round, rule, { showTitle, isAnswer })) {
+    const hadContent = col.childElementCount > 0;
+    col.append(block);
+    if (col.scrollHeight > col.clientHeight + 1 && hadContent) {
+      block.remove();
+      col = newColumn();
+      col.append(block);
+    }
+    if (col.scrollHeight > col.clientHeight + 1) throw new Error(`第${round.round}回の内容が用紙に収まりません。`);
+  }
+}
+
+async function renderReading(isCurrent) {
+  const s = state.reading1;
+  const { series, paper, withAnswer, showTitle } = s;
+  const ids = selectedFixedIds(s, series, READING_ROUNDS);
+  if (!ids.length) return renderEmpty("印刷する回を1つ以上選んでください。");
+  renderEmpty("教材を読み込んでいます…");
+  const packet = await loadReadingPacket(series);
+  if (!isCurrent()) return;
+  if (!packet) return renderEmpty("この教材は準備中です。");
+  const orientation = paper === "A3" ? "landscape" : "portrait";
+  // Wait for the printable web font before measuring. Token prevents stale pagination.
+  await document.fonts?.ready;
+  if (!isCurrent()) return;
+  setPageOrientation(orientation, paper);
+  els.preview.replaceChildren();
+  for (const isAnswer of withAnswer ? [false, true] : [false]) {
+    for (const id of ids) paginateReading(packet.rounds[Number(id) - 1], { series, paper, orientation, showTitle }, isAnswer);
+  }
+  fitSheetText();
+  fitPreview();
+  const count = READING_SERIES.get(series).count * ids.length;
+  els.previewMeta.textContent = `${paper}${paper === "A3" ? "横" : "縦"}・${fixedSetCountLabel(ids, count, "問")}（${withAnswer ? "問題＋解答・解説" : "問題のみ"}）`;
+  els.printBtn.disabled = false;
+  els.editSheetText.disabled = false;
+}
+
 // --- フォームと状態の同期 ---
 
 function writeForm(form, s) {
@@ -1247,6 +1348,7 @@ async function render() {
     else if (state.mode === "word2") await renderWord2(isCurrent);
     else if (state.mode === "grammar1") await renderGrammar(isCurrent);
     else if (state.mode === "grammar2") await renderGrammar2(isCurrent);
+    else if (state.mode === "reading1") await renderReading(isCurrent);
   } catch (err) {
     if (token === renderToken) {
       showError(err);
@@ -1335,6 +1437,7 @@ els.grammarForm.querySelector("[data-units-toggle]").addEventListener("click", (
 for (const [form, settings, key, refresh] of [
   [els.word2Form, state.word2, "book", initWord2Form],
   [els.grammar2Form, state.grammar2, "series", refreshFixedTestPicker],
+  [els.readingForm, state.reading1, "series", refreshReadingChecklist],
 ]) {
   form.addEventListener("input", (event) => {
     readForm(form, settings);
@@ -1432,7 +1535,8 @@ watchAuth({
     if (medicalReady.size)
       FIXED_GRAMMAR_SERIES.set(MEDICAL_GRAMMAR_1000_KEY, [MEDICAL_GRAMMAR_1000_TITLE]);
     initGrammar2Form();
-    await setMode(["word2", "grammar1", "grammar2"].includes(state.mode) ? state.mode : "word1");
+    initReadingForm();
+    await setMode(["word2", "grammar1", "grammar2", "reading1"].includes(state.mode) ? state.mode : "word1");
     document.body.dataset.serviceReady = "true";
   },
   onSignedOut: (message) => {
