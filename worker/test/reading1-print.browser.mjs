@@ -145,11 +145,19 @@ try {
         if(series.endsWith('cloze')) {
           await expect(questionSheets.locator('.reading-blank').first()).toHaveText('1');
           assert.ok(await questionSheets.locator('.reading-blank').evaluateAll(blanks=>blanks.every(b=>parseFloat(getComputedStyle(b).borderInlineStartWidth)>0)));
-          assert.ok(await questionSheets.locator('.reading-options-across').evaluateAll(groups=>groups.every(g=>{
-            const placements=[...g.children].map(c=>c.getBoundingClientRect());
-            return placements.length===4 && placements.every((p,i)=>p.top===placements[0].top && (!i || p.left>placements[i-1].left));
-          })));
-        } else await expect(questionSheets.locator('.reading-options-across')).toHaveCount(0);
+          for (const [sheets, lang] of [[questionSheets, 'en'], [answerSheets, 'ja']]) {
+            const groups = sheets.locator(`.reading-options-across[lang="${lang}"]`);
+            await expect(groups).toHaveCount(READING_SERIES.get(series).count*10);
+            assert.ok(await groups.evaluateAll(rows=>rows.every(g=>{
+              const placements=[...g.children].map(c=>c.getBoundingClientRect());
+              return placements.length===4 && placements.every((p,i)=>p.top===placements[0].top && (!i || p.left>placements[i-1].left));
+            })));
+          }
+          await expect(answerSheets.locator('.reading-option > :last-child')).toHaveText(packet.rounds.flatMap(r=>r.questions.flatMap(q=>q.meanings)));
+        } else {
+          for (const sheets of [questionSheets, answerSheets])
+            await expect(sheets.locator('.reading-options-across')).toHaveCount(0);
+        }
         assert.ok((await service.locator('#page-size-style').textContent()).includes(size==='A3'?'A3 landscape':'A4 portrait'));
         const info=await service.locator('#preview .sheet-reading').evaluateAll(els=>els.map(sheet=>({
           round:Number(sheet.dataset.readingRound),key:sheet.dataset.readingAnswer==='true',
