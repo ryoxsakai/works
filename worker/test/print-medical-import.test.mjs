@@ -196,3 +196,17 @@ test("series approval browser form distinguishes one grant for new units and a r
   assert.equal((await go(origin,"revoke")).status,200);
   assert.ok(e.DB.sql.prepare("SELECT revoked_at FROM print_medical_series_grants WHERE id=?").get(h).revoked_at);
 });
+
+
+test("medical editions with one Exercise preserve their 30/10/10 layout",async()=>{
+  const db=database(),c=nonce(),now=Date.now();
+  for(let unit=1;unit<=4;unit++) db.sql.prepare("INSERT INTO fixed_grammar_tests(series_key,series_title,test_no,expected_questions,ready) VALUES(?,?,?,?,?)")
+    .run(key,"医学部の英文法・語法1000",unit,50,1);
+  await recordMedicalSeriesApproval(db,c,now);
+  await assert.rejects(importMedicalSeriesUnit(db,encode(nextPacket(5)),c,now+1),/invalid_medical_unit01/);
+  const p=nextPacket(5), tail=p.sections.pop();
+  p.sections[2]={position:3,label:"Exercise",directions:"Synthetic exercise",questions:[...p.sections[2].questions,...tail.questions]};
+  assert.equal((await importMedicalSeriesUnit(db,encode(p),c,now+2)).unit,"05");
+  const out=await readTextGrammarTest({DB:db},key,5);
+  assert.deepEqual(out.sections.map(s=>[s.label,s.questions.length]),[["Grammar Review",30],["Vocabulary Review",10],["Exercise",10]]);
+});

@@ -6,6 +6,7 @@ export const MEDICAL_BYTES = 65536;
 const TTL = 10 * 60_000;
 const labels = ["Grammar Review", "Vocabulary Review", "Exercise 1", "Exercise 2"];
 const sizes = [30, 10, 5, 5];
+const singleExerciseUnits = new Set([5,6,14,18,19,20]);
 const base64digest = /^[A-Za-z0-9_-]{43}$/;
 const hexDigest = /^[a-f0-9]{64}$/;
 const fail = (status, code) => Object.assign(new Error(code), {status, code});
@@ -53,14 +54,17 @@ export function validateMedicalUnit01(x) { return validateMedicalUnit(x, 1); }
 function validateMedicalUnit(x, unit) {
   const invalid = () => { throw fail(400, "invalid_medical_unit01"); };
   const unitLabel=String(unit).padStart(2,"0");
+  const single=singleExerciseUnits.has(unit);
+  const expectedLabels=single?[...labels.slice(0,2),"Exercise"]:labels;
+  const expectedSizes=single?[30,10,10]:sizes;
   if (!obj(x, ["version","title","test","unitTitle","count","sections"]) ||
       x.version !== 2 || x.title !== TITLE || x.test !== unitLabel || x.unitTitle !== "Unit "+unitLabel || x.count !== 50 ||
-      !Array.isArray(x.sections) || x.sections.length !== sizes.length) invalid();
+      !Array.isArray(x.sections) || x.sections.length !== expectedSizes.length) invalid();
   const sections = [], questions = [];
   for (const [i,s] of x.sections.entries()) {
     if (!obj(s, ["position","label","directions","questions","sharedOptions","sharedOptionsPlacement"]) ||
-        s.position !== i+1 || s.label !== labels[i] || !str(s.directions) ||
-        !Array.isArray(s.questions) || s.questions.length !== sizes[i]) invalid();
+        s.position !== i+1 || s.label !== expectedLabels[i] || !str(s.directions) ||
+        !Array.isArray(s.questions) || s.questions.length !== expectedSizes[i]) invalid();
     if (unit===1 && (i === 2 ? !list(s.sharedOptions,10,500) || !s.sharedOptions.length || s.sharedOptionsPlacement !== "after" :
                   s.sharedOptions != null || s.sharedOptionsPlacement != null)) invalid();
     if (unit>1 && (s.sharedOptions == null ? s.sharedOptionsPlacement != null :
