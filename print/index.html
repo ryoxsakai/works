@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&amp;display=swap" />
   <link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-9396673" />
   <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
-  <link rel="stylesheet" href="/print/print.css?v=medical-figure-sources-1" />
+  <link rel="stylesheet" href="/print/print.css?v=reading1-layout-1" />
   <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
   <style id="page-size-style">@page { size: A4 portrait; margin: 0; }</style>
 </head>
@@ -43,6 +43,7 @@
         <button type="button" class="page-tab-btn" data-mode="word2" aria-pressed="false">単語Ⅱ</button>
         <button type="button" class="page-tab-btn" data-mode="grammar1" aria-pressed="false">文法Ⅰ</button>
         <button type="button" class="page-tab-btn" data-mode="grammar2" aria-pressed="false">文法Ⅱ</button>
+        <button type="button" class="page-tab-btn" data-mode="reading1" aria-pressed="false">長文Ⅰ</button>
       </div>
 
       <!-- 出題入力欄: 単語Ⅰ -->
@@ -175,6 +176,22 @@
         <p id="grammar2-series-hint" class="hint form-summary">テスト・単元を1つ以上選ぶと、元の大問構成と順番のまままとめて印刷できます。</p>
       </form>
 
+      <form class="print-form" data-mode-panel="reading1" autocomplete="off" hidden>
+        <div class="form-grid">
+          <label class="field field-wide"><span>教材</span><select name="series"></select></label>
+          <label class="field"><span>用紙</span><select name="paper"><option value="A4">A4縦</option><option value="A3">A3横</option></select></label>
+          <div class="field field-actions">
+            <label class="print-answer-toggle"><input type="checkbox" name="showTitle" checked /> 英文タイトルを印刷</label>
+            <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答・解説も印刷</label>
+          </div>
+          <fieldset class="field field-full">
+            <legend>テスト <button type="button" class="works-heading-action" data-fixed-toggle>すべて選択／解除</button></legend>
+            <div class="unit-checklist fixed-test-checklist" data-fixed-choices></div>
+          </fieldset>
+        </div>
+        <p class="hint form-summary">複数回をまとめて印刷できます。解答用紙には全訳と、選択肢の意味・正答の根拠を収録します。</p>
+      </form>
+
       <!-- 印刷プレビュー -->
       <div class="preview-panel">
         <div class="panel-header">
@@ -206,6 +223,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=medical-figure-sources-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=reading1-layout-1"></script>
 </body>
 </html>

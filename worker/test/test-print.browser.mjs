@@ -562,7 +562,7 @@ try {
         const label=getComputedStyle(e), box=getComputedStyle(e.querySelector('input'));
         return [label.gap,label.margin,label.minHeight,label.fontSize,box.inlineSize,box.blockSize,box.margin];
       }));
-      assert.equal(checkboxMetrics.length,4);
+      assert.equal(checkboxMetrics.length,6);
       assert.ok(checkboxMetrics.every(x=>JSON.stringify(x)===JSON.stringify(checkboxMetrics[0])));
       await page.reload();
       await expect(frames.locator('.sheet-edit-title')).toHaveText(Array(4).fill('鉄壁'));
@@ -586,3 +586,5 @@ try {
   await fixture.close();
 }
 console.log('Test print: shared mobile masthead, root restore, stale print prevention, A3/A4 portrait/landscape, signatures and grammar pagination passed.');
+
+await import("./reading1-print.browser.mjs");

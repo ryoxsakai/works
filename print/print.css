@@ -18,6 +18,7 @@
 }
 @media screen and (max-width: 730px) {
   .test-print-page .print-form :is(select, input[type="number"]) { font-size: 16px; }
+  .test-print-page .print-mode-tabs .page-tab-btn { flex: 1 1 0; padding-inline: .25rem; }
 }
 
 
@@ -858,3 +859,22 @@
 .w2-choice-gloss { display: flex; align-items: baseline; gap: 0.55mm; min-width: 0; }
 .w2-choice-gloss-label { flex: 0 0 1.55em; white-space: nowrap; }
 .w2-choice-gloss-text { flex: 1 1 0; overflow-wrap: anywhere; min-width: 0; }
+
+/* 長文Ⅰ: existing sheet geometry, independent passage/answer typography. */
+.reading-column { font-size: 10pt; line-height: 1.43; }
+.reading-instructions { margin: 0 0 3mm; font-size: 9pt; }
+.reading-title { font-size: 12.5pt; line-height: 1.2; text-align: center; margin: 0 0 3mm; }
+.reading-passage, .reading-translation { margin: 0 0 2.2mm; overflow-wrap: break-word; }
+.reading-passage { font-family: Georgia, "Times New Roman", serif; font-size: 11.5pt; }
+.reading-blank { display: inline-block; min-width: 11mm; text-align: center; color: var(--ink); }
+.reading-section-heading { margin: 0 0 1.3mm; font-size: 10pt; }
+.reading-explanations-title { margin-top: 2.2mm; }
+.reading-question { display: grid; grid-template-columns: 8mm minmax(0, 1fr); padding: 2mm 0; border-top: 1px solid var(--rule, #ddd); }
+.reading-number, .reading-stem { font-weight: 700; }
+.reading-stem { margin: 0 0 0.7mm; }
+.reading-option { display: grid; grid-template-columns: 6mm minmax(0, 1fr); }
+.reading-option + .reading-option { margin-top: 0.35mm; }
+.reading-key { margin-bottom: 0.7mm; }
+.reading-rationale { margin: 1mm 0 0; }
+.sheet-a3 .reading-column { line-height: 1.52; }
+.sheet-a3 .reading-question { padding-block: 2.4mm; }

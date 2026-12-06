@@ -1,0 +1,129 @@
+export const READING_SERIES = new Map([
+  ["high-cloze", {label:"High空所補充", count:5, min:235, max:265, cloze:true}],
+  ["high-match", {label:"High内容一致", count:5, min:470, max:530}],
+  ["standard-cloze", {label:"Standard空所補充", count:5, min:235, max:265, cloze:true}],
+  ["standard-match", {label:"Standard内容一致", count:5, min:375, max:425}],
+  ["basic-cloze", {label:"Basic空所補充", count:5, min:235, max:265, cloze:true}],
+  ["basic-match", {label:"Basic内容一致", count:4, min:280, max:320}],
+]);
+
+export const READING_FOLDER = "テスト印刷・長文Ⅰデータ";
+export const READING_MAX_BYTES = 180000;
+export const readingFilename = series => `works-reading1-${series}.json`;
+const nonEmpty = (value, max) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
+const markers = text => Array.from(text.matchAll(/\[\[(\d+)\]\]/g), match => Number(match[1]));
+export const readingWordCount = text => text.match(/[A-Za-z0-9]+(?:['’–-][A-Za-z0-9]+)*/g)?.length ?? 0;
+
+export function validateReadingPacket(series, packet) {
+  const rule = READING_SERIES.get(series);
+  if (!rule || packet?.version !== 1 || packet.series !== series || !Array.isArray(packet.rounds) || packet.rounds.length !== 10) {
+    throw new Error("長文Ⅰの教材データは、同じ教材の第1回から第10回まで必要です。");
+  }
+  for (const [i, round] of packet.rounds.entries()) {
+    const fail = reason => { throw new Error(`第${i + 1}回：${reason}`); };
+    if (round?.round !== i + 1 || !nonEmpty(round.title, 120) || !nonEmpty(round.passage, 6000) ||
+        !nonEmpty(round.translation, 6000) || !Array.isArray(round.questions) || round.questions.length !== rule.count) {
+      fail("本文・全訳・設問の構成が一致しません。");
+    }
+    for (const [j, q] of round.questions.entries()) {
+      if (!q || (!rule.cloze && !nonEmpty(q.stem, 300)) || !Array.isArray(q.options) || q.options.length !== 4 ||
+          !q.options.every(value => nonEmpty(value, 300)) ||
+          new Set(q.options.map(value => value.trim().toLowerCase())).size !== 4 ||
+          !Array.isArray(q.meanings) || q.meanings.length !== 4 || !q.meanings.every(value => nonEmpty(value, 350)) ||
+          !Number.isInteger(q.answer) || q.answer < 0 || q.answer > 3 || !nonEmpty(q.rationale, 850)) {
+        fail(`問${j + 1}の選択肢・解答・解説を確認してください。`);
+      }
+    }
+    const expectedMarkers = rule.cloze ? [1, 2, 3, 4, 5] : [];
+    if (String(markers(round.passage)) !== String(expectedMarkers) ||
+        /\[\[|\]\]/.test(round.passage.replace(/\[\[\d+\]\]/g, ""))) fail("本文の空所番号が一致しません。");
+    const completed = round.passage.replace(/\[\[(\d+)\]\]/g, (_, n) => {
+      const q = round.questions[Number(n) - 1];
+      return q.options[q.answer];
+    });
+    const length = readingWordCount(completed);
+    if (length < rule.min || length > rule.max) fail(`本文の語数（${length}語）が目安の範囲外です。`);
+  }
+  return packet;
+}
+
+const el = (tag, cls, text) => {
+  const result = document.createElement(tag);
+  if (cls) result.className = cls;
+  if (text) result.textContent = text;
+  return result;
+};
+const paragraphBlocks = text => text.trim().split(/\n\s*\n/);
+const label = index => `(${"abcd"[index]})`;
+
+function passageBlock(text, cloze, translated = false) {
+  const p = el("p", translated ? "reading-translation" : "reading-passage");
+  p.lang = translated ? "ja" : "en";
+  if (!cloze) { p.textContent = text; return p; }
+  for (const part of text.split(/(\[\[\d+\]\])/g)) {
+    const marker = /^\[\[(\d+)\]\]$/.exec(part);
+    if (!marker) { p.append(part); continue; }
+    const blank = el("span", "reading-blank", `( ${marker[1]} )`);
+    blank.setAttribute("aria-label", `空所${marker[1]}`);
+    p.append(blank);
+  }
+  return p;
+}
+
+function choiceRows(list, lang) {
+  const grid = el("div", "reading-options");
+  grid.lang = lang;
+  list.forEach((text, i) => {
+    const row = el("div", "reading-option");
+    row.append(el("span", "", label(i)), el("span", "", text));
+    grid.append(row);
+  });
+  return grid;
+}
+
+export function readingBlocks(round, rule, { showTitle, isAnswer }) {
+  const blocks = [];
+  if (!isAnswer) {
+    blocks.push(el("p", "reading-instructions", rule.cloze
+      ? "次の英文を読み、空所 (1)〜(5) に入る最も適切なものを (a)〜(d) から1つずつ選びなさい。"
+      : "次の英文を読み、各設問に対する最も適切な答えを (a)〜(d) から1つずつ選びなさい。"));
+  }
+  const heading = showTitle ? el("h2", "reading-title", round.title) : null;
+  if (heading) heading.lang = "en";
+  const paragraphs = paragraphBlocks(isAnswer ? round.translation : round.passage);
+  const first = el("div");
+  if (heading) first.append(heading);
+  if (isAnswer) first.append(el("h2", "reading-section-heading", "全訳"));
+  first.append(passageBlock(paragraphs[0], !isAnswer && rule.cloze, isAnswer));
+  blocks.push(first, ...paragraphs.slice(1).map(text => passageBlock(text, !isAnswer && rule.cloze, isAnswer)));
+
+  round.questions.forEach((q, i) => {
+    const row = el("div", "reading-question");
+    const no = el("strong", "reading-number", `(${i + 1})`);
+    const questionText = el("div");
+    if (isAnswer) {
+      const key = el("div", "reading-key");
+      const word = el("span", "", q.options[q.answer]);
+      word.lang = "en";
+      key.append(el("strong", "", `正答 ${label(q.answer)}`), " ", word);
+      questionText.append(key, choiceRows(q.meanings, "ja"));
+      const grounds = el("p", "reading-rationale");
+      grounds.append(el("strong", "", "根拠"), "　", q.rationale);
+      questionText.append(grounds);
+    } else {
+      if (!rule.cloze) {
+        const stem = el("p", "reading-stem", q.stem);
+        stem.lang = "en";
+        questionText.append(stem);
+      }
+      questionText.append(choiceRows(q.options, "en"));
+    }
+    row.append(no, questionText);
+    if (isAnswer && i === 0) {
+      const group = el("div");
+      group.append(el("h2", "reading-section-heading reading-explanations-title", "解答・解説"), row);
+      blocks.push(group);
+    } else blocks.push(row);
+  });
+  return blocks;
+}
