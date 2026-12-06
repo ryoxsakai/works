@@ -167,8 +167,9 @@ export async function handlePrintRoutes(url, request, env, json, headers) {
   }
 
   if (url.pathname === "/api/print/grammar2/medical-availability") {
-    const row=await env.DB.prepare("SELECT ready FROM fixed_grammar_tests WHERE series_key='grammar-1000-medical' AND test_no=1").first();
-    return json({unit01:row?.ready===1},headers);
+    const {results}=await env.DB.prepare("SELECT test_no FROM fixed_grammar_tests WHERE series_key='grammar-1000-medical' AND ready=1 AND test_no BETWEEN 1 AND 20 ORDER BY test_no").all();
+    const units=results.map(row=>String(row.test_no).padStart(2,"0"));
+    return json({unit01:units.includes("01"),units},headers);
   }
 
   const textTest = url.pathname.match(/^\/api\/print\/grammar2\/([a-z0-9-]+)\/text\/(0[1-9]|1[0-9]|20)$/);

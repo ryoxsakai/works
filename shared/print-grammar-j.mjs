@@ -19,8 +19,8 @@ export const GRAMMAR_1000_UNITS = new Map(Array.from({ length: 20 }, (_, index) 
 
 export const MEDICAL_GRAMMAR_1000_KEY = "grammar-1000-medical";
 export const MEDICAL_GRAMMAR_1000_TITLE = "医学部の英文法・語法1000";
-// Publish only validated and deployed units; a release must expand both together.
-const MEDICAL_GRAMMAR_1000_UNITS = new Map([["01", "Unit 01"]]);
+// A possible unit is not a published unit; the UI uses the ready list.
+const MEDICAL_GRAMMAR_1000_UNITS = GRAMMAR_1000_UNITS;
 export function usesGrammar1000Format(series) {
   return series === GRAMMAR_1000_KEY || series === MEDICAL_GRAMMAR_1000_KEY;
 }

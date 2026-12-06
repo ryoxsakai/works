@@ -1,5 +1,5 @@
 import { buildSampledSets, grammarUnitBatches } from "./sampled-sets.mjs?v=1";
-import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit01-1";
+import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
 import { WORD2_BOOKS, WORD2_QUESTION_COUNT, expandWord2Spacing, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=target1900-order-2";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
@@ -860,6 +860,7 @@ async function renderGrammar(isCurrent) {
 
 // --- 文法Ⅱ: DBから固定された大問構成・問題・解答・解説を印刷 ---
 const fixedGrammarCache = new Map();
+let medicalReady = new Set();
 function initGrammar2Form() {
   const s = state.grammar2;
   if (!FIXED_GRAMMAR_SERIES.has(s.series)) s.series = DEFAULT_GRAMMAR_SERIES;
@@ -873,7 +874,9 @@ function initGrammar2Form() {
 }
 
 function fixedGrammarChoices(series) {
-  return fixedGrammarUnitLabels(series) || new Map(FIXED_TESTS.map(no => [no, `Test ${no}`]));
+  const units=fixedGrammarUnitLabels(series);
+  if (series===MEDICAL_GRAMMAR_1000_KEY) return new Map([...units].filter(([no])=>medicalReady.has(no)));
+  return units || new Map(FIXED_TESTS.map(no => [no, `Test ${no}`]));
 }
 
 function refreshFixedTestPicker() {
@@ -1401,7 +1404,9 @@ watchAuth({
     initErrors.grammar1 = grammar.status === "rejected" ? grammar.reason : null;
     initWord2Form();
     FIXED_GRAMMAR_SERIES.delete(MEDICAL_GRAMMAR_1000_KEY);
-    if ((await apiGet("/print/grammar2/medical-availability", {cache:false}).catch(() => null))?.unit01 === true)
+    const medical=await apiGet("/print/grammar2/medical-availability", {cache:false}).catch(() => null);
+    medicalReady=new Set(Array.isArray(medical?.units)?medical.units:(medical?.unit01===true?["01"]:[]));
+    if (medicalReady.size)
       FIXED_GRAMMAR_SERIES.set(MEDICAL_GRAMMAR_1000_KEY, [MEDICAL_GRAMMAR_1000_TITLE]);
     initGrammar2Form();
     await setMode(["word2", "grammar1", "grammar2"].includes(state.mode) ? state.mode : "word1");
