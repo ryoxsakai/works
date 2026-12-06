@@ -1,4 +1,4 @@
-import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, readingFilename, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES } from "./reading1.mjs?v=2";
+import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES } from "./reading1.mjs?v=3";
 import { buildSampledSets, grammarUnitBatches } from "./sampled-sets.mjs?v=1";
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
@@ -1187,14 +1187,12 @@ async function loadReadingPacket(series, needsAnswerTitle) {
   if (matches.length > 1) throw new Error("長文Ⅰデータのフォルダが重複しています。");
   if (!matches.length) return null;
   const files = await apiGet(endpoint + "/files?folder_id=" + encodeURIComponent(matches[0].id), { cache: false });
-  const entries = files.filter(file => file.name === readingFilename(series));
-  if (entries.length > 1) throw new Error("教材データが重複しています。");
-  if (!entries.length) return null;
-  const file = entries[0];
+  const {file, expository} = selectReadingFile(files, series);
+  if (!file) return null;
   if (file.size < 1 || file.size > READING_MAX_BYTES) throw new Error("教材データのサイズが不正です。");
   const packet = await apiGet(endpoint + "/files/" + encodeURIComponent(file.id) + "/download", { cache: false });
-  const validated = validateReadingPacket(series, packet);
-  if (!needsAnswerTitle) return validated;
+  const validated = validateReadingPacket(series, packet, {requireExpository:expository});
+  if (expository || !needsAnswerTitle) return validated;
   const titleFiles = files.filter(entry => entry.name === READING_TITLES_FILE);
   // Keep the worksheet usable if the optional, independently versioned title file is missing.
   if (titleFiles.length !== 1 || !(titleFiles[0].size > 0 && titleFiles[0].size <= READING_TITLES_MAX_BYTES)) return validated;

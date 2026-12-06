@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 import { createFixture } from './next-lesson-fixture.mjs';
-import { READING_FOLDER, READING_SERIES, READING_TITLES_FILE, attachReadingTitles, readingFilename, validateReadingPacket } from '../../print/reading1.mjs';
+import { READING_FOLDER, READING_SERIES, READING_TITLES_FILE, attachReadingTitles, expositoryFilename, readingFilename, selectReadingFile, validateReadingPacket } from '../../print/reading1.mjs';
 
 const makeRound = (round, cloze) => {
   const sentences = Array.from({length:cloze ? 25 : 50}, () => 'The team recorded the changes carefully before publishing its report.').join(' ');
@@ -44,6 +44,35 @@ const mismatch = structuredClone(titles);
 mismatch.series["high-cloze"][0].title += " old";
 assert.equal(attachReadingTitles(packets.get("high-cloze"), mismatch).rounds[0].titleJa,undefined);
 assert.equal(attachReadingTitles(packets.get("high-cloze"), {}).rounds[0].titleJa,undefined);
+const editions = new Map();
+const preferredDir = process.env.READING_EXPOSITORY_PACKETS;
+if (preferredDir) {
+  for (const [series] of packets) {
+    try {
+      const packet = JSON.parse(await readFile(`${preferredDir}/${expositoryFilename(series)}`, 'utf8'));
+      editions.set(series, validateReadingPacket(series, packet, {requireExpository:true}));
+    } catch (e) { if(e.code !== 'ENOENT') throw e; }
+  }
+} else {
+  const series='high-cloze';
+  const packet=structuredClone(packets.get(series));
+  packet.edition='expository';
+  packet.rounds.forEach((r,i)=>{
+    r.domain=['humanities','natural','social'][i%3];
+    r.title=`New Expository Passage ${r.round}`;
+    r.titleJa=`説明文の練習 第${r.round}回`;
+  });
+  validateReadingPacket(series,packet,{requireExpository:true});
+  editions.set(series,packet);
+  const uneven=structuredClone(packet);
+  uneven.rounds[1].domain='humanities';
+  assert.throws(()=>validateReadingPacket(series,uneven),/3分野/);
+}
+const syntheticLegacy={id:'old',name:readingFilename('high-cloze')};
+const syntheticEdition={id:'current',name:expositoryFilename('high-cloze')};
+assert.equal(selectReadingFile([syntheticLegacy,syntheticEdition],'high-cloze').file.id,'current');
+assert.equal(selectReadingFile([syntheticLegacy],'high-cloze').file.id,'old');
+assert.throws(()=>selectReadingFile([syntheticLegacy,syntheticEdition,syntheticEdition],'high-cloze'),/重複/);
 const fixture = await createFixture();
 const browser = await chromium.launch(process.env.BROWSER_EXECUTABLE ? {executablePath:process.env.BROWSER_EXECUTABLE} : {});
 try {
@@ -52,6 +81,7 @@ try {
     await context.addInitScript(() => { localStorage.setItem("works_session_token","qa"); localStorage.setItem("works_last_service","/print/"); });
     const page = await context.newPage();
     const errors = [];
+    const downloaded=new Set();
     page.on('pageerror', e=>errors.push(e.message));
     await page.route('**/*', async route=>{
       const url = new URL(route.request().url());
@@ -68,12 +98,14 @@ try {
       if(url.pathname==='/api/material-library/files') {
         if(url.searchParams.get('folder_id')!=='reading-store') return route.fulfill({json:[]});
         return route.fulfill({json:[{id:'titles',name:READING_TITLES_FILE,size:Buffer.byteLength(JSON.stringify(titles))},
-          ...[...packets].map(([series,data])=>({id:series,name:readingFilename(series),size:Buffer.byteLength(JSON.stringify(data))}))]});
+          ...[...packets].map(([series,data])=>({id:series,name:readingFilename(series),size:Buffer.byteLength(JSON.stringify(data))})),
+          ...[...editions].map(([series,data])=>({id:'ex-'+series,name:expositoryFilename(series),size:Buffer.byteLength(JSON.stringify(data))}))]});
       }
       const file=url.pathname.match(/^\/api\/material-library\/files\/([^/]+)\/download$/);
       if(file) {
         assert.equal(route.request().headers().authorization,'Bearer qa');
-        return route.fulfill({json:file[1]==='titles'?titles:packets.get(file[1])});
+        downloaded.add(file[1]);
+        return route.fulfill({json:file[1]==='titles'?titles:file[1].startsWith('ex-')?editions.get(file[1].slice(3)):packets.get(file[1])});
       }
       if (url.pathname.startsWith('/api/')) return route.fulfill({json:[]});
       return route.continue();
@@ -91,7 +123,8 @@ try {
     const answerSheets=service.locator('#preview .sheet-reading[data-reading-answer="true"]');
     const course=form.locator('[name=series]');
     await expect(course.locator('option')).toHaveText([...READING_SERIES.values()].map(v=>v.label));
-    for (const [series, packet] of packets) {
+    for (const [series, legacy] of packets) {
+      const packet = editions.get(series) ?? legacy;
       await course.selectOption(series);
       await form.getByRole('button',{name:'すべて選択／解除'}).click();
       for (const size of ['A3','A4']) {
@@ -103,7 +136,7 @@ try {
         await expect(questionSheets.locator('.reading-blank')).toHaveCount(series.endsWith('cloze')?50:0);
         await expect(visibleTitles).toHaveCount(packet.rounds.length*2);
         await expect(questionSheets.locator('.reading-title[lang="en"]')).toHaveText(packet.rounds.map(r=>r.title));
-        await expect(answerSheets.locator('.reading-title[lang="ja"]')).toHaveText(titles.series[series].map(r=>r.titleJa));
+        await expect(answerSheets.locator('.reading-title[lang="ja"]')).toHaveText((packet.edition ? packet.rounds : titles.series[series]).map(r=>r.titleJa));
         assert.ok(await questionSheets.locator('.reading-passage').evaluateAll(rows=>rows.every(p=>{
           const s=getComputedStyle(p);
           return s.textAlign==='justify' && s.textAlignLast==='left' && parseFloat(s.textIndent)>0;
@@ -156,6 +189,9 @@ try {
     await expect(form.getByLabel('本文タイトルを印刷')).not.toBeChecked();
     await expect(form.getByLabel('解答・解説も印刷')).not.toBeChecked();
     assert.deepEqual(errors,[]);
+    for (const series of editions.keys()) {
+      assert.ok(downloaded.has("ex-"+series) && !downloaded.has(series));
+    }
     await context.close();
   }
   console.log('Reading I: mobile and desktop, A4/A3 pagination, all rounds, titles, answer sheets, state, unpublished handling verified.');
