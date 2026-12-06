@@ -65,5 +65,14 @@ export async function readFixedLastMinuteVocab(env, range) {
   if (!row) return null;
   let data;
   try { data = JSON.parse(row.payload); } catch { return null; }
-  return data?.range === range && validLastMinutePayload(data) ? data : null;
+  if (data?.range !== range || !validLastMinutePayload(data)) return null;
+  // The original Round 1 source inferred "do" from the first-letter hint.
+  // Honor the reviewed key on older stored rows, without modifying the bank,
+  // other questions, or a later editorial correction.
+  const item = data.items[5];
+  if (range === "01" && item.number === 6 && item.kind === "idiom"
+      && item.sentence === "[[d]] with A" && item.prompt === "Aなしで済ます" && item.answer === "do") {
+    item.answer = "dispense";
+  }
+  return data;
 }

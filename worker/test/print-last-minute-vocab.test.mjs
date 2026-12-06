@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { word2Ranges, word2MaxScore } from "../../print/word2.mjs";
 import worker from "../src/index.js";
-import { validLastMinutePayload } from "../src/print-last-minute-vocab.js";
+import { validLastMinutePayload, readFixedLastMinuteVocab } from "../src/print-last-minute-vocab.js";
 import { lastMinuteImportSql } from "../scripts/last-minute-vocab-import.mjs";
 import { syntheticLastMinuteRound as round } from "./last-minute-vocab-fixture.mjs";
 
@@ -190,4 +190,24 @@ test("revises all 80 pairs in one statement, refuses mixed and mismatched bases,
     }
     assert.equal(db.prepare("SELECT count(*) n FROM fixed_word2_tests").get().n,1);
   } finally { db.close(); }
+});
+
+
+test("Round 1 fixes only the reviewed dispense with answer on the actual print read path", async () => {
+  const match = round("01");
+  Object.assign(match.items[5], {kind:"idiom",sentence:"[[d]] with A",prompt:"Aなしで済ます",answer:"do"});
+  const variants = [
+    ["01", match, "dispense"],
+    ["01", {...match, items:match.items.map((x,i)=>i===5?{...x,answer:"keep an intentional revision"}:x)}, "keep an intentional revision"],
+    ["01", {...match, items:match.items.map((x,i)=>i===5?{...x,sentence:"[[d]] with a different cue"}:x)}, "do"],
+    ["02", {...match,range:"02"}, "do"],
+  ];
+  for(const [number, row, answer] of variants){
+    const source = JSON.stringify(row);
+    const env={DB:{prepare:()=>({bind:()=>({first:async()=>({payload:source})})})}};
+    const printed=await readFixedLastMinuteVocab(env,number);
+    assert.equal(printed.items[5].answer,answer);
+    assert.deepEqual(printed,{...row,items:row.items.map((x,i)=>i===5?{...x,answer}:x)});
+    assert.equal(JSON.parse(source).items[5].answer,row.items[5].answer);
+  }
 });
