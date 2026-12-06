@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 import { createFixture } from './next-lesson-fixture.mjs';
-import { READING_FOLDER, READING_SERIES, readingFilename, validateReadingPacket } from '../../print/reading1.mjs';
+import { READING_FOLDER, READING_SERIES, READING_TITLES_FILE, attachReadingTitles, readingFilename, validateReadingPacket } from '../../print/reading1.mjs';
 
 const makeRound = (round, cloze) => {
   const sentences = Array.from({length:cloze ? 25 : 50}, () => 'The team recorded the changes carefully before publishing its report.').join(' ');
@@ -35,6 +35,15 @@ if (realDir) for (const [series] of READING_SERIES) {
   try { const packet = JSON.parse(await readFile(`${realDir}/${readingFilename(series)}`,'utf8')); packets.set(series,validateReadingPacket(series,packet)); }
   catch (error) { if(error.code!=='ENOENT')throw error; }
 }
+const titles = realDir
+  ? JSON.parse(await readFile(`${realDir}/${READING_TITLES_FILE}`, "utf8"))
+  : {version:1, series:Object.fromEntries([...packets].map(([series, packet]) => [
+    series,packet.rounds.map(({round,title}) => ({title,titleJa:`練習用英文 第${round}回`})),
+  ]))};
+const mismatch = structuredClone(titles);
+mismatch.series["high-cloze"][0].title += " old";
+assert.equal(attachReadingTitles(packets.get("high-cloze"), mismatch).rounds[0].titleJa,undefined);
+assert.equal(attachReadingTitles(packets.get("high-cloze"), {}).rounds[0].titleJa,undefined);
 const fixture = await createFixture();
 const browser = await chromium.launch(process.env.BROWSER_EXECUTABLE ? {executablePath:process.env.BROWSER_EXECUTABLE} : {});
 try {
@@ -58,12 +67,13 @@ try {
       if(url.pathname==='/api/material-library/folders') return route.fulfill({json:[{id:'reading-store',parent_id:null,name:READING_FOLDER}]});
       if(url.pathname==='/api/material-library/files') {
         if(url.searchParams.get('folder_id')!=='reading-store') return route.fulfill({json:[]});
-        return route.fulfill({json:[...packets].map(([series,data])=>({id:series,name:readingFilename(series),size:Buffer.byteLength(JSON.stringify(data))}))});
+        return route.fulfill({json:[{id:'titles',name:READING_TITLES_FILE,size:Buffer.byteLength(JSON.stringify(titles))},
+          ...[...packets].map(([series,data])=>({id:series,name:readingFilename(series),size:Buffer.byteLength(JSON.stringify(data))}))]});
       }
       const file=url.pathname.match(/^\/api\/material-library\/files\/([^/]+)\/download$/);
       if(file) {
         assert.equal(route.request().headers().authorization,'Bearer qa');
-        return route.fulfill({json:packets.get(file[1])});
+        return route.fulfill({json:file[1]==='titles'?titles:packets.get(file[1])});
       }
       if (url.pathname.startsWith('/api/')) return route.fulfill({json:[]});
       return route.continue();
@@ -92,6 +102,21 @@ try {
         await expect(questionSheets.locator('.reading-key')).toHaveCount(0);
         await expect(questionSheets.locator('.reading-blank')).toHaveCount(series.endsWith('cloze')?50:0);
         await expect(visibleTitles).toHaveCount(packet.rounds.length*2);
+        await expect(questionSheets.locator('.reading-title[lang="en"]')).toHaveText(packet.rounds.map(r=>r.title));
+        await expect(answerSheets.locator('.reading-title[lang="ja"]')).toHaveText(titles.series[series].map(r=>r.titleJa));
+        assert.ok(await questionSheets.locator('.reading-passage').evaluateAll(rows=>rows.every(p=>{
+          const s=getComputedStyle(p);
+          return s.textAlign==='justify' && s.textAlignLast==='left' && parseFloat(s.textIndent)>0;
+        })));
+        assert.ok(await answerSheets.locator('.reading-translation').evaluateAll(rows=>rows.every(p=>parseFloat(getComputedStyle(p).textIndent)>0)));
+        if(series.endsWith('cloze')) {
+          await expect(questionSheets.locator('.reading-blank').first()).toHaveText('1');
+          assert.ok(await questionSheets.locator('.reading-blank').evaluateAll(blanks=>blanks.every(b=>parseFloat(getComputedStyle(b).borderInlineStartWidth)>0)));
+          assert.ok(await questionSheets.locator('.reading-options-across').evaluateAll(groups=>groups.every(g=>{
+            const placements=[...g.children].map(c=>c.getBoundingClientRect());
+            return placements.length===4 && placements.every((p,i)=>p.top===placements[0].top && (!i || p.left>placements[i-1].left));
+          })));
+        } else await expect(questionSheets.locator('.reading-options-across')).toHaveCount(0);
         assert.ok((await service.locator('#page-size-style').textContent()).includes(size==='A3'?'A3 landscape':'A4 portrait'));
         const info=await service.locator('#preview .sheet-reading').evaluateAll(els=>els.map(sheet=>({
           round:Number(sheet.dataset.readingRound),key:sheet.dataset.readingAnswer==='true',
@@ -106,7 +131,7 @@ try {
       await form.getByLabel('第1回',{exact:true}).check();
       await expect(print).toBeEnabled();
       const pdfDir=process.env.READING_PDF_DIR;
-      if(width===1280 && pdfDir && series==='high-match') {
+      if(width===1280 && pdfDir && (process.env.READING_PDF_SERIES || 'high-match') === series) {
         await mkdir(pdfDir,{recursive:true});
         for(const size of ['A4','A3']) {
           await form.getByLabel('用紙').selectOption(size);
@@ -115,7 +140,7 @@ try {
         }
       }
     }
-    await form.getByLabel('英文タイトルを印刷').uncheck();
+    await form.getByLabel('本文タイトルを印刷').uncheck();
     await form.getByLabel('解答・解説も印刷').uncheck();
     await expect(print).toBeEnabled();
     await expect(visibleTitles).toHaveCount(0);
@@ -128,7 +153,7 @@ try {
     }
     await page.reload();
     await expect(form).toBeVisible();
-    await expect(form.getByLabel('英文タイトルを印刷')).not.toBeChecked();
+    await expect(form.getByLabel('本文タイトルを印刷')).not.toBeChecked();
     await expect(form.getByLabel('解答・解説も印刷')).not.toBeChecked();
     assert.deepEqual(errors,[]);
     await context.close();

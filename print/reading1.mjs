@@ -9,6 +9,8 @@ export const READING_SERIES = new Map([
 
 export const READING_FOLDER = "テスト印刷・長文Ⅰデータ";
 export const READING_MAX_BYTES = 180000;
+export const READING_TITLES_FILE = "works-reading1-titles-ja.json";
+export const READING_TITLES_MAX_BYTES = 20000;
 export const readingFilename = series => `works-reading1-${series}.json`;
 const nonEmpty = (value, max) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
 const markers = text => Array.from(text.matchAll(/\[\[(\d+)\]\]/g), match => Number(match[1]));
@@ -47,6 +49,20 @@ export function validateReadingPacket(series, packet) {
   return packet;
 }
 
+export function attachReadingTitles(packet, titles) {
+  const rows = titles?.version === 1 && titles?.series?.[packet.series];
+  if (!Array.isArray(rows) || rows.length !== packet.rounds.length) return packet;
+  return {
+    ...packet,
+    rounds: packet.rounds.map((round, index) => {
+      const row = rows[index];
+      return row?.title === round.title && nonEmpty(row.titleJa, 100) && /[ぁ-龯]/u.test(row.titleJa)
+        ? { ...round, titleJa: row.titleJa }
+        : round;
+    }),
+  };
+}
+
 const el = (tag, cls, text) => {
   const result = document.createElement(tag);
   if (cls) result.className = cls;
@@ -63,15 +79,15 @@ function passageBlock(text, cloze, translated = false) {
   for (const part of text.split(/(\[\[\d+\]\])/g)) {
     const marker = /^\[\[(\d+)\]\]$/.exec(part);
     if (!marker) { p.append(part); continue; }
-    const blank = el("span", "reading-blank", `( ${marker[1]} )`);
+    const blank = el("span", "reading-blank", marker[1]);
     blank.setAttribute("aria-label", `空所${marker[1]}`);
     p.append(blank);
   }
   return p;
 }
 
-function choiceRows(list, lang) {
-  const grid = el("div", "reading-options");
+function choiceRows(list, lang, across = false) {
+  const grid = el("div", across ? "reading-options reading-options-across" : "reading-options");
   grid.lang = lang;
   list.forEach((text, i) => {
     const row = el("div", "reading-option");
@@ -88,8 +104,9 @@ export function readingBlocks(round, rule, { showTitle, isAnswer }) {
       ? "次の英文を読み、空所 (1)〜(5) に入る最も適切なものを (a)〜(d) から1つずつ選びなさい。"
       : "次の英文を読み、各設問に対する最も適切な答えを (a)〜(d) から1つずつ選びなさい。"));
   }
-  const heading = showTitle ? el("h2", "reading-title", round.title) : null;
-  if (heading) heading.lang = "en";
+  const printedTitle = isAnswer ? round.titleJa : round.title;
+  const heading = showTitle && printedTitle ? el("h2", "reading-title", printedTitle) : null;
+  if (heading) heading.lang = isAnswer ? "ja" : "en";
   const paragraphs = paragraphBlocks(isAnswer ? round.translation : round.passage);
   const first = el("div");
   if (heading) first.append(heading);
@@ -116,7 +133,7 @@ export function readingBlocks(round, rule, { showTitle, isAnswer }) {
         stem.lang = "en";
         questionText.append(stem);
       }
-      questionText.append(choiceRows(q.options, "en"));
+      questionText.append(choiceRows(q.options, "en", rule.cloze));
     }
     row.append(no, questionText);
     if (isAnswer && i === 0) {

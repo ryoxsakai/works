@@ -1,4 +1,4 @@
-import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, readingFilename, readingBlocks, validateReadingPacket } from "./reading1.mjs?v=1";
+import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, readingFilename, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES } from "./reading1.mjs?v=2";
 import { buildSampledSets, grammarUnitBatches } from "./sampled-sets.mjs?v=1";
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
@@ -1180,7 +1180,7 @@ function refreshReadingChecklist() {
   renderFixedChecklist(els.readingForm, s, s.series, READING_ROUNDS);
 }
 
-async function loadReadingPacket(series) {
+async function loadReadingPacket(series, needsAnswerTitle) {
   const endpoint = "/material-library";
   const folders = await apiGet(endpoint + "/folders", { cache: false });
   const matches = folders.filter(folder => folder.parent_id == null && folder.name === READING_FOLDER);
@@ -1193,7 +1193,13 @@ async function loadReadingPacket(series) {
   const file = entries[0];
   if (file.size < 1 || file.size > READING_MAX_BYTES) throw new Error("教材データのサイズが不正です。");
   const packet = await apiGet(endpoint + "/files/" + encodeURIComponent(file.id) + "/download", { cache: false });
-  return validateReadingPacket(series, packet);
+  const validated = validateReadingPacket(series, packet);
+  if (!needsAnswerTitle) return validated;
+  const titleFiles = files.filter(entry => entry.name === READING_TITLES_FILE);
+  // Keep the worksheet usable if the optional, independently versioned title file is missing.
+  if (titleFiles.length !== 1 || !(titleFiles[0].size > 0 && titleFiles[0].size <= READING_TITLES_MAX_BYTES)) return validated;
+  const titles = await apiGet(endpoint + "/files/" + encodeURIComponent(titleFiles[0].id) + "/download", { cache: false }).catch(() => null);
+  return attachReadingTitles(validated, titles);
 }
 
 function paginateReading(round, { series, paper, orientation, showTitle }, isAnswer) {
@@ -1239,7 +1245,7 @@ async function renderReading(isCurrent) {
   const ids = selectedFixedIds(s, series, READING_ROUNDS);
   if (!ids.length) return renderEmpty("印刷する回を1つ以上選んでください。");
   renderEmpty("教材を読み込んでいます…");
-  const packet = await loadReadingPacket(series);
+  const packet = await loadReadingPacket(series, withAnswer && showTitle);
   if (!isCurrent()) return;
   if (!packet) return renderEmpty("この教材は準備中です。");
   const orientation = paper === "A3" ? "landscape" : "portrait";
