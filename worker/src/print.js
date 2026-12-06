@@ -166,6 +166,11 @@ export async function handlePrintRoutes(url, request, env, json, headers) {
     return json(test ?? { error: "この範囲の確認テストはまだ利用できません。" }, headers, test ? 200 : 503);
   }
 
+  if (url.pathname === "/api/print/grammar2/medical-availability") {
+    const row=await env.DB.prepare("SELECT ready FROM fixed_grammar_tests WHERE series_key='grammar-1000-medical' AND test_no=1").first();
+    return json({unit01:row?.ready===1},headers);
+  }
+
   const textTest = url.pathname.match(/^\/api\/print\/grammar2\/([a-z0-9-]+)\/text\/(0[1-9]|1[0-9]|20)$/);
   if (textTest && isTextGrammarSeries(textTest[1], Number(textTest[2]))) {
     const test = await readTextGrammarTest(env, textTest[1], Number(textTest[2]));

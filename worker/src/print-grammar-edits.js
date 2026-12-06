@@ -1,5 +1,5 @@
 import { isTextGrammarSeries, readTextGrammarTest } from "./print-fixed-grammar.js";
-import { GRAMMAR_1000_KEY } from "../../shared/print-grammar-j.mjs";
+import { GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_KEY } from "../../shared/print-grammar-j.mjs";
 import { requirePrintWrite } from "./mcp-scopes.js";
 
 const TTL = 15 * 60 * 1000;
@@ -26,7 +26,7 @@ const stageSchema = `CREATE TABLE IF NOT EXISTS mcp_print_grammar_previews (
 const validId = id => typeof id==="string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id);
 function selection(args) {
   if (!integer(args.test_no,1,20) || typeof args.series_key !== "string" ||
-      !isTextGrammarSeries(args.series_key,args.test_no)) invalid("登録済みの文法Ⅱの教材キーと回を指定してください。");
+      args.series_key===MEDICAL_GRAMMAR_1000_KEY || !isTextGrammarSeries(args.series_key,args.test_no)) invalid("登録済みの文法Ⅱの教材キーと回を指定してください。");
   return [args.series_key,args.test_no];
 }
 const snapshotSQL = (hasTranslation) => `json_array(q.source_no,q.section_id,q.position,q.kind,q.stem,q.options,q.answer_label,q.answer_text,q.explanation,${hasTranslation?"tr.translation":"NULL"})`;
