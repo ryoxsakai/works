@@ -175,6 +175,14 @@ try {
         } else {
           for (const sheets of [questionSheets, answerSheets])
             await expect(sheets.locator('.reading-options-across')).toHaveCount(0);
+          const align = choices => choices.map(choice => {
+            const s = getComputedStyle(choice);
+            return [s.textAlign, s.textAlignLast, choice.scrollWidth <= choice.clientWidth + 1];
+          });
+          const english = await questionSheets.locator('.reading-option > :last-child').evaluateAll(align);
+          assert.ok(english.length > 0 && english.every(([alignment, last, fits])=>alignment==='justify' && last==='left' && fits));
+          const glosses = await answerSheets.locator('.reading-option > :last-child').evaluateAll(align);
+          assert.ok(glosses.length > 0 && glosses.every(([alignment])=>alignment!=='justify'));
         }
         assert.ok((await service.locator('#page-size-style').textContent()).includes(size==='A3'?'A3 landscape':'A4 portrait'));
         const info=await service.locator('#preview .sheet-reading').evaluateAll(els=>els.map(sheet=>({

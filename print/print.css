@@ -901,6 +901,11 @@
 .reading-stem { margin: 0 0 0.7mm; }
 .reading-option { display: grid; grid-template-columns: 6mm minmax(0, 1fr); }
 .reading-option + .reading-option { margin-top: .35mm; }
+.reading-options[lang="en"]:not(.reading-options-across) .reading-option > :last-child {
+  text-align: justify;
+  text-align-last: left;
+  overflow-wrap: anywhere;
+}
 .reading-options-across {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
