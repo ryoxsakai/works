@@ -1,5 +1,6 @@
 import { buildSampledSets, grammarUnitBatches } from "./sampled-sets.mjs?v=1";
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
+import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
 import { WORD2_BOOKS, WORD2_QUESTION_COUNT, expandWord2Spacing, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=target1900-order-2";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
@@ -652,6 +653,20 @@ let grammarBooks = [];
 
 // 問題文の記法: 改行はそのまま改行、[u]…[/u] は下線。 ( ) は手書き用の空欄。
 // 正誤問題では下線部に①②③…の番号を自動で振る。
+// Redrawn Kanizsa figure for Medical Grammar 1000, Unit 20. Keep it local
+// so preview, print and PDF do not depend on an image request or credentials.
+function kanizsaFigure() {
+  const figure = h("figure", "fixed-exercise-figure");
+  figure.append(h("div", null, `<svg width="108" height="98" viewBox="0 0 108 98" role="img" aria-label="カニッツァの三角形。3つの黒い円と3つの角から、重なった三角形が見える。">
+    <rect width="108" height="98" fill="white"/>
+    <path d="M43 24 54 6 65 24 M30 44 19 63 41 63 M76 44 87 63 65 63"
+      fill="none" stroke="#202020" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M19 25 H30 A11 11 0 1 0 24.5 34.53 Z M88 25 H77 A11 11 0 1 1 82.5 34.53 Z
+      M54 82 48.5 72.47 A11 11 0 1 0 59.5 72.47 Z" fill="#202020"/>
+  </svg>`), h("figcaption", null, "Figure 1"));
+  return figure;
+}
+
 function formatQuestionText(text, numberUnderlines, grammar1000 = false, writingBlanks = false) {
   if (grammar1000) {
     // Legacy single-line underline markup from this series. The common
@@ -955,7 +970,7 @@ function fixedPrintedNo(q) {
     escapeHtml(q.sourceLabel ?? String(q.no).padStart(3, "0")));
 }
 
-function fixedQuestion(q, grammar1000, jWriting = false, directions = "") {
+function fixedQuestion(q, grammar1000, jWriting = false, directions = "", source = "") {
   const plainKind = q.kind === "order" ? "order" : q.kind === "choice" ? "choice" : "fill";
   const item = h("div", `g-item g-${plainKind} fixed-question`);
   const no = fixedPrintedNo(q);
@@ -997,6 +1012,7 @@ function fixedQuestion(q, grammar1000, jWriting = false, directions = "") {
   } else if ((q.kind === "fill" && !inlineWriting) || q.kind === "error_correction" || (q.kind === "order" && !q.options.length)) {
     col.append(h("div", "g-line", q.kind === "error_correction" ? "記号（　　）　訂正" : ""));
   }
+  if (source) col.append(h("div", "fixed-question-source", "[" + escapeHtml(source) + "]"));
   item.append(col);
   if (!inlineWriting && !jOrder) item.append(h("div", ["choice", "error_choice"].includes(q.kind) ? "g-box" : "g-spacer"));
   return item;
@@ -1057,6 +1073,10 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText }, isAnsw
     if (!isAnswer && section.context)
       heading.append(h("div", "fixed-section-context", formatQuestionText(section.context, false, grammar1000)
         .replace(/\[(\d{3,4})\]/g, '<span class="fixed-numbered-blank">[$1]</span>')));
+    if (!isAnswer && series === MEDICAL_GRAMMAR_1000_KEY && bundle.test === "20" &&
+        section.position === 3 && section.label === "Exercise") {
+      heading.append(kanizsaFigure());
+    }
     if (!isAnswer && section.sharedOptions?.length && section.sharedOptionsPlacement !== "after")
       heading.append(sharedBank(section));
     return heading;
@@ -1069,7 +1089,10 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText }, isAnsw
   for (const sec of bundle.sections) {
     for (const [i, sourceQuestion] of sec.questions.entries()) {
       const question = combineJGrammarBChoices(series, sourceQuestion);
-      const row = isAnswer ? fixedAnswer(question, sec, jWriting) : fixedQuestion(question, grammar1000, jWriting, sec.directions);
+      const source = !isAnswer && series === MEDICAL_GRAMMAR_1000_KEY
+        ? medicalGrammarSource(bundle.test, question.sourceLabel, question.no) : "";
+      const row = isAnswer ? fixedAnswer(question, sec, jWriting)
+        : fixedQuestion(question, grammar1000, jWriting, sec.directions, source);
       const bankAfter = !isAnswer && i === sec.questions.length - 1 &&
         sec.sharedOptionsPlacement === "after" && sec.sharedOptions?.length ? sharedBank(sec) : null;
       if (!col) nextColumn();

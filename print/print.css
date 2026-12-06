@@ -651,6 +651,16 @@
 }
 .fixed-section-title p { font-size: inherit; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.5mm 0 0; }
 .fixed-section-context { margin-block-start: 1.5mm; font-weight: normal; overflow-wrap: anywhere; }
+.fixed-question-source {
+  margin-top: 0.25mm;
+  font-size: 6.5pt;
+  line-height: 1.15;
+  text-align: end;
+  color: #444;
+}
+.fixed-exercise-figure { margin: 1mm 0 0; text-align: center; break-inside: avoid; }
+.fixed-exercise-figure svg { display: block; width: 19mm; height: auto; margin-inline: auto; }
+.fixed-exercise-figure figcaption { margin-block-start: 0.2mm; font-size: 0.9em; }
 .fixed-numbered-blank { font-weight: 700; white-space: nowrap; }
 .fixed-shared-options { margin-top: 1.4mm; }
 .fixed-explanation { white-space: pre-wrap; overflow-wrap: anywhere; }
