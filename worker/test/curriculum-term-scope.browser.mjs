@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium,expect} from '@playwright/test';
 import {createFixture} from './next-lesson-fixture.mjs';
-import {handleTermLessonPlans} from '../src/term-lesson-plans.js';
+import {handleTermLessonPlans,handleTermLessonFields} from '../src/term-lesson-plans.js';
 
 const fixture=await createFixture();
 let browser;
@@ -24,11 +24,11 @@ try {
     const req=route.request(),url=new URL(req.url());
     if(url.pathname==='/api/terms')return route.fulfill({json:terms});
     if(url.pathname==='/api/settings'&&req.method()==='GET')return route.fulfill({json:{...await fixture.deps.settings(),selected_term_ids:selected,term_plan_modes:modes}});
-    if(url.pathname!=='/api/term-lesson-plans')return route.fallback();
-    const body=req.postDataJSON();
+    if(!['/api/term-lesson-plans','/api/term-lesson-fields'].includes(url.pathname))return route.fallback();
+    const body=req.postDataJSON(),fieldsApi=url.pathname==='/api/term-lesson-fields';
     if(req.method()==='PUT')numberedWrites.push(body);
     try {
-      const result=await handleTermLessonPlans(new Request(req.url(),{method:req.method(),body:JSON.stringify(body)}),fixture.DB,{calendars:['qa'],terms});
+      const result=await (fieldsApi?handleTermLessonFields:handleTermLessonPlans)(new Request(req.url(),{method:req.method(),body:JSON.stringify(body)}),fixture.DB,{calendars:['qa'],terms});
       return route.fulfill({json:result});
     } catch(error) {
       return route.fulfill({status:error.status||500,json:{error:error.message}});
@@ -44,7 +44,8 @@ try {
     await expect.poll(()=>new URL(page.url()).searchParams.has('student_event')).toBe(false);
     await expect(page.locator('#student-selector')).toHaveAttribute('aria-busy','false');
   };
-  const row=event=>page.locator('#curriculum-tbody').locator('tr[data-event-id="'+event.id+'"]');
+  // 回数別の学期の行は予定IDに保存しないため、data-record-refで予定を特定する。
+  const row=event=>page.locator('#curriculum-tbody').locator('tr[data-event-id="'+event.id+'"],tr[data-numbered-progress][data-record-ref*=\'"id":"'+event.id+'"\']');
   const heading=event=>row(event).evaluate(el=>{
     let previous=el.previousElementSibling;
     while(previous&&!previous.classList.contains('curriculum-term-heading'))previous=previous.previousElementSibling;
@@ -58,7 +59,7 @@ try {
   };
   const termSlot=(term_id,ordinal)=>({term_id,calendar_id:'qa',title:name,ordinal});
   const numbered=(event,ordinal)=>row(event).getByRole('textbox',{name:'第'+ordinal+'回の授業予定',exact:true});
-  const numberedStatus=event=>row(event).locator('[data-term-slot] [role=status]');
+  const numberedStatus=event=>row(event).locator('[data-term-field="lesson_plan"] [role=status]');
   const rowScope=async event=>assert.equal(await heading(event),event===later?'冬期':'後期');
 
   async function editorGeometry(event) {

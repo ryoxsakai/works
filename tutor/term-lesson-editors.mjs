@@ -1,5 +1,8 @@
-import {termPlanKey} from '../shared/term-lesson-plan.mjs';
+import {termPlanKey} from '../shared/term-lesson-plan.mjs?v=ordinal-fields-1';
 const path='/term-lesson-plans';
+// 授業予定以外の項目(確認テスト・宿題・授業メモ)は別のAPIに保存する。
+const fieldsPath='/term-lesson-fields';
+const pathFor=slot=>slot.field&&slot.field!=='lesson_plan'?fieldsPath:path;
 const blank={value:'',revision:0};
 
 export function createTermPlanEditors(root,{request,escapeHtml,resize=()=>{}}) {
@@ -31,15 +34,25 @@ export function createTermPlanEditors(root,{request,escapeHtml,resize=()=>{}}) {
       resize(input);
     }
   }
-  const read=async slots=>{
-    const received=new Map();
+  const readFrom=async(target,slots,received)=>{
     for(let i=0;i<slots.length;i+=200){
       const chunk=slots.slice(i,i+200);
-      const {plans}=await request(path,{method:'POST',body:JSON.stringify({slots:chunk}),signal:AbortSignal.timeout(15000)});
-      if(!Array.isArray(plans))throw Error('unexpected read');
-      for(const item of plans)received.set(termPlanKey(item),item);
+      const result=await request(target,{method:'POST',body:JSON.stringify({slots:chunk}),signal:AbortSignal.timeout(15000)});
+      const items=target===path?result?.plans:result?.fields;
+      if(!Array.isArray(items))throw Error('unexpected read');
+      for(const item of items)received.set(termPlanKey(item),item);
     }
-    return received;
+  };
+  // 授業予定と他の項目を別々に読み、片方の失敗はその項目の欄だけを「取得できません」にする。
+  const read=async slots=>{
+    const groups=new Map();
+    for(const slot of slots){const target=pathFor(slot);if(!groups.has(target))groups.set(target,[]);groups.get(target).push(slot);}
+    const outcomes=new Map();
+    await Promise.all([...groups].map(async([target,list])=>{
+      const received=new Map();
+      try{await readFrom(target,list,received);outcomes.set(target,received);}catch{outcomes.set(target,null);}
+    }));
+    return outcomes;
   };
   function observe(state,server) {
     if(state.saving||state.revision>server.revision)return;
@@ -76,13 +89,13 @@ export function createTermPlanEditors(root,{request,escapeHtml,resize=()=>{}}) {
       if(!state.saving){state.loading=true;state.message='読み込み中…';renderKey(key);}
       return {key,slot,state,generation};
     });
-    let received;
-    try {received=await read(tasks.map(t=>t.slot));}catch{}
-    for(const {key,state,generation} of tasks){
+    const outcomes=await read(tasks.map(t=>t.slot));
+    for(const {key,slot,state,generation} of tasks){
       if(state.generation!==generation)continue;
+      const received=outcomes.get(pathFor(slot));
       state.loading=false;state.unavailable=!received;
       if(received)observe(state,received.get(key)||blank);
-      else state.message='回数別の予定を取得できません。';
+      else state.message='回数別の内容を取得できません。';
       renderKey(key);
     }
   }
@@ -93,7 +106,7 @@ export function createTermPlanEditors(root,{request,escapeHtml,resize=()=>{}}) {
     const value=state.value, revision=state.revision;
     state.saving=true;state.message='保存中…';state.failed=false;state.sent=value;renderKey(key);
     try {
-      const result=await request(path,{method:'PUT',body:JSON.stringify({slot:state.slot,value,revision}),signal:AbortSignal.timeout(15000)});
+      const result=await request(pathFor(state.slot),{method:'PUT',body:JSON.stringify({slot:state.slot,value,revision}),signal:AbortSignal.timeout(15000)});
       if(result.value!==value||result.revision!==revision+1)throw Error('unexpected save');
       Object.assign(state,{revision:result.revision,base:value,dirty:state.value!==value,message:state.value===value?'保存済み':'未保存'});
     }catch(error){
@@ -137,12 +150,13 @@ export function createTermPlanEditors(root,{request,escapeHtml,resize=()=>{}}) {
     state.failed=state.dirty;
     renderKey(target.dataset.termSlot);
   });
-  function markup(slot,label,legacy='',{compact=false}={}) {
-    return `<div data-term-slot="${escapeHtml(termPlanKey(slot))}" class="term-plan-editor"><label>${escapeHtml(label)}
+  function markup(slot,label,legacy='',{compact=false,legacyLabel='以前の予定別の記録',hideLabel=false}={}) {
+    const field=slot.field&&slot.field!=='lesson_plan'?slot.field:'lesson_plan';
+    return `<div data-term-slot="${escapeHtml(termPlanKey(slot))}" data-term-field="${field}" class="term-plan-editor"><label>${hideLabel?`<span class="term-plan-label" data-hidden>${escapeHtml(label)}</span>`:escapeHtml(label)}
       <textarea class="term-plan-input" rows="1" maxlength="5000" aria-label="${escapeHtml(label)}" disabled></textarea></label>
       <div class="lesson-plan-feedback"><small role="status" aria-live="polite"></small><button type="button" data-term-action hidden></button></div>
       <div data-saved-version hidden><small>現在の保存内容</small><pre></pre><button type="button" data-term-use-saved>保存内容を使う</button> <button type="button" data-term-keep>自分の入力を保持</button></div>
-      ${legacy?`<details data-term-previous${compact?' data-compact':''}><summary>以前の予定別の記録</summary><p>${escapeHtml(legacy)}</p></details>`:''}</div>`;
+      ${legacy?`<details data-term-previous${compact?' data-compact':''}><summary>${escapeHtml(legacyLabel)}</summary><p>${escapeHtml(legacy)}</p></details>`:''}</div>`;
   }
   return {markup,load,hasEdits:()=>[...states.values()].some(s=>s.dirty||s.saving||s.unknown),
     repaint:()=>{for(const key of states.keys())renderKey(key);}};

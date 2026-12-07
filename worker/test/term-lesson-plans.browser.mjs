@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium,expect} from '@playwright/test';
 import {createFixture} from './next-lesson-fixture.mjs';
-import {handleTermLessonPlans} from '../src/term-lesson-plans.js';
+import {handleTermLessonPlans,handleTermLessonFields} from '../src/term-lesson-plans.js';
 const f=await createFixture();
 let browser;
 try{
@@ -14,7 +14,7 @@ try{
  browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE||undefined,args:['--no-sandbox']});
  const width=Number(process.env.TEST_VIEWPORT_WIDTH||390);
  const context=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,reducedMotion:'reduce'});
- const writes=[], legacyPlanRequests=[];
+ const writes=[], fieldWrites=[], legacyPlanRequests=[];
  const previousEventDraft='以前の予定別に保存していた下書き';
  let unassignedEventId;
  await context.route('**/api/**',async route=>{
@@ -30,11 +30,11 @@ try{
      }]});
    }
    if(url.pathname==='/api/lesson-plan'||url.pathname==='/api/next-lesson-plan')legacyPlanRequests.push(url.pathname);
-   if(url.pathname!=='/api/term-lesson-plans')return route.continue();
-   const body=req.postDataJSON();
-   if(req.method()==='PUT')writes.push(body);
+   if(!['/api/term-lesson-plans','/api/term-lesson-fields'].includes(url.pathname))return route.continue();
+   const body=req.postDataJSON(),fieldsApi=url.pathname==='/api/term-lesson-fields';
+   if(req.method()==='PUT')(fieldsApi?fieldWrites:writes).push(body);
    try{
-     const result=await handleTermLessonPlans(new Request(req.url(),{method:req.method(),body:JSON.stringify(body)}),f.DB,{calendars:['qa','qa-tomas'],terms:[term]});
+     const result=await (fieldsApi?handleTermLessonFields:handleTermLessonPlans)(new Request(req.url(),{method:req.method(),body:JSON.stringify(body)}),f.DB,{calendars:['qa','qa-tomas'],terms:[term]});
      return route.fulfill({json:result});
    } catch(error) {
      return route.fulfill({status:error.status||500,json:{error:error.message}});
@@ -47,7 +47,15 @@ try{
  const card=page.locator('tr[data-term-record]');
  await expect(card).toContainText('1/2回');
  await expect(card.getByRole('textbox',{name:/生徒メモ/})).toBeVisible();
- assert.equal(await card.getByRole('textbox').filter({visible:true}).count(),3);
+ // 授業予定・宿題・授業メモ・次回授業予定・生徒メモ
+ assert.equal(await card.getByRole('textbox').filter({visible:true}).count(),5);
+ await expect(card.locator('a[href*="history.html"],[data-quick-target]')).toHaveCount(0);
+ const homework=card.getByRole('textbox',{name:'宿題',exact:true});
+ await expect(homework).toBeEnabled();
+ await homework.fill('第1回の宿題');
+ await homework.press('Tab');
+ await expect(card.locator('[data-term-field="homework"] [role=status]')).toHaveText('保存済み');
+ assert.deepEqual(fieldWrites.map(w=>w.slot),[{term_id:2,calendar_id:'qa',title:name,ordinal:1,field:'homework'}]);
  const startDate=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',weekday:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(b.start.dateTime));
  const nextLabel=`第2回の授業予定（${startDate}–11:00）`;
  await expect(card.locator('.record-next-plan label')).toHaveText(nextLabel);
@@ -66,6 +74,14 @@ try{
  await expect(current).toHaveValue('回数と一緒に残る次回計画');
  await expect(card).toContainText('2/2回');
  await expect(card.getByRole('textbox',{name:'第3回の授業予定（日程未定）'})).toBeEnabled();
+ // 第1回の予定を削除すると、残った予定が第1回になり、第1回の宿題・授業予定はその回に表示される。
+ f.events.splice(0,1);
+ await open(5);
+ await expect(card).toContainText('1/1回');
+ await expect(card.getByRole('textbox',{name:'宿題',exact:true})).toHaveValue('第1回の宿題');
+ f.events.unshift(a);
+ await open(5);
+ await expect(card.getByRole('textbox',{name:'宿題',exact:true})).toHaveValue('');
  f.events.push(x);
  await open(5);
  await expect(card).toContainText('3/3回');
@@ -92,23 +108,24 @@ try{
  const pendingNumber=pendingCard.getByRole('textbox',{name:'第2回の授業予定'});
  await expect(pendingNumber).toHaveValue('回数と一緒に残る次回計画');
  await expect(pendingCard.locator('.linked-lesson-plan')).toHaveCount(0);
- await expect(pendingCard.locator('[data-term-slot]')).toHaveCount(2);
- await expect(pendingCard.locator('.pending-bind-link')).toHaveCount(1);
- await expect(pendingCard.getByRole('textbox',{name:'生徒メモ'})).toBeDisabled();
- assert.equal(await pendingCard.getByRole('textbox').filter({visible:true}).count(),3);
- assert.equal(await pendingCard.locator('.student-memo-editor,.owner-memo-editor,[data-record-ref]').count(),0);
+ // 紐づけ前の予定でも4項目すべてを回数に保存でき、生徒メモは予定名の生徒に自動で紐づく。
+ await expect(pendingCard.locator('[data-term-slot]')).toHaveCount(4);
+ await expect(pendingCard.locator('.pending-bind-link,a[href*="history.html"],[data-quick-target]')).toHaveCount(0);
+ await expect(pendingCard.locator('.student-memo-editor')).toHaveAttribute('data-student-name',name);
+ await expect(pendingCard.getByRole('textbox',{name:/生徒メモ/})).toBeEnabled();
+ assert.equal(await pendingCard.getByRole('textbox').filter({visible:true}).count(),5);
  await expect(pendingCard).not.toContainText('予定単位のD1下書き');
- await expect(pendingCard.getByRole('link',{name:'生徒・クラスの紐づけを確認'})).toHaveAttribute('href','/tutor/history.html?calendar_id=qa&event_id=pending-lesson');
- await pendingCard.locator('[data-term-previous] summary').click();
+ await expect(pendingCard).not.toContainText('紐づけを確認');
+ await pendingCard.locator('[data-term-field="lesson_plan"] [data-term-previous] summary').click();
  await expect(pendingCard.getByText(previousEventDraft,{exact:true})).toBeVisible();
  // Keep the same app instance when moving to the student's curriculum.
  await page.locator('.record-day-btn[data-day="prev"]').click();
  await page.getByRole('button',{name:name+'の生徒情報を開く'}).click();
- const curriculum=page.locator('#curriculum-tbody tr[data-unassigned-progress]');
+ const curriculum=page.locator('#curriculum-tbody tr[data-numbered-progress][data-record-ref*="pending-lesson"]');
  const numbered=curriculum.getByRole('textbox',{name:'第2回の授業予定'});
  await expect(numbered).toHaveValue('回数と一緒に残る次回計画');
- await expect(curriculum.locator('[data-term-previous] summary')).toHaveText('以前の予定別の記録');
- await curriculum.locator('[data-term-previous] summary').click();
+ await expect(curriculum.locator('[data-term-field="lesson_plan"] [data-term-previous] summary')).toHaveText('以前の予定別の記録');
+ await curriculum.locator('[data-term-field="lesson_plan"] [data-term-previous] summary').click();
  await expect(curriculum.getByText(previousEventDraft,{exact:true})).toBeVisible();
  assert.equal(await curriculum.getAttribute('data-pending-key'),null,'numbered curriculum must not be routed to the legacy repaint');
  await page.locator('[data-page-tab="curriculum"]').click();
@@ -116,7 +133,9 @@ try{
  await expect(numbered).toHaveValue('回数と一緒に残る次回計画');
  await numbered.fill('未紐づけでも回数に保存');
  await numbered.press('Tab');
- await expect(curriculum.locator('[data-term-slot] [role=status]')).toHaveText('保存済み');
+ await expect(curriculum.locator('[data-term-field="lesson_plan"] [role=status]')).toHaveText('保存済み');
+ // 回数別の行の隠しラベルが横スクロールのカード外へはみ出して、ページ全体の幅を広げないこと。
+ assert.ok(await page.evaluate(w=>document.documentElement.scrollWidth<=w&&innerWidth===w,width),'student progress must not widen the page');
  assert.equal(writes.length,2);
  assert.deepEqual(writes[1].slot,{term_id:2,calendar_id:'qa',title:name,ordinal:2});
  f.events.push({...make('pending-inserted',0),start:{dateTime:day(0)+'T12:00:00+09:00'},end:{dateTime:day(0)+'T13:00:00+09:00'}});
@@ -124,14 +143,14 @@ try{
  await page.locator('[data-page-tab="record"]').click();
  await expect(pendingCard.getByRole('textbox',{name:'第3回の授業予定'})).toHaveValue('');
  await expect(pendingCard.getByText(previousEventDraft,{exact:true})).toBeHidden();
- await pendingCard.locator('[data-term-previous] summary').click();
+ await pendingCard.locator('[data-term-field="lesson_plan"] [data-term-previous] summary').click();
  await expect(pendingCard.getByText(previousEventDraft,{exact:true})).toBeVisible();
  await open(0);
  await page.locator('[data-page-tab="record"]').click();
  await expect(page.locator('#record-tbody').getByRole('textbox',{name:'第2回の授業予定',exact:true})).toHaveValue('未紐づけでも回数に保存');
  assert.deepEqual(legacyPlanRequests,[]);
  assert.deepEqual(errors,[]);
- console.log(`PASS /tutor/ ${width}px: compact numbered cards and separate legacy drafts survive reordered dates and IDs.`);
+ console.log(`PASS /tutor/ ${width}px: numbered plan/homework/memo cards follow the ordinal through moves, deletions and new IDs.`);
 } finally{
  await browser?.close();
  await f.close();

@@ -41,3 +41,13 @@
 .record-panel .record-numbered-unassigned .record-memo-lookup {
   display:inline-flex; align-items:center; min-height:44px; font-size:.78rem;
 }
+
+/* Numbered-term cards: plan, homework, lesson memo and next plan are saved by ordinal;
+   the student memo follows the lesson title's student name key. */
+.record-panel .record-numbered-card td { width: 100%; box-sizing: border-box; }
+.record-panel .record-numbered-card .record-card-heading { margin-bottom: .4rem; }
+.record-panel .record-numbered-card :is(.record-numbered-current, .record-numbered-field) { margin-bottom: .5rem; }
+.record-panel .record-numbered-card :is(.record-numbered-current, .record-numbered-field) > .term-plan-editor > label { display:block; font-size:.82rem; }
+.record-panel .record-numbered-card textarea { display:block; width:100%; box-sizing:border-box; }
+.record-panel .record-legacy-owner-memo { margin-top: .5rem; font-size: .8rem; }
+.record-panel .record-legacy-owner-memo summary { cursor: pointer; }

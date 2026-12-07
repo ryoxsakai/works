@@ -7,7 +7,15 @@ export function termUsesNumberedPlans(term, modes = {}) {
   return typeof configured==='boolean' ? configured : /冬[期季]/.test(term?.label || '');
 }
 
-export const termPlanKey = slot => JSON.stringify([slot.term_id, slot.calendar_id, slot.title, slot.ordinal]);
+// 回数別に保存する授業記録の項目。授業予定(lesson_plan)は従来のterm_lesson_plansに、
+// それ以外は同じ「学期・カレンダー・予定名・第N回」のキーでterm_lesson_fieldsに保存する。
+export const TERM_LESSON_FIELDS = ['confirmation_test','homework','lesson_memo'];
+export const termFieldSlot = (slot, field) => slot ? {term_id:slot.term_id, calendar_id:slot.calendar_id, title:slot.title, ordinal:slot.ordinal, field} : null;
+const isPlanSlot = slot => !slot.field || slot.field === 'lesson_plan';
+// 授業予定のキーは従来の4要素のまま(保存済みの下書き・状態と互換)。他の項目は末尾に項目名を加える。
+export const termPlanKey = slot => JSON.stringify(isPlanSlot(slot)
+  ? [slot.term_id, slot.calendar_id, slot.title, slot.ordinal]
+  : [slot.term_id, slot.calendar_id, slot.title, slot.ordinal, slot.field]);
 
 // Membership comes from start time in the configured JST term, not event creation
 // order or Google Calendar's overlap filter. Event IDs locate today's row only.
