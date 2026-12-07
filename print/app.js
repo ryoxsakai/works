@@ -121,7 +121,7 @@ async function apiGet(path, { cache = true } = {}) {
     throw new Error(body.error || "テストのデータを取得できませんでした。");
   }
   const data = await res.json();
-  if (cache) apiCache.set(path, data);
+  if (cache && token === getSessionToken()) apiCache.set(path, data);
   return data;
 }
 
@@ -572,6 +572,47 @@ function sectionLabel(sections, book) {
     first === last ? formatSection(first) : `${formatSection(first)}–${formatSection(last)}`).join(", ")}`;
 }
 
+const wordRange = {
+  button: document.querySelector("#word-range-open"),
+  dialog: document.querySelector("#word-range-dialog"),
+  close: document.querySelector("#word-range-close"),
+  summary: document.querySelector("#word-range-summary"),
+  scroll: document.querySelector(".word-range-scroll"),
+  rows: document.querySelector(".word-range-table tbody"),
+  current: null,
+};
+
+function resetWordRange() {
+  wordRange.current = null;
+  wordRange.button.disabled = true;
+  if (wordRange.dialog.open) wordRange.dialog.close();
+  wordRange.rows.replaceChildren();
+  wordRange.summary.textContent = "";
+}
+
+wordRange.button.addEventListener("click", () => {
+  if (!wordRange.current || wordRange.dialog.open) return;
+  const { rows, description } = wordRange.current;
+  const tableRows = document.createDocumentFragment();
+  for (const entry of [...rows].sort((a, b) => a.no - b.no || a.sub_no - b.sub_no)) {
+    const row = document.createElement("tr");
+    const number = h("th", "word-range-number", String(entry.no));
+    number.scope = "row";
+    row.append(number, h("td", "word-range-head", escapeHtml(entry.headword)), h("td", "", escapeHtml(entry.meaning)));
+    tableRows.append(row);
+  }
+  wordRange.rows.replaceChildren(tableRows);
+  wordRange.summary.textContent = description;
+  wordRange.dialog.showModal();
+  wordRange.scroll.scrollTop = 0;
+});
+
+wordRange.close.addEventListener("click", () => wordRange.dialog.close());
+wordRange.dialog.addEventListener("close", () => {
+  if (!wordRange.dialog.open) wordRange.rows.replaceChildren();
+  if (wordRange.current) wordRange.button.focus();
+});
+
 async function renderWord(isCurrent) {
   const s = state.word1;
   const book = wordBooks.find((b) => String(b.id) === String(s.book));
@@ -600,6 +641,12 @@ async function renderWord(isCurrent) {
   const n = clampInt(s.count, 1, WORD_MAX, 50);
   const split = bySections && s.setLayout === "split";
   const rangeLabel = bySections ? sectionLabel(s.sections, book) : `No.${from}〜${to}`;
+  // The list shows the entire selection, not the sampled question sets.
+  wordRange.current = pool.length ? {
+    rows: pool,
+    description: `${book.name} · ${rangeLabel} · ${pool.length.toLocaleString("ja-JP")}語`,
+  } : null;
+  wordRange.button.disabled = !wordRange.current;
   const groups = bySections ? s.sections.map(id => ({ id, label: sectionLabel([id], book) })) : [];
   const sets = buildSampledSets(pool, {
     groups,
@@ -1080,9 +1127,11 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText }, isAnsw
     }
     col = cols[idx++];
   };
-  const sectionHeading = (section) => {
+  const showMedicalSources = !isAnswer && series === MEDICAL_GRAMMAR_1000_KEY;
+  const sectionHeading = (section, source) => {
     const heading = h("div", "fixed-section-title");
     heading.append(h("strong", null, escapeHtml(section.label || `大問 ${section.position}`)));
+    if (source) heading.append(h("span", "fixed-section-source", "[" + escapeHtml(source) + "]"));
     if (!isAnswer) heading.append(h("p", null, escapeHtml(section.directions)));
     if (!isAnswer && section.context)
       heading.append(h("div", "fixed-section-context", formatQuestionText(section.context, false, grammar1000)
@@ -1101,17 +1150,21 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText }, isAnsw
     return choices;
   };
   for (const sec of bundle.sections) {
+    const sources = showMedicalSources
+      ? sec.questions.map(q => medicalGrammarSource(bundle.test, q.sourceLabel, q.no)) : [];
+    // Move attribution to the Exercise heading only when every item is known to share it.
+    const sectionSource = /^Exercise(?: [12])?$/.test(sec.label) && sources[0] &&
+      sources.every(source => source === sources[0]) ? sources[0] : "";
     for (const [i, sourceQuestion] of sec.questions.entries()) {
       const question = combineJGrammarBChoices(series, sourceQuestion);
-      const source = !isAnswer && series === MEDICAL_GRAMMAR_1000_KEY
-        ? medicalGrammarSource(bundle.test, question.sourceLabel, question.no) : "";
+      const source = sectionSource ? "" : sources[i] ?? "";
       const row = isAnswer ? fixedAnswer(question, sec, jWriting)
         : fixedQuestion(question, grammar1000, jWriting, sec.directions, source);
       const bankAfter = !isAnswer && i === sec.questions.length - 1 &&
         sec.sharedOptionsPlacement === "after" && sec.sharedOptions?.length ? sharedBank(sec) : null;
       if (!col) nextColumn();
       const hadContent = col.childElementCount > 0;
-      const heading = i === 0 ? sectionHeading(sec) : null;
+      const heading = i === 0 ? sectionHeading(sec, sectionSource) : null;
       if (heading) col.append(heading);
       col.append(row);
       if (bankAfter) col.append(bankAfter);
@@ -1362,6 +1415,7 @@ const initErrors = { word1: null, grammar1: null };
 let renderToken = 0;
 async function render() {
   const token = ++renderToken;
+  resetWordRange();
   activeSheetTexts.clear();
   els.printBtn.disabled = true;
   els.editSheetText.disabled = true;
@@ -1387,6 +1441,7 @@ let renderTimer = null;
 function scheduleRender() {
   clearTimeout(renderTimer);
   ++renderToken;
+  resetWordRange();
   els.printBtn.disabled = true;
   els.editSheetText.disabled = true;
   renderTimer = setTimeout(render, 250);
@@ -1540,6 +1595,8 @@ watchAuth({
     const key = account ? `${SHEET_TEXT_KEY}:${account}` : "";
     if (sheetTextAccount !== key) {
       ++renderToken;
+      resetWordRange();
+      apiCache.clear();
       if (els.sheetTextDialog.open) els.sheetTextDialog.close();
       sheetTextFallback.clear();
       activeSheetTexts.clear();
@@ -1566,6 +1623,8 @@ watchAuth({
     document.body.dataset.serviceReady = "true";
   },
   onSignedOut: (message) => {
+    resetWordRange();
+    apiCache.clear();
     if (els.sheetTextDialog.open) els.sheetTextDialog.close();
     sheetTextAccount = "";
     sheetTextFallback.clear();

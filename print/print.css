@@ -295,6 +295,28 @@
     background: var(--bg);
   }
   .sheet-text-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+  .word-range-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; margin-top: .5rem; }
+  .word-range-actions .form-summary { margin: 0; }
+  .word-range-actions .form-summary:empty { display: none; }
+  .word-range-dialog[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: .75rem;
+    width: min(44rem, calc(100% - 1.5rem));
+    max-height: min(40rem, calc(100% - 1.5rem));
+    box-sizing: border-box;
+  }
+  .word-range-header { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: .5rem; }
+  .word-range-header > div { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+  .word-range-header p { margin-top: .25rem; }
+  .word-range-scroll { overflow: auto; overscroll-behavior: contain; min-width: 0; border: 1px solid var(--border); border-radius: .4rem; }
+  .word-range-table { width: 100%; border-spacing: 0; font-size: .9rem; line-height: 1.5; text-align: start; }
+  .word-range-table thead th { position: sticky; top: 0; z-index: 1; background: var(--bg); }
+  .word-range-table :is(th, td) { padding: .4rem .5rem; border-bottom: 1px solid var(--border); text-align: start; vertical-align: top; overflow-wrap: anywhere; }
+  .word-range-table tbody tr:last-child > * { border-bottom: 0; }
+  .word-range-number { width: 1%; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .word-range-head { width: 35%; }
+
   .sheet-text-dialog form { display: grid; gap: 0.6rem; }
   .sheet-text-dialog h2, .sheet-text-dialog p { margin: 0; }
   .sheet-text-dialog h2 { font-size: 1.08rem; }
@@ -652,6 +674,11 @@
 }
 .fixed-section-title p { font-size: inherit; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.5mm 0 0; }
 .fixed-section-context { margin-block-start: 1.5mm; font-weight: normal; overflow-wrap: anywhere; }
+.fixed-section-source {
+  margin-inline-start: 0.55em;
+  font-size: 6.5pt;
+  color: #444;
+}
 .fixed-question-source {
   margin-top: 0.25mm;
   font-size: 6.5pt;
@@ -925,3 +952,7 @@
 .reading-rationale { margin: 1mm 0 0; }
 .sheet-a3 .reading-column { line-height: 1.52; }
 .sheet-a3 .reading-question { padding-block: 2.4mm; }
+
+@media print {
+  #word-range-dialog { display: none !important; }
+}
