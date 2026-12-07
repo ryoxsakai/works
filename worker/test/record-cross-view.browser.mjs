@@ -38,14 +38,14 @@ const routeApi=async route=>{
 await context.route('**/api/**',routeApi);
 const stored=()=>f.DB.prepare("SELECT r.* FROM lesson_event_links l JOIN lesson_history_records r ON r.id=l.record_id WHERE l.event_id='sync-0'").first();
 const daily=p=>p.locator('#record-tbody tr[data-event-id="sync-0"]'),curr=p=>p.locator('#curriculum-tbody tr[data-event-id="sync-0"]');
-async function openBoth(p){p.on('pageerror',e=>errors.push(e.message));await p.clock.install({time:new Date('2026-11-03T00:00:00+09:00')});await p.goto(f.base+'/tutor/?record_date=2026-11-03');await expect(daily(p).locator('.record-plan')).toBeEditable();await p.locator('[data-page-tab=curriculum]').click();await p.locator('#student-selector button').filter({hasText:title}).click();await expect(curr(p).locator('.curriculum-homework')).toBeEditable();}
+async function openBoth(p,recovery=true){p.on('pageerror',e=>errors.push(e.message));await p.clock.install({time:new Date('2026-11-03T00:00:00+09:00')});await p.goto(f.base+'/tutor/?record_date=2026-11-03'+(recovery?'&record_recovery=1':''));await expect(daily(p).locator('.record-plan')).toBeEditable();await p.locator('[data-page-tab=curriculum]').click();await p.locator('#student-selector button').filter({hasText:title}).click();await expect(curr(p).locator('.curriculum-homework')).toBeEditable();}
 async function edit(p,view,field,value){
  const row=view==='record'?daily(p):curr(p);await row.locator('.'+view+'-'+field).evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));},value);
  await expect.poll(async()=>(await stored())[{test:'confirmation_test',homework:'homework',memo:'lesson_memo'}[field]]).toBe(value);
  await expect(row.locator('.'+view+'-'+field)).toBeEnabled();
 }
 async function tab(p,view){await p.getByRole('button',{name:view==='record'?'授業記録':'生徒情報',exact:true}).click();}
-async function freshPage(){await context.close();context=await browser.newContext({viewport:{width:1280,height:900}});await context.route('**/api/**',routeApi);const p=await context.newPage();await openBoth(p);return p;}
+async function freshPage(recovery=true){await context.close();context=await browser.newContext({viewport:{width:1280,height:900}});await context.route('**/api/**',routeApi);const p=await context.newPage();await openBoth(p,recovery);return p;}
 async function input(row,view,field,value,change=false){await row.locator('.'+view+'-'+field).evaluate((el,{value,change})=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));if(change)el.dispatchEvent(new Event('change',{bubbles:true}));},{value,change});}
 try{
  let page=await context.newPage();await openBoth(page);
@@ -114,6 +114,16 @@ try{
  page=await freshPage();const old=await stored();await f.DB.prepare('UPDATE lesson_history_records SET confirmation_test=?,homework=?,lesson_memo=?,completed=1,revision=revision+1 WHERE id=?').bind('外部テスト','外部宿題','外部メモ',old.id).run();
  await input(curr(page),'curriculum','memo','競合した保持入力',true);await expect(page.locator('#retained-record-drafts')).toContainText('競合した保持入力');await expect(curr(page).locator('.curriculum-memo')).toBeDisabled();
  const external=await stored();assert.equal(external.confirmation_test,'外部テスト');assert.equal(external.homework,'外部宿題');assert.equal(external.lesson_memo,'外部メモ');assert.equal(external.completed,1);
+ // Normal views omit the aggregate recovery panel without discarding drafts.
+ page=await freshPage(false);
+ await tab(page,'record');
+ await input(daily(page),'record','memo','通常画面で保持する未保存入力');
+ await expect(page.locator('#retained-record-drafts')).toHaveCount(0);
+ assert.ok(await page.evaluate(()=>Object.values(localStorage).some(value=>value.includes('通常画面で保持する未保存入力'))));
+ await page.setViewportSize({width:390,height:844});
+ await page.reload();await tab(page,'record');
+ await expect(daily(page).locator('.record-memo')).toHaveValue('通常画面で保持する未保存入力');
+ await expect(page.locator('#retained-record-drafts')).toHaveCount(0);
  assert.deepEqual(errors,[]);assert.equal(f.control.calendarWrites.length,0);
  console.log('PASS cross-view: alternating Daily/Curriculum, 3 fields + plan + completed true/false; exact owner/observation fence; shared pending lock; independent text/completion drafts and reload; unknown audit recovery and quota failure without resend; external full-snapshot conflict; Calendar writes0');
 }finally{await context.close();await browser.close();await f.close();}

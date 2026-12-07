@@ -389,6 +389,8 @@ async function saveRecordFields(row){
 }
 
 function showRetainedRecordDrafts(){
+ // Keep recovery copies available on demand, off the normal lesson screen.
+ if(recordLinkParams.get('record_recovery')!=='1')return;
  let panel=document.querySelector('#retained-record-drafts');if(!panel){panel=document.createElement('aside');panel.id='retained-record-drafts';els.recordTbody.closest('table').before(panel);}panel.replaceChildren();
  const entries=[...recordDrafts.values()].map(draft=>({draft,local:true}));for(const cached of pendingRecoveryCopies().filter(c=>c.context.startsWith('owner-record:')&&(!c.currentTab||!recordDrafts.has(lessonEventKey(c.target))))){const draft=restoredRecordDraft(cached);if(draft)entries.push({draft,local:false});}
  for(const {draft,local}of entries){const details=document.createElement('details'),title=document.createElement('summary'),text=document.createElement('pre'),message=document.createElement('p');title.textContent=(local?'保持中の未保存入力：':'別タブ・以前の予定の保持入力：')+draft.ref.title+' / '+draft.ref.start;text.textContent=[draft,...(draft.alternatives||[])].map(copy=>[(copy.view==='curriculum'?'カリキュラム':copy.view==='record'?'日別':'保持入力')+' / 元の版 '+copy.revision,'確認テスト：'+copy.values.test,'宿題：'+copy.values.homework,'授業メモ：'+copy.values.memo,'完了：'+(copy.completed?'完了':'未完了')].join('\n')).join('\n\n');message.textContent=draft.operationId?'操作ID: '+draft.operationId:'';details.append(title,text,message);
