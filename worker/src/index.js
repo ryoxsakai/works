@@ -6287,6 +6287,26 @@ export default {
         return json(await createLesson(env, body), headers, 201);
       }
 
+      if (url.pathname === "/api/term-lesson-fields/migrate") {
+        if (browserSession.aud || browserSession.scope || browserSession.fid) throw httpError(401, "browser session required");
+        if (request.method !== "POST") throw httpError(405, "method not allowed");
+        const body=await request.json().catch(()=>null);
+        const termId=Number(body?.term_id);
+        if(!Number.isSafeInteger(termId))throw httpError(400,"学期を確認してください");
+        const {termUsesNumberedPlans}=await import("../../shared/term-lesson-plan.mjs");
+        const {migrateTermLessons,termMigrationDone}=await import("./term-lesson-migration.js");
+        const settings=await readSettings(env);
+        const term=(await readTerms(env)).find(item=>Number(item.id)===termId&&termUsesNumberedPlans(item,settings.term_plan_modes));
+        if(!term)throw httpError(404,"回数別の学期ではありません");
+        if(await termMigrationDone(env.DB,term.id))return json({term_id:term.id,migrated:false},{...headers,"Cache-Control":"no-store"});
+        const calendarIds=Array.isArray(settings.selected_calendars)?[...new Set(settings.selected_calendars.map(String).filter(Boolean))]:[];
+        const {timeMin}=scheduleDateRange(term.start_date),{timeMax}=scheduleDateRange(term.end_date);
+        const token=await mintGoogleAccessToken(env);
+        const events=(await Promise.all(calendarIds.map(id=>fetchCalendarEventsForSchedule(token.access_token,id,timeMin,timeMax)))).flat().filter(event=>event.status!=="cancelled");
+        const excluded=Array.isArray(settings.excluded_titles)?settings.excluded_titles.map(title=>String(title).trim()):[];
+        return json(await migrateTermLessons(env.DB,{term,events,excluded}),{...headers,"Cache-Control":"no-store"});
+      }
+
       if (url.pathname === "/api/term-lesson-fields") {
         if (browserSession.aud || browserSession.scope || browserSession.fid) throw httpError(401, "browser session required");
         if (!["POST","PUT"].includes(request.method)) throw httpError(405, "method not allowed");

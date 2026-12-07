@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {chromium,expect} from '@playwright/test';
 import {createFixture} from './next-lesson-fixture.mjs';
 import {handleTermLessonPlans,handleTermLessonFields} from '../src/term-lesson-plans.js';
+import {migrateTermLessons} from '../src/term-lesson-migration.js';
 const f=await createFixture();
 let browser;
 try{
@@ -11,6 +12,9 @@ try{
  const make=(id,offset,summary=name,calendar_id='qa')=>({id,calendar_id,summary,etag:'"'+id+'-1"',start:{dateTime:day(offset)+'T10:00:00+09:00'},end:{dateTime:day(offset)+'T11:00:00+09:00'}});
  const a=make('ordinal-first',0), b=make('ordinal-second',3), other=make('other-calendar',1,name,'qa-tomas'), x=make('ordinal-inserted',1);
  f.events.splice(0,f.events.length,a,b,other);
+ // 回数別に切り替える前に予定ごとに保存していた授業メモ。初回表示の前に第1回へ移る。
+ await f.DB.prepare("INSERT INTO curriculum_entries(calendar_event_id,lesson_memo) VALUES('ordinal-first','予定ごとに保存していた授業メモ')").run();
+ const migrations=[];
  browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE||undefined,args:['--no-sandbox']});
  const width=Number(process.env.TEST_VIEWPORT_WIDTH||390);
  const context=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,reducedMotion:'reduce'});
@@ -30,6 +34,10 @@ try{
      }]});
    }
    if(url.pathname==='/api/lesson-plan'||url.pathname==='/api/next-lesson-plan')legacyPlanRequests.push(url.pathname);
+   if(url.pathname==='/api/term-lesson-fields/migrate'){
+     migrations.push(req.postDataJSON().term_id);
+     return route.fulfill({json:await migrateTermLessons(f.DB,{term,events:f.events})});
+   }
    if(!['/api/term-lesson-plans','/api/term-lesson-fields'].includes(url.pathname))return route.continue();
    const body=req.postDataJSON(),fieldsApi=url.pathname==='/api/term-lesson-fields';
    if(req.method()==='PUT')(fieldsApi?fieldWrites:writes).push(body);
@@ -47,6 +55,8 @@ try{
  const card=page.locator('tr[data-term-record]');
  await expect(card).toContainText('1/2回');
  await expect(card.getByRole('textbox',{name:/生徒メモ/})).toBeVisible();
+ await expect(card.getByRole('textbox',{name:'授業メモ',exact:true})).toHaveValue('予定ごとに保存していた授業メモ');
+ await expect(card).not.toContainText('以前の');
  // 授業予定・宿題・授業メモ・次回授業予定・生徒メモ
  assert.equal(await card.getByRole('textbox').filter({visible:true}).count(),5);
  await expect(card.locator('a[href*="history.html"],[data-quick-target]')).toHaveCount(0);
@@ -116,17 +126,17 @@ try{
  assert.equal(await pendingCard.getByRole('textbox').filter({visible:true}).count(),5);
  await expect(pendingCard).not.toContainText('予定単位のD1下書き');
  await expect(pendingCard).not.toContainText('紐づけを確認');
- await pendingCard.locator('[data-term-field="lesson_plan"] [data-term-previous] summary').click();
- await expect(pendingCard.getByText(previousEventDraft,{exact:true})).toBeVisible();
+ // 予定ごとの以前の下書きを「以前の…」として別に表示しない。
+ await expect(pendingCard.locator('[data-term-previous]')).toHaveCount(0);
+ await expect(pendingCard).not.toContainText(previousEventDraft);
  // Keep the same app instance when moving to the student's curriculum.
  await page.locator('.record-day-btn[data-day="prev"]').click();
  await page.getByRole('button',{name:name+'の生徒情報を開く'}).click();
  const curriculum=page.locator('#curriculum-tbody tr[data-numbered-progress][data-record-ref*="pending-lesson"]');
  const numbered=curriculum.getByRole('textbox',{name:'第2回の授業予定'});
  await expect(numbered).toHaveValue('回数と一緒に残る次回計画');
- await expect(curriculum.locator('[data-term-field="lesson_plan"] [data-term-previous] summary')).toHaveText('以前の予定別の記録');
- await curriculum.locator('[data-term-field="lesson_plan"] [data-term-previous] summary').click();
- await expect(curriculum.getByText(previousEventDraft,{exact:true})).toBeVisible();
+ await expect(curriculum.locator('[data-term-previous]')).toHaveCount(0);
+ await expect(page.locator('#curriculum-tbody')).not.toContainText('以前の');
  assert.equal(await curriculum.getAttribute('data-pending-key'),null,'numbered curriculum must not be routed to the legacy repaint');
  await page.locator('[data-page-tab="curriculum"]').click();
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -142,14 +152,14 @@ try{
  await open(1);
  await page.locator('[data-page-tab="record"]').click();
  await expect(pendingCard.getByRole('textbox',{name:'第3回の授業予定'})).toHaveValue('');
- await expect(pendingCard.getByText(previousEventDraft,{exact:true})).toBeHidden();
- await pendingCard.locator('[data-term-field="lesson_plan"] [data-term-previous] summary').click();
- await expect(pendingCard.getByText(previousEventDraft,{exact:true})).toBeVisible();
+ await expect(pendingCard).not.toContainText(previousEventDraft);
  await open(0);
  await page.locator('[data-page-tab="record"]').click();
  await expect(page.locator('#record-tbody').getByRole('textbox',{name:'第2回の授業予定',exact:true})).toHaveValue('未紐づけでも回数に保存');
  assert.deepEqual(legacyPlanRequests,[]);
  assert.deepEqual(errors,[]);
+ assert.ok(migrations.length>=1&&migrations.every(id=>id===2));
+ assert.equal((await f.DB.prepare('SELECT COUNT(*) AS n FROM term_lesson_migrations').first()).n,1);
  console.log(`PASS /tutor/ ${width}px: numbered plan/homework/memo cards follow the ordinal through moves, deletions and new IDs.`);
 } finally{
  await browser?.close();

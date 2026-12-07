@@ -19,7 +19,8 @@ try {
   const width=Number(process.env.TEST_VIEWPORT_WIDTH||390);
   const context=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,reducedMotion:'reduce'});
   await context.route('**/*',route=>new URL(route.request().url()).origin===fixture.base?route.fallback():route.abort());
-  let selected=[fall.id,winter.id], modes={};
+  // 後期は予定ごとの保存(冬期以降の標準である回数別にはしない)。
+  let selected=[fall.id,winter.id], modes={[fall.id]:false};
   await context.route('**/api/**',async route=>{
     const req=route.request(),url=new URL(req.url());
     if(url.pathname==='/api/terms')return route.fulfill({json:terms});

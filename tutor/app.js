@@ -2,8 +2,8 @@ import { essayLessonName } from "../shared/student-profile-key.js?v=essay-record
 import { bindOccurrenceFields, occurrenceMarkup } from './occurrence-fields.mjs?v=2';
 import { connectStudentChart } from "./student-chart-print.mjs?v=student-chart-saved-1";
 import { placeServiceTabs } from "../shared/service-heading-tabs.mjs?v=1";
-import {termLessonPositions,termPosition,termUsesNumberedPlans,termFieldSlot} from '../shared/term-lesson-plan.mjs?v=ordinal-fields-1';
-import {createTermPlanEditors} from './term-lesson-editors.mjs?v=ordinal-fields-1';
+import {termLessonPositions,termPosition,termUsesNumberedPlans,termFieldSlot} from '../shared/term-lesson-plan.mjs?v=numbered-default-1';
+import {createTermPlanEditors} from './term-lesson-editors.mjs?v=numbered-default-1';
 import { createPeriodSettings } from "./period-settings.mjs";
 import { defaultPeriodProfiles, lessonPeriodDisplay, lessonPeriodText, readPeriodProfiles } from "../shared/tutor-period-display.mjs";
 import {createStudentTodos} from './student-todos.mjs?v=1';
@@ -15,7 +15,7 @@ import {readPendingRecovery,persistPendingRecovery,clearPendingRecovery,pendingR
 import { createOwnerMemoEditors, ownerMemoMarkup } from '../shared/owner-memo.mjs?v=profile-shared-memo-1';
 import {boundedRead,precedingLegacyEvents,precedingOwnerEvents,recordTermScope,studentNavigationEvent} from './record-read.mjs?v=3-navigation';
 import {readNextLessonWithTemplate} from "../shared/next-lesson-read.mjs?v=1";
-import { lessonRecordRows, renderPlanEditors, renderMemoEditors, previousOwnerRecord } from "../shared/lesson-record-view.mjs?v=ordinal-fields-1";
+import { lessonRecordRows, renderPlanEditors, renderMemoEditors, previousOwnerRecord } from "../shared/lesson-record-view.mjs?v=numbered-default-1";
 import { installQuickLessonBinding } from "./quick-lesson-binding.mjs?v=curriculum-input-1";
 import { setUserAvatar } from "../shared/avatar.mjs?v=1";
 import { attachRecordCarousel } from "./record-carousel.mjs?v=4";
@@ -754,7 +754,7 @@ function renderRecordTable(rows) {
   restoreRecordDraftRows(els.recordTbody);
   showRetainedRecordDrafts();
   rows.filter((row) => !row.emptySlot&&!row.termMode&&!lessonRecordNeedsReview(row.record)).forEach((row) => lessonPlans.loadNext(row.ref));
-  void termPlans.load(rows.flatMap(row=>row.termPosition?[row.termPosition.current,row.termPosition.next,termFieldSlot(row.termPosition.current,'homework'),termFieldSlot(row.termPosition.current,'lesson_memo')]:[]));
+  void loadTermSlots(rows.flatMap(row=>row.termPosition?[row.termPosition.current,row.termPosition.next,termFieldSlot(row.termPosition.current,'homework'),termFieldSlot(row.termPosition.current,'lesson_memo')]:[]));
   const names = new Set([...els.recordTbody.querySelectorAll(".student-memo-editor")].map((editor) => editor.dataset.studentName));
   names.forEach((name) => studentMemos.load(name).catch(() => {}));
   requestAnimationFrame(resizeRecordInputs);
@@ -764,30 +764,27 @@ function renderRecordTable(rows) {
 function canUseTermPlan(record) {
   return !lessonRecordNeedsReview(record) || record.attribution_status==='owner_unassigned';
 }
-function previousEventPlan(record,ref) {
-  const previous = record.attribution_status==='owner_unassigned' ? unassignedLessonDisplay(record,ref)?.lessonPlan : '';
-  return previous ? '<details><summary>以前の予定別の記録</summary><p>'+escapeHtml(previous)+'</p></details>' : '';
+// 予定ごとに保存していた以前の内容は、学期ごとに1回だけサーバーで第N回の保存先へ移す(空の回だけ)。
+// 移した内容は通常の第N回の内容として表示し、「以前の…」という別枠は出さない。
+const migratedTerms=new Map();
+function migrateNumberedTerms(termIds) {
+  return Promise.all([...new Set(termIds.map(Number).filter(Number.isSafeInteger))].map(id=>{
+    if(!migratedTerms.has(id))migratedTerms.set(id,apiFetch('/term-lesson-fields/migrate',{method:'POST',body:JSON.stringify({term_id:id})},null)
+      .catch(()=>{migratedTerms.delete(id);}));
+    return migratedTerms.get(id);
+  }));
 }
-// 予定ID単位で保存されていた以前の内容(回数別に切り替える前の入力)。確認が必要な記録は表示しない。
-function legacyEventValues(record,ref) {
-  if (record.attribution_status==='owner_unassigned') return {lesson_plan:unassignedLessonDisplay(record,ref)?.lessonPlan||''};
-  if (lessonRecordNeedsReview(record)) return {};
-  return record;
-}
-// 以前の生徒・クラス単位の共有メモ(冬期の自動紐づけで作られたもの)。消さずに折りたたんで残す。
-function legacyOwnerMemoMarkup(record,ref) {
-  if (record.owner_memo_storage!=='owner_id' || record.attribution_status!=='confirmed' || !record.owner_id) return '';
-  const memo=ownerMemoMarkup(record.owner_id,ref,escapeHtml).replace(/<p><a class="owner-memo-binding"[\s\S]*?<\/a><\/p>/,'');
-  return '<details class="record-legacy-owner-memo"><summary>以前の共有メモ（紐づけ済みの保存先）</summary>'+memo+'</details>';
+function loadTermSlots(slots) {
+  const ids=slots.map(slot=>slot?.term_id);
+  return migrateNumberedTerms(ids).then(()=>termPlans.load(slots));
 }
 function termEditorsForRow(row) {
-  if (!row.termPosition) return {current:'<small role="status">'+escapeHtml(row.termNotice || '')+'</small>'+previousEventPlan(row.record,row.ref),next:''};
-  const {current,next,nextRef}=row.termPosition, legacy=legacyEventValues(row.record,row.ref);
-  return {current:termPlans.markup(current,`第${current.ordinal}回の授業予定`,legacy.lesson_plan||'',{compact:true}),
-    homework:termPlans.markup(termFieldSlot(current,'homework'),'宿題',legacy.homework||'',{compact:true}),
-    memo:termPlans.markup(termFieldSlot(current,'lesson_memo'),'授業メモ',legacy.lesson_memo||'',{compact:true}),
-    next:termPlans.markup(next,`第${next.ordinal}回の授業予定（${nextRef ? lessonPlanDate(nextRef) : '日程未定'}）`),
-    legacyOwnerMemo:legacyOwnerMemoMarkup(row.record,row.ref)};
+  if (!row.termPosition) return {current:'<small role="status">'+escapeHtml(row.termNotice || '')+'</small>',next:''};
+  const {current,next,nextRef}=row.termPosition;
+  return {current:termPlans.markup(current,`第${current.ordinal}回の授業予定`,'',{compact:true}),
+    homework:termPlans.markup(termFieldSlot(current,'homework'),'宿題','',{compact:true}),
+    memo:termPlans.markup(termFieldSlot(current,'lesson_memo'),'授業メモ','',{compact:true}),
+    next:termPlans.markup(next,`第${next.ordinal}回の授業予定（${nextRef ? lessonPlanDate(nextRef) : '日程未定'}）`)};
 }
 
 function lessonPlanFeedback() {
@@ -2298,7 +2295,7 @@ function renderTermRow(t) {
       <span class="term-status term-status-${status === "期間中" ? "now" : status === "終了" ? "past" : "future"}">${status}</span>
     </label>
     <span class="term-item-dates">${t.start_date.replaceAll("-", "/")} 〜 ${t.end_date.replaceAll("-", "/")}</span>
-    <label class="term-plan-setting" title="授業予定を予定IDではなく学期内の第N回に紐付けます"><input type="checkbox" class="term-plan-mode" value="${t.id}" ${termUsesNumberedPlans(t,termPlanModes)?"checked":""}> 回数別の授業予定</label>
+    <label class="term-plan-setting" title="授業予定・宿題・授業メモを予定IDではなく学期内の第N回に保存します。冬期以降の学期は標準で回数別です"><input type="checkbox" class="term-plan-mode" value="${t.id}" ${termUsesNumberedPlans(t,termPlanModes)?"checked":""}> 回数別の授業予定</label>
     <button type="button" class="term-edit" data-id="${t.id}" aria-label="編集"><i class="bx bx-pencil"></i></button>
     <button type="button" class="term-delete" data-id="${t.id}" aria-label="削除"><i class="bx bx-trash"></i></button>
   </div>`;
@@ -3100,22 +3097,22 @@ async function renderCurriculumTable(events, context = captureStudentContext(), 
       const position = termPositions ? termPosition(termPositions,ev) : null;
       // 回数別の学期は、予定単位の紐づけに関係なく4項目すべてを第N回に保存する(紐づけ確認の画面は使わない)。
       if (term && position) {
-        const current = position.current, legacy = legacyEventValues(saved, ref);
+        const current = position.current;
         const fields = ['confirmation_test','homework','lesson_memo'].map((field) => termFieldSlot(current, field));
         termSlots.push(current, ...fields);
         const labels = {confirmation_test:'確認テスト',homework:'宿題',lesson_memo:'授業メモ'};
         return `<tr data-numbered-progress data-record-ref="${escapeHtml(JSON.stringify(ref))}">
           <td>${current.ordinal}/${position.total}回</td>
           <td data-lesson-period="curriculum" data-period-start="${escapeHtml(start)}" data-period-calendar="${escapeHtml(ev._calendarId || "")}">${escapeHtml(formatCurriculumDate(start, ev._calendarId))}</td>
-          <td>${termPlans.markup(current,`第${current.ordinal}回の授業予定`,legacy.lesson_plan || '',{compact:true})}</td>
-          ${fields.map((slot) => `<td>${termPlans.markup(slot,labels[slot.field],legacy[slot.field] || '',{compact:true,hideLabel:true})}</td>`).join('')}
+          <td>${termPlans.markup(current,`第${current.ordinal}回の授業予定`,'',{compact:true})}</td>
+          ${fields.map((slot) => `<td>${termPlans.markup(slot,labels[slot.field],'',{compact:true,hideLabel:true})}</td>`).join('')}
         </tr>`;
       }
       const slot = position && canUseTermPlan(saved) ? position.current : null;
       if(slot)termSlots.push(slot);
       const numberedUnassigned = !!term && saved.attribution_status==='owner_unassigned';
       const slotEditor = slot ? termPlans.markup(slot,`第${slot.ordinal}回の授業予定`,numberedUnassigned ? unassigned?.lessonPlan : saved.lesson_plan || '') : '';
-      const numberedEditor = numberedUnassigned ? slotEditor || '<small role="status">学期内の予定を再確認してください。</small>'+previousEventPlan(saved,ref) : '';
+      const numberedEditor = numberedUnassigned ? slotEditor || '<small role="status">学期内の予定を再確認してください。</small>' : '';
       const occurrence = occurrenceMarkup(saved.occurrence_fields, ref, escapeHtml, saved.attribution_status === 'confirmed');
       const occurrenceHooks = occurrence ? occurrence.hooks + ` data-occurrence-initial="${escapeHtml(JSON.stringify({
         confirmation_test:saved.occurrence_fields.confirmation_test,homework:saved.occurrence_fields.homework,lesson_memo:saved.occurrence_fields.lesson_memo
@@ -3147,7 +3144,7 @@ async function renderCurriculumTable(events, context = captureStudentContext(), 
   restoreRecordDraftRows(els.curriculumTbody);occurrenceNotes.restore();showRetainedRecordDrafts();
   renderLessonPlans();
   updateCurriculumProgressSummary();
-  if(termSlots.length)void termPlans.load(termSlots);
+  if(termSlots.length)void loadTermSlots(termSlots);
   curriculumBindingContext = context;
   queueMicrotask(resumeCurriculumWinterBinding);
 }

@@ -1,6 +1,7 @@
 import {sameNameLessonCount} from '../shared/lesson-counts.mjs?v=1';
 import {isScheduledLesson,isWorksTodoEvent,lessonEventRef,lessonEventKey,sameLessonEvent} from '../shared/lesson-plan.js?v=2';
 import {attributedLessonRecord} from '../shared/lesson-attribution.js';
+import {termLessonPositions,termPosition,termUsesNumberedPlans} from '../shared/term-lesson-plan.mjs?v=numbered-default-1';
 import {offsetDay} from './model.mjs';
 
 // Existing browser-session APIs only. The dashboard never receives an API key.
@@ -49,7 +50,10 @@ export async function homeLessonModel(data,day,{api,googleToken,signal,fetcher=f
  for(const event of dayEvents){const peer=rangeEvents.find(item=>lessonEventKey(lessonEventRef(item))===lessonEventKey(lessonEventRef(event)));if(!peer||!sameLessonEvent(lessonEventRef(peer),lessonEventRef(event)))throw new Error('日別と期間内の予定が一致しません。再取得してください。');}
  const sorted=rangeEvents.sort((a,b)=>String(a.start?.dateTime||a.start?.date).localeCompare(String(b.start?.dateTime||b.start?.date)));
  if(sorted.some(e=>typeof e.id!=='string'||!Number.isFinite(Date.parse(e.start?.dateTime||e.start?.date))||!Number.isFinite(Date.parse(e.end?.dateTime||e.end?.date))))throw new Error('期間内の予定を確認できません');
- const rows=dayEvents.map(ev=>{if(typeof ev.id!=='string'||!ev.id||!ids.includes(ev._calendarId)||!Number.isFinite(Date.parse(ev.start?.dateTime||ev.start?.date))||!Number.isFinite(Date.parse(ev.end?.dateTime||ev.end?.date)))throw new Error('予定の識別情報を確認できません');const label=(ev.summary||'(無題)').trim(),ref=lessonEventRef(ev);const series=sorted.filter(e=>e._calendarId===ref.calendar_id&&(e.summary||'').trim()===label&&isScheduledLesson(e,settings.excluded_titles||[]));const index=series.findIndex(e=>e.id===ref.id);return {eventId:ev.id,ref,calendarId:ref.calendar_id,label,termId:term?.id||'',...sameNameLessonCount(ev,sorted,settings.excluded_titles||[]),start:ref.start,iconColor:/^#[0-9a-f]{6}$/i.test(calendars.find(c=>c.id===ref.calendar_id)?.backgroundColor||'')?calendars.find(c=>c.id===ref.calendar_id).backgroundColor:'',previous:index>0?series[index-1]:null};});
+ // 回数別の学期(冬期以降の標準)は、学期初日からの同じカレンダー・同じ予定名の第N回で数える。
+ const positions=term&&termUsesNumberedPlans(term,settings.term_plan_modes)?termLessonPositions(term,sorted,settings.excluded_titles||[]):null;
+ const numbered=ev=>{const position=positions&&termPosition(positions,ev);return position?{termMode:true,termPosition:position,n:position.current.ordinal,m:position.total}:{};};
+ const rows=dayEvents.map(ev=>{if(typeof ev.id!=='string'||!ev.id||!ids.includes(ev._calendarId)||!Number.isFinite(Date.parse(ev.start?.dateTime||ev.start?.date))||!Number.isFinite(Date.parse(ev.end?.dateTime||ev.end?.date)))throw new Error('予定の識別情報を確認できません');const label=(ev.summary||'(無題)').trim(),ref=lessonEventRef(ev);const series=sorted.filter(e=>e._calendarId===ref.calendar_id&&(e.summary||'').trim()===label&&isScheduledLesson(e,settings.excluded_titles||[]));const index=series.findIndex(e=>e.id===ref.id);return {eventId:ev.id,ref,calendarId:ref.calendar_id,label,termId:term?.id||'',...sameNameLessonCount(ev,sorted,settings.excluded_titles||[]),start:ref.start,iconColor:/^#[0-9a-f]{6}$/i.test(calendars.find(c=>c.id===ref.calendar_id)?.backgroundColor||'')?calendars.find(c=>c.id===ref.calendar_id).backgroundColor:'',previous:index>0?series[index-1]:null,...numbered(ev)};});
  const targets=[...new Map(rows.flatMap(r=>[r.ref,...(r.previous?[lessonEventRef(r.previous)]:[])]).map(ref=>[lessonEventKey(ref),ref])).values()];
  let entries=[];const hydrated=new Map();const calendarsById=new Map();for(const event of [...rangeEvents,...dayEvents]){const set=calendarsById.get(event.id)||new Set();set.add(event._calendarId);calendarsById.set(event.id,set);}
  const collisions=new Set([...calendarsById].filter(([,ids])=>ids.size>1).map(([id])=>id)),unavailable=new Set();

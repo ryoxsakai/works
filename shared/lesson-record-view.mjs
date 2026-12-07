@@ -47,7 +47,6 @@ export function lessonRecordRows(rows, { escapeHtml, formatTimeOrPeriod, lessonR
               <label>生徒メモ<textarea class="student-memo-input" rows="1" aria-label="${escapeHtml(r.label)}の生徒メモ" placeholder="日付をまたいで共有" disabled></textarea></label>
               <div class="student-memo-feedback"><small class="student-memo-status" role="status" aria-live="polite"></small><button type="button" class="student-memo-retry" hidden>再試行</button></div>
             </div>
-            ${term.legacyOwnerMemo || ''}
           </td>
         </tr>`,r);
       }

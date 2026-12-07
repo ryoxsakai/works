@@ -7,7 +7,7 @@ const ref={calendar_id:'cal',id:'ev1',title:'山岡（小論文）',start:'2026-
 const helpers=(overrides={})=>({escapeHtml,formatTimeOrPeriod:()=>'10:00',lessonRecordNeedsReview:()=>true,lessonReviewRow:()=>'<tr><td>確認</td></tr>',
   lightenHexColor:c=>c,calendarName:()=>'個別',lessonAttributionNotice:()=>'',lessonPlanEditor:()=>'',lessonPlanFeedback:()=>'',
   recordStudentPrefName:title=>title==='山岡（小論文）'?'山岡（小論文）':'山岡',lessonEventKey:r=>r.calendar_id+'/'+r.id,
-  termEditorsForRow:()=>({current:'<i data-slot="plan"></i>',homework:'<i data-slot="homework"></i>',memo:'<i data-slot="memo"></i>',next:'<i data-slot="next"></i>',legacyOwnerMemo:''}),...overrides});
+  termEditorsForRow:()=>({current:'<i data-slot="plan"></i>',homework:'<i data-slot="homework"></i>',memo:'<i data-slot="memo"></i>',next:'<i data-slot="next"></i>'}),...overrides});
 const row=(record,extra={})=>({eventId:'ev1',ref,calendarId:'cal',label:ref.title,termId:2,n:3,m:8,start:ref.start,termMode:true,
   termPosition:{current:{term_id:2,calendar_id:'cal',title:ref.title,ordinal:3}},record,...extra});
 
