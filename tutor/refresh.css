@@ -166,7 +166,8 @@ body.tutor-bootstrap .curriculum-panel #curriculum-table tr.curriculum-term-head
     font-size: .72rem; font-weight: 700; letter-spacing: .04em; color: var(--works-ink-3);
   }
   body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr[data-event-id] > td:nth-child(3)::before,
-  body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr[data-unassigned-progress] > td:nth-child(3)::before { content: "授業予定"; }
+  body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr[data-unassigned-progress] > td:nth-child(3)::before,
+  body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr[data-numbered-progress] > td:nth-child(3)::before { content: "授業予定"; }
   body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr > td:nth-child(4)::before { content: "確認テスト"; }
   body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr > td:nth-child(5)::before { content: "宿題"; }
   body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr > td:nth-child(6)::before { content: "授業メモ"; }

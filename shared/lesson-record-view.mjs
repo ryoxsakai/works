@@ -31,6 +31,26 @@ export function lessonRecordRows(rows, { escapeHtml, formatTimeOrPeriod, lessonR
       }
       const record=r.record?.record_storage==='d1_owner'?attributedLessonRecord(r.record,r.ref):r.record;
       const term = r.termMode && termEditorsForRow ? termEditorsForRow(r) : null;
+      // 回数別の学期(冬期など)では、授業予定・宿題・授業メモ・次回授業予定をすべて「学期・カレンダー・予定名・第N回」に保存する。
+      // 予定IDや生徒・クラスの紐づけに依存しないため、紐づけ確認の画面は使わない。
+      // 生徒メモは予定名から決まる生徒の名前キー(生徒情報の生徒メモと共通。「〇〇（小論文）」は別の生徒)に自動で紐づく。
+      if (term && r.termPosition) {
+        const avatar=r.iconColor ? ` style="background-color:${escapeHtml(lightenHexColor(r.iconColor, 0.75))};color:${escapeHtml(r.iconColor)}"` : "";
+        return card(`<tr class="record-numbered-card" data-term-record data-record-ref="${escapeHtml(JSON.stringify(r.ref))}" data-calendar-name="${escapeHtml(calendarName(r.calendarId) || "カレンダー")}">
+          <td colspan="7">
+            <div class="record-card-heading"><button type="button" class="record-student-link record-student-name" data-calendar-id="${escapeHtml(r.calendarId || "")}" data-source-event-id="${escapeHtml(r.eventId)}" data-name="${escapeHtml(r.label)}" data-term-id="${escapeHtml(String(r.termId || ""))}" aria-label="${escapeHtml(r.label)}の生徒情報を開く"><span class="record-avatar"${avatar}><i class="bx bx-book-open"></i></span> ${escapeHtml(r.label)}</button><div class="record-card-meta"><span title="学期初日からの同じカレンダーの同名授業">${escapeHtml(String(r.n))}/${escapeHtml(String(r.m))}回</span>${time(r)}</div></div>
+            <div class="record-numbered-current">${term.current}</div>
+            <div class="record-numbered-field">${term.homework}</div>
+            <div class="record-numbered-field">${term.memo}</div>
+            <div class="record-next-plan">${term.next}</div>
+            <div class="record-student-memo student-memo-editor" data-student-name="${escapeHtml(recordStudentPrefName(r.label))}">
+              <label>生徒メモ<textarea class="student-memo-input" rows="1" aria-label="${escapeHtml(r.label)}の生徒メモ" placeholder="日付をまたいで共有" disabled></textarea></label>
+              <div class="student-memo-feedback"><small class="student-memo-status" role="status" aria-live="polite"></small><button type="button" class="student-memo-retry" hidden>再試行</button></div>
+            </div>
+            ${term.legacyOwnerMemo || ''}
+          </td>
+        </tr>`,r);
+      }
       if (term && record.attribution_status==='owner_unassigned') {
         const binding=escapeHtml('/tutor/history.html?'+new URLSearchParams({calendar_id:r.ref.calendar_id,event_id:r.ref.id}));
         const unavailable=(label)=>`<label>${label}<textarea rows="1" disabled></textarea></label>`;

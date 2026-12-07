@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {Miniflare} from 'miniflare';
-import {handleTermLessonPlans} from '../src/term-lesson-plans.js';
+import {handleTermLessonPlans,handleTermLessonFields} from '../src/term-lesson-plans.js';
 
 const fixture=async t=>{
   const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('ok')}}",compatibilityDate:'2026-08-01',d1Databases:{DB:'numbered-plans'}});
@@ -38,4 +38,27 @@ test('read chunks respect the binding limit; invalid scopes or edits make no wri
     await assert.rejects(call('PUT',{slot:invalid,revision:0,value:'拒否'}),{status:400});
   }
   await assert.rejects(call('PUT',{slot,revision:0,value:'x'.repeat(5001)}),{status:400});
+});
+
+test('homework, memo and test are saved by ordinal in a separate table without touching the plan',async t=>{
+  const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('ok')}}",compatibilityDate:'2026-08-01',d1Databases:{DB:'numbered-fields'}});
+  t.after(()=>mf.dispose());
+  const db=await mf.getD1Database('DB');
+  const config={calendars:['A'],terms:[{id:2}]};
+  const plans=(method,body)=>handleTermLessonPlans(new Request('https://example.invalid/api/term-lesson-plans',{method,body:JSON.stringify(body)}),db,config);
+  const fields=(method,body)=>handleTermLessonFields(new Request('https://example.invalid/api/term-lesson-fields',{method,body:JSON.stringify(body)}),db,config);
+  const homework={...slot,field:'homework'},memo={...slot,field:'lesson_memo'};
+  assert.deepEqual(await fields('POST',{slots:[homework,memo]}),{fields:[]});
+  await plans('PUT',{slot,revision:0,value:'予定'});
+  assert.deepEqual(await fields('PUT',{slot:homework,revision:0,value:'p.10-12'}),{...homework,revision:1,value:'p.10-12'});
+  await fields('PUT',{slot:memo,revision:0,value:'集中できた'});
+  await assert.rejects(fields('PUT',{slot:homework,revision:0,value:'競合'}),{status:409});
+  assert.equal((await fields('PUT',{slot:homework,revision:1,value:'p.13'})).revision,2);
+  const read=await fields('POST',{slots:[homework,memo,{...homework,ordinal:4},{...homework,title:'合成生徒甲(小論文)'}]});
+  assert.deepEqual(read.fields.map(x=>[x.field,x.ordinal,x.value]).sort(),[['homework',3,'p.13'],['lesson_memo',3,'集中できた']]);
+  assert.equal((await plans('POST',{slots:[slot]})).plans[0].value,'予定','the plan table is untouched');
+  for(const invalid of [{...slot},{...slot,field:'lesson_plan'},{...slot,field:'other'},{...homework,term_id:9}]){
+    await assert.rejects(fields('POST',{slots:[invalid]}),{status:400});
+    await assert.rejects(fields('PUT',{slot:invalid,revision:0,value:'拒否'}),{status:400});
+  }
 });

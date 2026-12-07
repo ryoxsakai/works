@@ -6287,6 +6287,23 @@ export default {
         return json(await createLesson(env, body), headers, 201);
       }
 
+      if (url.pathname === "/api/term-lesson-fields") {
+        if (browserSession.aud || browserSession.scope || browserSession.fid) throw httpError(401, "browser session required");
+        if (!["POST","PUT"].includes(request.method)) throw httpError(405, "method not allowed");
+        const {handleTermLessonFields}=await import("./term-lesson-plans.js");
+        const {termUsesNumberedPlans}=await import("../../shared/term-lesson-plan.mjs");
+        const settings=await readSettings(env);
+        try {
+          return json(await handleTermLessonFields(request,env.DB,{
+            calendars:Array.isArray(settings.selected_calendars)?settings.selected_calendars:[],
+            terms:(await readTerms(env)).filter(term=>termUsesNumberedPlans(term,settings.term_plan_modes)),
+          }),{...headers,"Cache-Control":"no-store"});
+        } catch (error) {
+          if(Number.isInteger(error.status)) throw error;
+          throw httpError(503,"回数別の授業記録を確認できませんでした");
+        }
+      }
+
       if (url.pathname === "/api/term-lesson-plans") {
         if (browserSession.aud || browserSession.scope || browserSession.fid) throw httpError(401, "browser session required");
         if (!["POST","PUT"].includes(request.method)) throw httpError(405, "method not allowed");
