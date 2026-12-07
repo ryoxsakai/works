@@ -42,6 +42,10 @@ npx wrangler d1 execute tutor-db --local --file=./seed/print_dummy.sql # ロー�
 - 同じ単語帳の中で `(no, sub_no)` が重複するとエラーになります（UNIQUE制約）。
 - 1つの単語の派生語の数に上限はありません。派生語にも例文を入れられます。
 
+### 原本どおりのUnitを持つ教材
+
+100問区切りではない教材は、`migrations/word-book-sections.sql` をWorkerの公開前に適用し、`word_book_sections` に教材ID・Unit番号・先頭No・末尾Noを登録します。範囲は重複させず、全見出し番号をちょうど一度ずつ含めます。Unitがない教材の従来のSectionは変更しません。教材データは本番の非公開DBにのみ投入し、原本や転記データはコミットしません。
+
 ## 2. 文法
 
 ### grammar_books（問題集） / grammar_units（単元）

@@ -55,11 +55,11 @@
           </label>
           <fieldset class="field">
             <legend>出題範囲</legend>
-            <label><input type="radio" name="scope" value="sections" /> セクション選択</label>
+            <label><input type="radio" name="scope" value="sections" /> <span data-section-scope-label>セクション選択</span></label>
             <label><input type="radio" name="scope" value="range" checked /> 番号で範囲指定</label>
           </fieldset>
           <fieldset class="field field-full" data-word-scope="sections" hidden>
-            <legend>セクション <button type="button" class="works-heading-action" data-sections-toggle>すべて選択／解除</button></legend>
+            <legend><span data-section-legend-label>セクション</span> <button type="button" class="works-heading-action" data-sections-toggle>すべて選択／解除</button></legend>
             <div class="unit-checklist section-checklist"></div>
           </fieldset>
           <div class="field" data-word-scope="range">
@@ -82,7 +82,7 @@
           <fieldset class="field" data-word-scope="sections" hidden>
             <legend>出題のまとめ方</legend>
             <label><input type="radio" name="setLayout" value="combined" checked /> まとめて1セット</label>
-            <label><input type="radio" name="setLayout" value="split" /> セクションごとに1セット</label>
+            <label><input type="radio" name="setLayout" value="split" /> <span data-section-split-label>セクションごとに1セット</span></label>
           </fieldset>
           <fieldset class="field">
             <legend>順番</legend>
@@ -223,6 +223,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=reading1-lexical-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=word1-catalog-units"></script>
 </body>
 </html>

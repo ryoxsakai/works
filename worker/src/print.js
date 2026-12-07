@@ -35,7 +35,14 @@ async function readWordBooks(env) {
       GROUP BY b.id
       ORDER BY b.sort_order, b.id`
   ).all();
-  return results;
+  const { results: sections } = await env.DB.prepare(
+    "SELECT book_id, section_no, first_no, last_no FROM word_book_sections ORDER BY book_id, section_no"
+  ).all();
+  return results.map(book => {
+    const units = sections.filter(section => section.book_id === book.id)
+      .map(({ section_no, first_no, last_no }) => ({ section_no, first_no, last_no }));
+    return units.length ? { ...book, units } : book;
+  });
 }
 
 // target: all(見出し語+派生語) / head(見出し語のみ) / derived(派生語のみ)
@@ -54,11 +61,20 @@ async function readWordEntries(env, bookId, params) {
       throw Object.assign(new Error("セクションの指定が正しくありません。"), { status: 400 });
     }
     const sections = [...new Set(raw.split(",").map(Number))].sort((a, b) => a - b);
+    const { results: units } = await env.DB.prepare(
+      "SELECT section_no, first_no, last_no FROM word_book_sections WHERE book_id = ? ORDER BY first_no"
+    ).bind(bookId).all();
+    const ranges = units.length
+      ? units.filter(unit => sections.includes(unit.section_no)).map(unit => [unit.first_no, unit.last_no])
+      : sections.map(number => [(number - 1) * 100 + 1, number * 100]);
+    if (ranges.length !== sections.length) {
+      throw Object.assign(new Error("この教材にないUnitが指定されています。"), { status: 400 });
+    }
     const bounds = [];
-    for (const number of sections) {
-      const last = bounds.at(-1);
-      if (last && last[1] === (number - 1) * 100) last[1] = number * 100;
-      else bounds.push([(number - 1) * 100 + 1, number * 100]);
+    for (const [first, last] of ranges) {
+      const prior = bounds.at(-1);
+      if (prior && first <= prior[1] + 1) prior[1] = Math.max(prior[1], last);
+      else bounds.push([first, last]);
     }
     where.push(`(${bounds.map(() => "(no BETWEEN ? AND ?)").join(" OR ")})`);
     binds.push(...bounds.flat());
