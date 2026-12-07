@@ -40,7 +40,7 @@ try {
       assert.equal(url.searchParams.get("target"),"head");
       const sections = url.searchParams.get("sections")?.split(",").map(Number);
       const from = Number(url.searchParams.get("from")), to = Number(url.searchParams.get("to"));
-      return route.fulfill({json:wordPool.filter(row=>sections ? sections.includes(Math.ceil(row.no/100)) : row.no>=from&&row.no<=to)});
+      return route.fulfill({json:wordPool.filter(row=>sections ? sections.includes(Math.ceil(row.no/100)) : row.no>=from&&row.no<=to).reverse()});
     }
     if (url.pathname==="/api/print/word-books/2/entries") {
       const sections = url.searchParams.get("sections")?.split(",").map(Number);
@@ -63,6 +63,22 @@ try {
   const meta = service.locator("#preview-meta");
   const sheets = service.locator(".sheet-frame .sheet");
   const print = service.getByRole("button",{name:"印刷",exact:true});
+  const wordRange = word.getByRole("button",{name:"範囲の単語を見る"});
+  const list = service.getByRole("dialog",{name:"範囲の単語一覧"});
+  const checkRange = async (numbers, rangeLabel) => {
+    await wordRange.click();
+    await expect(list).toBeVisible();
+    await expect(list).toContainText(rangeLabel);
+    const rows = list.locator("tbody tr");
+    await expect(rows).toHaveCount(numbers.length);
+    assert.deepEqual(await rows.evaluateAll(rows=>rows.map(row=>[...row.cells].map(cell=>cell.textContent))),
+      numbers.map(no=>[String(no),`英語-${no}`,`意味-${no}`]));
+    assert.equal(await list.evaluate(node=>node.scrollWidth <= node.clientWidth+1),true);
+    await list.getByRole("button",{name:"閉じる"}).click();
+    await expect(list).toBeHidden();
+    await expect(wordRange).toBeFocused();
+  };
+
 
   const printPdf = async ({pages, size}) => {
     if (resident) await print.click();
@@ -116,6 +132,8 @@ try {
     assert.equal(new Set(wordPages[i].prompts).size,wordPages[i].prompts.length);
     assert.ok(wordPages[i].prompts.every(x=>i===0 ? Number(x.split("-")[1])<=100 : Number(x.split("-")[1])>=201));
   }
+  await checkRange(wordPool.map(row=>row.no),"115語");
+  assert.deepEqual(await words(),wordPages);
   const initial=wordPages[0].prompts;
   await word.getByRole("button",{name:"選び直す"}).click();
   await expect.poll(async()=> (await words())[0].prompts.join(",")).not.toBe(initial.join(","));
@@ -133,6 +151,12 @@ try {
   await word.locator('[name="from"]').fill("201");
   await word.locator('[name="to"]').fill("215");
   await expect(meta).toHaveText("A4縦・15問（問題＋解答）");
+  await checkRange(Array.from({length:15},(_,i)=>201+i),"No.201〜215");
+  await word.locator('[name="from"]').fill("216");
+  await expect(wordRange).toBeDisabled();
+  await expect(meta).toBeEmpty();
+  await word.locator('[name="from"]').fill("201");
+  await expect(wordRange).toBeEnabled();
   await expect(sheets.locator(".sheet-edit-title")).toHaveText(Array(2).fill("単語Ⅰ一括"));
   await expect(sheets.locator(".sf-name > b")).toHaveText("サンプル生徒");
   await expect(sheets.locator(".sheet-compact-name")).toHaveText("氏名：サンプル生徒");
@@ -145,6 +169,7 @@ try {
   await expect(word.getByRole("checkbox",{name:"Unit 02 No.121–240"})).toBeChecked();
   await word.getByRole("radio",{name:"Unitごとに1セット"}).check();
   await expect(meta).toHaveText("A4縦・2セット・計6問（問題＋解答）");
+  await checkRange([1,100,120,121,200,240],"Unit 01–02");
   const unitPages = await words();
   assert.deepEqual([...unitPages[0].prompts].sort(), ["意味-1","意味-100","意味-120"]);
   assert.deepEqual([...unitPages[1].prompts].sort(), ["意味-121","意味-200","意味-240"]);
@@ -152,12 +177,14 @@ try {
   await word.locator('[name="from"]').fill("120");
   await word.locator('[name="to"]').fill("121");
   await expect(meta).toHaveText("A4縦・2問（問題＋解答）");
+  await checkRange([120,121],"No.120〜121");
   await page.reload();
   await expect(word.locator('[name="book"]')).toHaveValue("2");
   await expect(word.locator('[name="from"]')).toHaveValue("120");
   await expect(word.locator('[name="to"]')).toHaveValue("121");
 
   await service.getByRole("button",{name:"文法Ⅰ",exact:true}).click();
+  await expect(wordRange).toBeHidden();
   await grammar.locator('[name="count"]').fill("3");
   await expect(meta).toHaveText("A4縦・3題（問題＋解答）");
   await expect(sheets).toHaveCount(2);

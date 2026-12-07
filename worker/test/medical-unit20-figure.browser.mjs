@@ -8,14 +8,18 @@ const browser = await chromium.launch({
   args: ['--no-sandbox'],
 });
 function sample(test, medical = true) {
+  const labels = test === '02'
+    ? ['Grammar Review', 'Vocabulary Review', 'Exercise 1', 'Exercise 2']
+    : ['Grammar Review', 'Vocabulary Review', 'Exercise'];
   return {
     version: 2, test, unitTitle: 'Unit ' + test,
     title: medical ? '医学部の英文法・語法1000' : '英文法・語法1000', count: 50,
-    sections: ['Grammar Review', 'Vocabulary Review', 'Exercise'].map((label, i) => ({
+    sections: labels.map((label, i) => ({
       position: i + 1, label, directions: 'Synthetic exercise for layout.',
-      questions: Array.from({ length: [30, 10, 10][i] }, (_, j) => ({
-        sourceLabel: String((Number(test) - 1) * 50 + [0, 30, 40][i] + j + 1).padStart(3, '0'),
-        no: [0, 30, 40][i] + j + 1, kind: 'fill', options: [],
+      questions: Array.from({ length: (test === '02' ? [30, 10, 5, 5] : [30, 10, 10])[i] }, (_, j) => ({
+        sourceLabel: test === '18' && i === 2 && j === 9 ? 'unknown'
+          : String((Number(test) - 1) * 50 + [0, 30, 40, 45][i] + j + 1).padStart(3, '0'),
+        no: [0, 30, 40, 45][i] + j + 1, kind: 'fill', options: [],
         stem: 'The sentence contains a ( ).', answer: 'blank',
         explanation: '「これはテスト用の和訳です。」\nSynthetic explanation.',
       })),
@@ -31,7 +35,7 @@ try {
       if (['/api/print/grammar-books', '/api/print/word-books'].includes(url.pathname))
         return route.fulfill({ json: [] });
       if (url.pathname === '/api/print/grammar2/medical-availability')
-        return route.fulfill({ json: { unit01: true, units: ['19', '20'] } });
+        return route.fulfill({ json: { unit01: true, units: ['02', '18', '19', '20'] } });
       const match = url.pathname.match(/^\/api\/print\/grammar2\/(grammar-1000(?:-medical)?)\/text\/(\d\d)$/);
       if (match) return route.fulfill({ json: sample(match[2], match[1].endsWith('-medical')) });
       return route.continue();
@@ -46,12 +50,27 @@ try {
     await series.selectOption('grammar-1000-medical');
     const figure = page.locator('.fixed-exercise-figure');
     for (const input of await choices.locator('input:checked').all()) await input.uncheck();
-    await choices.locator('input[value="19"]').check();
-    await expect(page.locator('.fixed-question')).toHaveCount(50);
+    const groupCredits = page.locator('.fixed-section-title .fixed-section-source');
+    const itemCredits = page.locator('.fixed-question-source');
+    const selectUnit = async (unit) => {
+      await choices.locator(`input[value="${unit}"]`).check();
+      for (const input of await choices.locator(`input:checked:not([value="${unit}"])`).all()) await input.uncheck();
+      await expect(page.locator('.fixed-question')).toHaveCount(50);
+    };
+    await selectUnit('02');
+    await expect(groupCredits).toHaveText(['[久留米]', '[関西医科]']);
+    await expect(groupCredits.locator('..').locator('strong')).toHaveText(['Exercise 1', 'Exercise 2']);
+    await expect(itemCredits).toHaveCount(40);
+
+    await selectUnit('18');
+    await expect(itemCredits).toHaveCount(49);
+    await expect(groupCredits).toHaveCount(0);
+
+    await selectUnit('19');
     await expect(figure).toHaveCount(0);
-    await expect(page.locator('.fixed-question-source')).toHaveCount(50);
-    await choices.locator('input[value="20"]').check();
-    await choices.locator('input[value="19"]').uncheck();
+    await expect(groupCredits).toHaveText(['[関西医科]']);
+    await expect(itemCredits).toHaveCount(40);
+    await selectUnit('20');
     await answer.check();
     for (const size of ['A4', 'A3']) {
       await paper.selectOption(size);
@@ -64,10 +83,10 @@ try {
       assert.ok((await svg.evaluate(el => parseFloat(getComputedStyle(el).height))) > 45, 'Figure must have a readable printed size');
       await expect(page.locator('.fixed-question')).toHaveCount(50);
       await expect(page.locator('.g-answer-item')).toHaveCount(50);
-      const credits = page.locator('.fixed-question-source');
-      await expect(credits).toHaveCount(50);
-      await expect(credits.first()).toHaveText('[福岡]');
-      await expect(credits.last()).toHaveText('[東邦]');
+      await expect(itemCredits).toHaveCount(40);
+      await expect(itemCredits.first()).toHaveText('[福岡]');
+      await expect(groupCredits).toHaveText(['[東邦]']);
+      await expect(groupCredits.locator('..').locator('strong')).toHaveText(['Exercise']);
       await expect(page.locator('.g-answer-item .fixed-question-source')).toHaveCount(0);
       if (width === 1280) {
         await page.emulateMedia({ media: 'print' });
@@ -83,10 +102,11 @@ try {
     await choices.locator('input[value="20"]').check();
     await expect(page.locator('.fixed-question')).toHaveCount(50);
     await expect(figure).toHaveCount(0);
-    await expect(page.locator('.fixed-question-source')).toHaveCount(0);
+    await expect(itemCredits).toHaveCount(0);
+    await expect(groupCredits).toHaveCount(0);
     await page.close();
   }
-  console.log('Medical Unit 20: one accessible figure on A4/A3, not on other tests or answer sheets.');
+  console.log('Medical print: one university per uniform Exercise heading and unit 20 figure on A4/A3; fallback and other sheets verified.');
 } finally {
   await browser.close();
   await f.close();

@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&amp;display=swap" />
   <link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-9396673" />
   <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
-  <link rel="stylesheet" href="/print/print.css?v=reading1-match-justify-1" />
+  <link rel="stylesheet" href="/print/print.css?v=word1-range-preview-1" />
   <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
   <style id="page-size-style">@page { size: A4 portrait; margin: 0; }</style>
 </head>
@@ -94,7 +94,10 @@
             <button type="button" class="works-heading-action reshuffle-btn">選び直す</button>
           </div>
         </div>
-        <p class="hint form-summary"></p>
+        <div class="word-range-actions">
+          <p class="hint form-summary"></p>
+          <button type="button" id="word-range-open" class="works-heading-action" aria-haspopup="dialog" disabled>範囲の単語を見る</button>
+        </div>
       </form>
 
       <!-- 出題入力欄: 文法Ⅰ -->
@@ -206,6 +209,22 @@
     </section>
   </main>
 
+  <dialog id="word-range-dialog" class="sheet-text-dialog word-range-dialog" aria-labelledby="word-range-heading" aria-describedby="word-range-summary">
+    <div class="word-range-header">
+      <div>
+        <h2 id="word-range-heading">範囲の単語一覧</h2>
+        <p id="word-range-summary"></p>
+      </div>
+      <button type="button" id="word-range-close" class="works-heading-action" autofocus>閉じる</button>
+    </div>
+    <div class="word-range-scroll" tabindex="0" role="region" aria-label="単語と意味">
+      <table class="word-range-table" aria-label="掲載順の単語一覧">
+        <thead><tr><th scope="col">No.</th><th scope="col">単語</th><th scope="col">意味</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </dialog>
+
   <dialog id="sheet-text-dialog" class="sheet-text-dialog" aria-labelledby="sheet-text-heading">
     <form>
       <h2 id="sheet-text-heading">印刷文字を編集</h2>
@@ -223,6 +242,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=word1-catalog-units"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=resident-print-1" data-service-app="/print/app.js?v=word1-range-preview-1"></script>
 </body>
 </html>
