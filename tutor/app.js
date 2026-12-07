@@ -37,6 +37,63 @@ function tokenizeText(text) {
     .filter((part) => part !== "" && !(part.length === 1 && TOKEN_DELIMITER_RE.test(part)));
 }
 
+// 予定の開始時刻をミリ秒で返す。終日予定(start.date)はローカルの0時として扱う。
+// dateTimeの文字列比較だとタイムゾーン表記(+09:00 / Z)が混在したときに順序が狂うため、数値で比較する。
+function eventStartMs(ev) {
+  if (ev.start?.dateTime) return new Date(ev.start.dateTime).getTime();
+  if (ev.start?.date) return new Date(`${ev.start.date}T00:00:00`).getTime();
+  return 0;
+}
+
+function compareEventStart(a, b) {
+  return eventStartMs(a) - eventStartMs(b);
+}
+
+// 予定のタイトル(・説明)が、その名前のトークンを含むか。カリキュラムの検索と同じ判定。
+function eventMatchesName(ev, name) {
+  return tokenizeText(`${ev.summary || ""} ${ev.description || ""}`).includes(name);
+}
+
+// 授業記録・授業予定の予定から、生徒名を自動で割り出す(手動の紐付け設定は使わない)。
+// 1. タイトルのトークンのうち、生徒メモ・目標・受験校・教材などで既に使われている名前(既知の生徒名)
+// 2. 説明欄のトークンのうち、既知の生徒名
+// 3. どれにも当たらなければタイトルの先頭トークン(「田﨑 数学」→「田﨑」)
+// 1・2で複数当たったときは長い名前を優先する(「田」と「田﨑」なら「田﨑」)。
+// どの場合も結果は予定のトークンそのものなので、カリキュラムの名前検索で必ずその予定がヒットする。
+let studentIndex = { names: new Set(), memos: {} };
+
+function pickKnownName(tokens) {
+  let best = "";
+  tokens.forEach((t) => {
+    if (studentIndex.names.has(t) && t.length > best.length) best = t;
+  });
+  return best;
+}
+
+function resolveStudentName(ev) {
+  const summaryTokens = tokenizeText(ev.summary || "");
+  return (
+    pickKnownName(summaryTokens) ||
+    pickKnownName(tokenizeText(ev.description || "")) ||
+    summaryTokens[0] ||
+    (ev.summary || "(無題)").trim()
+  );
+}
+
+async function loadStudentIndex() {
+  const data = await apiFetch("/student-index");
+  studentIndex = { names: new Set(data.names || []), memos: data.memos || {} };
+}
+
+// その日を含む学期を探す。学期が重なっている場合(例: 2学期と冬期講習)は
+// 開始日が遅い方(=より新しく始まった学期)を優先し、冬期に入った時点で第1回から数え直す。
+// 回数の数え直しは表示用の学期選択(selectedTermIds)とは独立させ、登録済みの全学期から探す。
+function findCoveringTerm(dayStr) {
+  return terms
+    .filter((t) => dayStr >= t.start_date && dayStr <= t.end_date)
+    .sort((a, b) => b.start_date.localeCompare(a.start_date) || a.end_date.localeCompare(b.end_date))[0];
+}
+
 // あいうえお順(私立医学部31校)。分類に迷う大学(自治医科大学・産業医科大学など)も含めているため、
 // 必要に応じて調整してください。
 const PRIVATE_MED_SCHOOLS = [
@@ -385,20 +442,14 @@ async function loadRecordTable() {
       new Date(`${dayStr}T23:59:59`).toISOString(),
       { withCalendarId: true }
     )
-  ).sort((a, b) => {
-    const aStart = a.start?.dateTime || a.start?.date || "";
-    const bStart = b.start?.dateTime || b.start?.date || "";
-    return aStart.localeCompare(bStart);
-  });
+  ).sort(compareEventStart);
 
   if (dayEvents.length === 0) {
     els.recordTbody.innerHTML = `<tr><td colspan="7">この日の予定はありません</td></tr>`;
     return;
   }
 
-  const coveringTerm = terms.find(
-    (t) => selectedTermIds.has(t.id) && dayStr >= t.start_date && dayStr <= t.end_date
-  );
+  const coveringTerm = findCoveringTerm(dayStr);
   let rangeStart, rangeEnd;
   if (coveringTerm) {
     rangeStart = coveringTerm.start_date;
@@ -412,26 +463,28 @@ async function loadRecordTable() {
     new Date(`${rangeEnd}T23:59:59`).toISOString()
   );
 
-  const entries = await apiFetch("/curriculum");
+  const [entries] = await Promise.all([apiFetch("/curriculum"), loadStudentIndex()]);
   const entryMap = new Map(entries.map((entry) => [entry.calendar_event_id, entry]));
 
   const rows = dayEvents.map((ev) => {
     const label = (ev.summary || "(無題)").trim();
-    const sameLabelEvents = rangeEvents
-      .filter((e) => (e.summary || "").trim() === label)
-      .sort((a, b) => {
-        const aStart = a.start?.dateTime || a.start?.date || "";
-        const bStart = b.start?.dateTime || b.start?.date || "";
-        return aStart.localeCompare(bStart);
-      });
-    const n = sameLabelEvents.findIndex((e) => e.id === ev.id) + 1;
-    const m = sameLabelEvents.length;
+    // 回数はカリキュラムの「第N回」と同じく、生徒名トークンを含む予定を学期内で数える
+    // (タイトル完全一致だと「田﨑 数学」「田﨑 英語」のように表記が変わると別扱いになり、カリキュラムとずれるため)。
+    const studentName = resolveStudentName(ev);
+    const sameStudentEvents = rangeEvents
+      .filter((e) => eventMatchesName(e, studentName))
+      .sort(compareEventStart);
+    const n = sameStudentEvents.findIndex((e) => e.id === ev.id) + 1;
+    const m = sameStudentEvents.length;
     const saved = entryMap.get(ev.id) || {};
-    const prevEvent = n > 1 ? sameLabelEvents[n - 2] : null;
+    const prevEvent = n > 1 ? sameStudentEvents[n - 2] : null;
     const prevSaved = prevEvent ? entryMap.get(prevEvent.id) || {} : {};
     return {
       eventId: ev.id,
       label,
+      studentName,
+      // 以前の仕様でタイトル全体(例: 「田﨑 数学」)を名前として保存した生徒メモも拾う。
+      studentMemo: studentIndex.memos[studentName] || studentIndex.memos[label] || "",
       termId: coveringTerm ? coveringTerm.id : "",
       n: n || 1,
       m: m || 1,
@@ -455,10 +508,11 @@ function renderRecordTable(rows) {
     .map(
       (r) => `<tr data-event-id="${escapeHtml(r.eventId)}" data-completed="${r.completed ? 1 : 0}">
         <td>
-          <button type="button" class="record-student-link" data-name="${escapeHtml(r.label)}" data-term-id="${r.termId}"><span class="record-avatar"${r.iconColor ? ` style="background-color:${escapeHtml(lightenHexColor(r.iconColor, 0.75))};color:${escapeHtml(r.iconColor)}"` : ""}><i class="fa-solid fa-book-open"></i></span> ${escapeHtml(r.label)}</button>
+          <button type="button" class="record-student-link" data-name="${escapeHtml(r.studentName)}" data-term-id="${r.termId}"><span class="record-avatar"${r.iconColor ? ` style="background-color:${escapeHtml(lightenHexColor(r.iconColor, 0.75))};color:${escapeHtml(r.iconColor)}"` : ""}><i class="fa-solid fa-book-open"></i></span> ${escapeHtml(r.label)}</button>
           ${
-            r.prevHomework || r.prevLessonMemo
+            r.studentMemo || r.prevHomework || r.prevLessonMemo
               ? `<div class="record-prev-info">
+                  ${r.studentMemo ? `<p class="record-student-memo"><i class="fa-solid fa-user"></i> ${escapeHtml(r.studentMemo)}</p>` : ""}
                   ${r.prevHomework ? `<p><i class="fa-solid fa-pencil"></i> ${escapeHtml(r.prevHomework)}</p>` : ""}
                   ${r.prevLessonMemo ? `<p><i class="fa-solid fa-note-sticky"></i> ${escapeHtml(r.prevLessonMemo)}</p>` : ""}
                 </div>`
@@ -668,13 +722,22 @@ async function fetchCalendarEvents(timeMin, timeMax, { withCalendarId = false } 
   });
   const results = await Promise.all(
     [...selectedCalendarIds].map(async (calendarId) => {
-      const res = await fetch(
-        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?${params}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      if (!res.ok) return [];
-      const data = await res.json();
-      const items = data.items || [];
+      // 1ページ250件で打ち切られると、学期の後半(冬期など)の予定が欠けて回数がずれるため、
+      // nextPageTokenを辿って期間内の予定をすべて取得する。
+      const items = [];
+      let pageToken = "";
+      do {
+        if (pageToken) params.set("pageToken", pageToken);
+        else params.delete("pageToken");
+        const res = await fetch(
+          `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?${params}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (!res.ok) break;
+        const data = await res.json();
+        items.push(...(data.items || []));
+        pageToken = data.nextPageToken || "";
+      } while (pageToken);
       return withCalendarId ? items.map((ev) => ({ ...ev, _calendarId: calendarId })) : items;
     })
   );
@@ -1810,6 +1873,9 @@ els.studentMemoInput.addEventListener("change", async () => {
       method: "PUT",
       body: JSON.stringify({ name, memo: els.studentMemoInput.value.trim() || null }),
     });
+    // 授業記録の生徒メモ表示・生徒名の自動割り出しにすぐ反映されるよう、手元の一覧も更新する。
+    studentIndex.names.add(name);
+    studentIndex.memos[name] = els.studentMemoInput.value.trim();
   } catch (err) {
     showActionError(err);
   }
@@ -1878,12 +1944,8 @@ async function loadCurriculumEvents() {
   const events = await fetchCalendarEvents(timeMin, timeMax);
 
   const matched = events
-    .filter((ev) => tokenizeText(`${ev.summary || ""} ${ev.description || ""}`).includes(name))
-    .sort((a, b) => {
-      const aStart = a.start?.dateTime || a.start?.date || "";
-      const bStart = b.start?.dateTime || b.start?.date || "";
-      return aStart.localeCompare(bStart);
-    });
+    .filter((ev) => eventMatchesName(ev, name))
+    .sort(compareEventStart);
 
   await renderCurriculumTable(matched);
 }
@@ -2580,13 +2642,10 @@ async function loadCalendarEvents() {
   }
   const events = await fetchCalendarEvents(timeMin, timeMax, { withCalendarId: true });
 
-  rawEvents = events.sort((a, b) => {
-    const aStart = a.start?.dateTime || a.start?.date || "";
-    const bStart = b.start?.dateTime || b.start?.date || "";
-    return aStart.localeCompare(bStart);
-  });
+  rawEvents = events.sort(compareEventStart);
   // カードに授業予定・宿題・授業メモを表示するため、既存の進行記録を対応付ける。
-  const curriculumEntries = await apiFetch("/curriculum");
+  // 生徒名クリック時の遷移先(カリキュラム)を自動で割り出すため、既知の生徒名も読み込む。
+  const [curriculumEntries] = await Promise.all([apiFetch("/curriculum"), loadStudentIndex()]);
   eventDetails = new Map(curriculumEntries.map((entry) => [entry.calendar_event_id, entry]));
 
   renderCurriculumNameSuggestions();
@@ -2733,7 +2792,7 @@ function renderListView(events) {
     return `<li class="event-item"${eventColorStyle(ev)}>
       <div class="event-time"><span>${formatEventTime(ev)}</span><small>${ev.start?.dateTime ? "時刻" : "終日"}</small></div>
       <div class="event-main">
-        <button type="button" class="event-student-name name-token-text" data-token="${escapeHtml(summary)}">${escapeHtml(summary)}</button>
+        <button type="button" class="event-student-name name-token-text" data-token="${escapeHtml(resolveStudentName(ev))}">${escapeHtml(summary)}</button>
         <dl class="event-details">
           <div><dt>授業予定</dt><dd>${escapeHtml(plan)}</dd></div>
           <div><dt>宿題</dt><dd>${escapeHtml(homework)}</dd></div>

@@ -656,6 +656,26 @@ async function upsertStudentPref(env, name, body) {
   return env.DB.prepare("SELECT * FROM student_prefs WHERE name = ?").bind(name).first();
 }
 
+// 授業記録の予定タイトルから生徒名を自動で割り出すための「既知の生徒名」一覧と、生徒メモ。
+// 生徒名はどのテーブルにも生徒マスタとしては登録されず、各機能がnameをキーに保存しているため、
+// 生徒メモ・印刷名前・目標・受験校・教材・教材進捗のいずれかで使われた名前をすべて集める。
+async function readStudentIndex(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT name FROM student_prefs
+     UNION SELECT name FROM goals
+     UNION SELECT name FROM candidate_schools
+     UNION SELECT name FROM student_materials
+     UNION SELECT name FROM chapter_progress`
+  ).all();
+  const { results: prefs } = await env.DB.prepare(
+    "SELECT name, memo FROM student_prefs WHERE memo IS NOT NULL AND memo != ''"
+  ).all();
+  return {
+    names: results.map((r) => r.name).filter(Boolean),
+    memos: Object.fromEntries(prefs.map((p) => [p.name, p.memo])),
+  };
+}
+
 // 生徒(name)ごとの受験校候補(私立の選択 / 国公立の自由入力)と志望順位。
 async function readCandidateSchools(env, name) {
   const { results } = await env.DB.prepare(
@@ -970,6 +990,10 @@ export default {
       if (templateMatch && request.method === "DELETE") {
         await deleteGoalTemplate(env, templateMatch[1]);
         return json({ ok: true }, headers);
+      }
+
+      if (url.pathname === "/api/student-index" && request.method === "GET") {
+        return json(await readStudentIndex(env), headers);
       }
 
       if (url.pathname === "/api/student-prefs" && request.method === "GET") {
