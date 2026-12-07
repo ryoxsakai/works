@@ -8,7 +8,7 @@ const schema = `CREATE TABLE IF NOT EXISTS term_lesson_plans (
   PRIMARY KEY (term_id, calendar_id, title, ordinal)
 )`;
 const ready = new WeakMap();
-async function ensure(db) {
+export async function ensure(db) {
   if (!ready.has(db)) ready.set(db, db.prepare(schema).run().catch(err=>{ready.delete(db);throw err;}));
   await ready.get(db);
 }
@@ -64,7 +64,7 @@ const fieldSchema = `CREATE TABLE IF NOT EXISTS term_lesson_fields (
   PRIMARY KEY (term_id, calendar_id, title, ordinal, field)
 )`;
 const fieldsReady = new WeakMap();
-async function ensureFields(db) {
+export async function ensureFields(db) {
   if (!fieldsReady.has(db)) fieldsReady.set(db, db.prepare(fieldSchema).run().catch(err=>{fieldsReady.delete(db);throw err;}));
   await fieldsReady.get(db);
 }

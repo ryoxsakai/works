@@ -43,6 +43,8 @@ try{
     if(url.pathname.endsWith('/next-plan-carry'))writes.push('carry');
     value=await handleOwnerHistory(f.env,new Request(req.url(),{method:req.method(),headers:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}),url,f.deps);
    }else if(url.pathname==='/api/terms') value=(await f.DB.prepare('SELECT *,1 AS year_id FROM terms').all()).results;
+   // 予定ごとの保存(紐づけ)を確かめる試験。冬期以降の標準である回数別にはしない。
+   else if(url.pathname==='/api/settings'&&req.method()==='GET') value={...(await f.deps.settings()),term_plan_modes:{2:false}};
    else if(url.pathname==='/api/lesson-records') value=await Promise.all(body.targets.map(target=>readEventOwnerRecord(f.env,target,f.events.find(e=>e.id===target.id),f.deps)));
    else return route.continue();
    return route.fulfill({json:value});

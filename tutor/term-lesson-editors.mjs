@@ -1,4 +1,4 @@
-import {termPlanKey} from '../shared/term-lesson-plan.mjs?v=ordinal-fields-1';
+import {termPlanKey} from '../shared/term-lesson-plan.mjs?v=numbered-default-1';
 const path='/term-lesson-plans';
 // 授業予定以外の項目(確認テスト・宿題・授業メモ)は別のAPIに保存する。
 const fieldsPath='/term-lesson-fields';

@@ -2,9 +2,13 @@ import {lessonTitleKey} from './lesson-attribution.js';
 import {isScheduledLesson, lessonEventKey, lessonEventRef, sameLessonEvent} from './lesson-plan.js';
 import {recordDateRange} from '../tutor/record-date.js';
 
+// 2026年度の冬期以降に始まる学期は、すべて回数別(第N回)に保存するのが標準。
+// それより前の学期は予定ごとの保存のまま(特別な場合だけ設定で回数別にできる)。
+export const NUMBERED_PLANS_FROM = '2026-12-01';
 export function termUsesNumberedPlans(term, modes = {}) {
   const configured=modes?.[term?.id];
-  return typeof configured==='boolean' ? configured : /冬[期季]/.test(term?.label || '');
+  if (typeof configured==='boolean') return configured;
+  return /冬[期季]/.test(term?.label || '') || String(term?.start_date || '') >= NUMBERED_PLANS_FROM;
 }
 
 // 回数別に保存する授業記録の項目。授業予定(lesson_plan)は従来のterm_lesson_plansに、

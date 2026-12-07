@@ -10,6 +10,10 @@ test('winter is enabled by default and other terms support explicit opt-in',()=>
   assert.equal(termUsesNumberedPlans({...winter,label:'冬季講習'}),true);
   assert.equal(termUsesNumberedPlans(winter,{2:false}),false);
   assert.equal(termUsesNumberedPlans({id:1,label:'後期'}),false);
+  assert.equal(termUsesNumberedPlans({id:1,label:'後期',start_date:'2026-09-01'}),false);
+  // 冬期以降に始まる学期は名前に関係なく回数別が標準。設定で予定ごとに戻せる。
+  assert.equal(termUsesNumberedPlans({id:4,label:'春期',start_date:'2027-03-20'}),true);
+  assert.equal(termUsesNumberedPlans({id:4,label:'春期',start_date:'2027-03-20'},{4:false}),false);
   assert.equal(termUsesNumberedPlans({id:1,label:'後期'},{1:true}),true);
 });
 

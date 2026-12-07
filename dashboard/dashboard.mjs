@@ -1,5 +1,5 @@
 import { cardLoading } from "../shared/card-loading.mjs?v=1";
-import { homeLessonModel, lessonApi } from "./lesson-model.mjs?v=5";
+import { homeLessonModel, lessonApi } from "./lesson-model.mjs?v=6-numbered";
 import {
   MODULES,
   WIDGETS,
@@ -115,7 +115,7 @@ export function createDashboard({
     if(lessonCards){placeLessonCards(host);return;}
     if(!model?.rows?.length)return;
     host.setAttribute('aria-busy', 'true');
-    cardImport ||= import('./lesson-cards.mjs?v=9-periods');
+    cardImport ||= import('./lesson-cards.mjs?v=10-numbered');
     try {
       // Reuse the loaded factory synchronously: a cached refresh must not paint
       // a preparation skeleton between the old cards and their replacement.

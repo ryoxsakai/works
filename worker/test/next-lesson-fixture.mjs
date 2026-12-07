@@ -121,7 +121,7 @@ const server=http.createServer(async(req,res)=>{
     if(req.method!=='GET')return send('text/plain','Only sample record saves are allowed',403);
     if(key==='settings')return json(settings);
     if(key==='years')return json([{id:1,label:'2026年度'}]);
-    if(key==='terms')return json([{id:2,year_id:1,label:'後期',start_date:shift(-30),end_date:shift(60)}]);
+    if(key==='terms')return json([{id:2,year_id:1,label:'後期',start_date:[shift(-30),'2026-09-01'].sort()[0],end_date:shift(60)}]);
     if(key==='curriculum')return json(await allRecords(env));
     if(key.startsWith('student-prefs'))return json({});
     if(listKeys.includes(key))return json([]);

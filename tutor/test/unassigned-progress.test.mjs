@@ -21,10 +21,9 @@ test('only a verified, readable unassigned occurrence can be rendered read-only'
 test('student progress keeps six normal cells (no completion checkbox) and does not create a save target',async()=>{
  const source=readFileSync(new URL('../app.js',import.meta.url),'utf8'),start=source.indexOf('async function renderCurriculumTable('),end=source.indexOf('\nels.curriculumTbody.addEventListener("input"',start);
  const els={curriculumTbody:{innerHTML:''}},plans=new Map(),drafts=new Map(),copies=[];let saved=row();
- const state=vm.createContext({preferredMemoSource:null,profileSharedMemoSource,showProfileSharedMemo(){},occurrenceMarkup,occurrenceNotes:{restore(){}},URLSearchParams,queueMicrotask:callback=>callback(),resumeCurriculumWinterBinding(){},curriculumBindingContext:null,studentTodos:{showRelated(){}},els,excludedTitles:new Set(),sameNameLessonCount:()=>({n:1,m:1}),lessonEventRef,lessonEventKey,unassignedLessonDisplay,termLessonPositions,termPosition,termFieldSlot,canUseTermPlan:()=>true,termPlans:{load(){},markup(_slot,label,old){return '<textarea class="term-plan-input" aria-label="'+label+'"></textarea><details>'+old+'</details>';}},recordDrafts:drafts,pendingRecoveryCopies:()=>copies,assertStudentContext(){},readRecordEntries:async()=>[saved],attributedLessonRecord:value=>value,lessonRecordNeedsReview:()=>true,lessonReviewRow:()=>'<tr><td>保持・確認</td></tr>',formatCurriculumDate:()=> '11/04',lessonPlans:{version:0,get:key=>plans.get(key),seed(){throw Error('unassigned must not be seeded');}},escapeHtml:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),restoreRecordDraftRows(){},showRetainedRecordDrafts(){},renderLessonPlans(){},captureStudentContext:()=>({})});
+ const state=vm.createContext({preferredMemoSource:null,profileSharedMemoSource,showProfileSharedMemo(){},occurrenceMarkup,occurrenceNotes:{restore(){}},URLSearchParams,queueMicrotask:callback=>callback(),resumeCurriculumWinterBinding(){},curriculumBindingContext:null,studentTodos:{showRelated(){}},els,excludedTitles:new Set(),sameNameLessonCount:()=>({n:1,m:1}),lessonEventRef,lessonEventKey,unassignedLessonDisplay,termLessonPositions,termPosition,termFieldSlot,canUseTermPlan:()=>true,loadTermSlots(){},termPlans:{load(){},markup(_slot,label,old){return '<textarea class="term-plan-input" aria-label="'+label+'"></textarea><details>'+old+'</details>';}},recordDrafts:drafts,pendingRecoveryCopies:()=>copies,assertStudentContext(){},readRecordEntries:async()=>[saved],attributedLessonRecord:value=>value,lessonRecordNeedsReview:()=>true,lessonReviewRow:()=>'<tr><td>保持・確認</td></tr>',formatCurriculumDate:()=> '11/04',lessonPlans:{version:0,get:key=>plans.get(key),seed(){throw Error('unassigned must not be seeded');}},escapeHtml:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),restoreRecordDraftRows(){},showRetainedRecordDrafts(){},renderLessonPlans(){},captureStudentContext:()=>({})});
  vm.runInContext(source.slice(start,end),state);
  const helper=source.indexOf('function eventInTerm(');vm.runInContext(source.slice(helper,source.indexOf('\n}\n',helper)+3),state);
- const legacyHelper=source.indexOf('function legacyEventValues(');vm.runInContext(source.slice(legacyHelper,source.indexOf('\n}\n',legacyHelper)+3),state);
  await state.renderCurriculumTable([event],{name:"合成生徒",group:"合成教室"},[event]);
  assert.match(els.curriculumTbody.innerHTML,/data-unassigned-progress/);assert.doesNotMatch(els.curriculumTbody.innerHTML,/生徒・クラスの紐づけを確認|内容はこの予定に保存します/);assert.doesNotMatch(els.curriculumTbody.innerHTML,/data-quick-auto/);assert.equal((els.curriculumTbody.innerHTML.match(/<td/g)||[]).length,6);assert.equal((els.curriculumTbody.innerHTML.match(/disabled/g)||[]).length,4);assert.doesNotMatch(els.curriculumTbody.innerHTML,/data-record-ref|data-event-id|保持・確認/);
  saved=row({pending_exists:true,record_revision:1,lesson_plan:'<下書き>'});await state.renderCurriculumTable([event],{name:"合成生徒",group:"合成教室"},[event]);assert.match(els.curriculumTbody.innerHTML,/&lt;下書き&gt;/);
@@ -33,7 +32,8 @@ test('student progress keeps six normal cells (no completion checkbox) and does 
  saved=row({pending_exists:true,record_revision:1,lesson_plan:'旧イベントの下書き'});
  plans.set(lessonEventKey(target),{dirty:true});await state.renderCurriculumTable([event],{name:"合成生徒",group:"合成教室"},[event],{id:1,start_date:'2026-11-01',end_date:'2026-12-01'});
  assert.match(els.curriculumTbody.innerHTML,/term-plan-input.*第1回の授業予定/);
- assert.match(els.curriculumTbody.innerHTML,/旧イベントの下書き/);
+ // 予定ごとの以前の内容は別枠で表示せず、学期ごとにサーバーで第N回へ移した内容として表示する。
+ assert.doesNotMatch(els.curriculumTbody.innerHTML,/旧イベントの下書き|以前の/);
  assert.doesNotMatch(els.curriculumTbody.innerHTML,/data-pending-key|data-legacy-pending-plan|data-event-id/);
  // 回数別の学期は4項目すべてを第N回の欄にし、紐づけの確認・自動紐づけの起点を出さない。
  assert.match(els.curriculumTbody.innerHTML,/data-numbered-progress/);
@@ -41,7 +41,7 @@ test('student progress keeps six normal cells (no completion checkbox) and does 
  assert.doesNotMatch(els.curriculumTbody.innerHTML,/data-quick-auto|data-quick-target|history\.html|disabled/);
  plans.clear();saved=row({attribution_status:'confirmed',record_exists:true,owner_id:'o',homework:'旧宿題'});state.lessonRecordNeedsReview=()=>false;
  await state.renderCurriculumTable([event],{name:"合成生徒",group:"合成教室"},[event],{id:1,start_date:'2026-11-01',end_date:'2026-12-01'});
- assert.match(els.curriculumTbody.innerHTML,/data-numbered-progress/);assert.match(els.curriculumTbody.innerHTML,/旧宿題/);assert.doesNotMatch(els.curriculumTbody.innerHTML,/data-event-id/);
+ assert.match(els.curriculumTbody.innerHTML,/data-numbered-progress/);assert.doesNotMatch(els.curriculumTbody.innerHTML,/旧宿題/);assert.doesNotMatch(els.curriculumTbody.innerHTML,/data-event-id/);
 });
 
 test('read-only pending display follows only a confirmed save for the same occurrence',()=>{
