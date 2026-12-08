@@ -62,7 +62,15 @@ try{
  await expect(editor.locator('.lesson-plan-status')).toContainText('保存済み');
  assert.deepEqual(writes,[]);
  Object.assign(next,{summary:name,etag:'"renamed"'});
- await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+ // 画面へフォーカス・表示が戻っても読み込み直さない(入力中の内容を変えない)。
+ const reads=[];page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/api/'))reads.push(new URL(r.url()).pathname);});
+ await page.evaluate(()=>{document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('focus'));});
+ await page.waitForTimeout(500);
+ assert.deepEqual(reads,[],'focus or visibility must not reload the record cards');
+ await expect(editor.locator('.lesson-plan-status')).toContainText('保存済み');
+ assert.deepEqual(writes,[]);
+ // 最新の予定は開き直したときに読み込む。
+ await page.goto(f.base+'/tutor/?record_date='+day(0));
  await expect(editor.locator('.lesson-plan-status')).toHaveText('次回の授業と紐づけています…');
  await expect(link).toHaveCount(0);
  await expect(editor.locator('.lesson-plan-action')).toBeHidden();
@@ -73,7 +81,7 @@ try{
  await expect(editor.locator('.lesson-plan-target')).toContainText(day(2).replaceAll('-','/'));
  await expect(link).toHaveCount(0);
  assert.deepEqual(writes,['bind','carry']);
- await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+ await page.goto(f.base+'/tutor/?record_date='+day(0));
  await expect(editor.locator('textarea')).toHaveValue(plan);
  assert.deepEqual(writes,['bind','carry']);
  assert.equal((await f.DB.prepare("SELECT r.lesson_plan FROM lesson_event_links l JOIN lesson_history_records r ON r.id=l.record_id WHERE l.event_id='old-next'").first()).lesson_plan,'');
