@@ -804,19 +804,12 @@ function resumeCurriculumWinterBinding() {
   if (!context || !isCurrentStudentContext(context)) return;
   void quickLessonBinding.resumeWinter(els.curriculumTbody,()=>isCurrentStudentContext(context));
 }
+// 画面へフォーカス・表示が戻ったときは、授業記録の一覧や次回授業予定を読み込み直さない
+// (入力中の内容や表示位置が変わらないようにする)。最新の内容は日付の切り替え・再表示で読み込む。
 function refreshVisibleNextLessons(){
   resumeCurriculumWinterBinding();
   if(window.frameElement?.inert||document.visibilityState!=='visible'||!getSessionToken()||els.recordTbody.closest('[hidden]'))return;
   void quickLessonBinding.resumeWinter();
-  if(els.recordTbody.querySelector('[data-term-record]') && !termPlans.hasEdits()
-    && recordDrafts.size===0
-    && !els.recordTbody.contains(document.activeElement) && els.recordTbody.getAttribute('aria-busy')!=='true'){
-    void loadRecordTable().catch(showActionError);
-  }
-  for(const row of els.recordTbody.querySelectorAll('tr[data-event-id][data-card-key]')){
-    const link=lessonPlans.getLink(row.dataset.cardKey),states=[lessonPlans.get(row.dataset.cardKey),lessonPlans.get(link?.targetKey)];
-    if(link?.source&&!['loading','auto_binding'].includes(link.status)&&!states.some(s=>s?.dirty||s?.pending||s?.pendingUnknown))void lessonPlans.loadNext(link.source);
-  }
 }
 window.addEventListener('beforeunload',event=>{
   if(termPlans.hasEdits()){event.preventDefault();event.returnValue='';}
