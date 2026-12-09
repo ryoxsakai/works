@@ -6287,6 +6287,14 @@ export default {
         return json(await createLesson(env, body), headers, 201);
       }
 
+      if (url.pathname === "/api/student-lesson-memo") {
+        if (browserSession.aud || browserSession.scope || browserSession.fid) throw httpError(401, "browser session required");
+        const {readStudentLessonMemo,writeStudentLessonMemo}=await import("./student-lesson-memo.js");
+        if (request.method === "GET") return json(await readStudentLessonMemo(env.DB,url.searchParams.get("name")),{...headers,"Cache-Control":"no-store"});
+        if (request.method === "PUT") return json(await writeStudentLessonMemo(env.DB,await request.json().catch(()=>null)),{...headers,"Cache-Control":"no-store"});
+        throw httpError(405, "method not allowed");
+      }
+
       if (url.pathname === "/api/term-lesson-fields/migrate") {
         if (browserSession.aud || browserSession.scope || browserSession.fid) throw httpError(401, "browser session required");
         if (request.method !== "POST") throw httpError(405, "method not allowed");
@@ -6294,7 +6302,8 @@ export default {
         const termId=Number(body?.term_id);
         if(!Number.isSafeInteger(termId))throw httpError(400,"学期を確認してください");
         const {termUsesNumberedPlans}=await import("../../shared/term-lesson-plan.mjs");
-        const {migrateTermLessons,termMigrationDone}=await import("./term-lesson-migration.js");
+        const {migrateTermLessons,termMigrationDone,repairOwnerMemoPlacement}=await import("./term-lesson-migration.js");
+        await repairOwnerMemoPlacement(env.DB);
         const settings=await readSettings(env);
         const term=(await readTerms(env)).find(item=>Number(item.id)===termId&&termUsesNumberedPlans(item,settings.term_plan_modes));
         if(!term)throw httpError(404,"回数別の学期ではありません");

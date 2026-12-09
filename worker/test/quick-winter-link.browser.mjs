@@ -69,7 +69,9 @@ try{
   await input.press('Tab');
   await expect(status).toHaveText('保存済み');
  };
- const memoSaved=async key=>(await f.DB.prepare('SELECT memo FROM student_prefs WHERE name=?').bind(key).first())?.memo;
+ // カードの生徒メモは生徒情報の「生徒メモ」(student_lesson_memos)に保存し、授業方針(student_prefs)には書かない。
+ const memoSaved=async key=>{try{return (await f.DB.prepare('SELECT memo FROM student_lesson_memos WHERE name=?').bind(key).first())?.memo;}catch{return undefined;}};
+ const policySaved=async key=>(await f.DB.prepare('SELECT memo FROM student_prefs WHERE name=?').bind(key).first())?.memo;
  const dialog=page.getByRole('dialog',{name:'生徒メモを使う'});
  await open(0);
 
@@ -108,6 +110,12 @@ try{
   await expect(memo).toBeEnabled();
   await memo.fill('冬期クラスの共有メモ');await memo.press('Tab');
   await expect.poll(()=>memoSaved(name)).toBe('冬期クラスの共有メモ');
+  assert.equal(await policySaved(name),undefined,'the card memo must not be saved as 授業方針');
+  // 生徒情報を開くと、「生徒メモ」に同じ内容が表示され、授業方針は空のまま。
+  await card.getByRole('button',{name:name+'の生徒情報を開く'}).click();
+  await expect(page.locator('#profile-shared-memo-editor').getByRole('textbox',{name:'生徒メモ'})).toHaveValue('冬期クラスの共有メモ');
+  await expect(page.locator('#student-memo')).toHaveValue('');
+  await page.locator('[data-page-tab="record"]').click();
   assert.deepEqual(fieldWrites,[{term_id:2,calendar_id:'qa',title:name,ordinal:1,field:'homework'}]);
   // 別の日の同じ授業: 生徒メモは共有、宿題は第2回なので空欄。
   await open(3);
@@ -130,6 +138,7 @@ try{
   await essayMemo.fill('小論文だけのメモ');await essayMemo.press('Tab');
   await expect.poll(()=>memoSaved(essayName+'（小論文）')).toBe('小論文だけのメモ');
   assert.equal(await memoSaved(essayName),undefined);
+  assert.equal(await policySaved(essayName+'（小論文）'),undefined);
   await save(essayCard.getByRole('textbox',{name:'宿題',exact:true}),essayCard.locator('[data-term-field="homework"] [role=status]'),'小論文の宿題');
   await expect(regularCard.getByRole('textbox',{name:'宿題',exact:true})).toHaveValue('');
   assert.deepEqual(fieldWrites.at(-1),{term_id:2,calendar_id:'qa',title:essayName+'(小論文)',ordinal:1,field:'homework'},'title keys are NFKC-normalized');

@@ -2,7 +2,7 @@ import { lessonPeriodDisplay, lessonPeriodText, readPeriodProfiles } from "../sh
 import {createOwnerMemoEditors} from '../shared/owner-memo.mjs?v=2-autosave';
 import {readNextLessonWithTemplate} from "../shared/next-lesson-read.mjs?v=1";
 import { curriculumSelectionName } from "../shared/student-profile-key.js";
-import {lessonRecordRows,renderPlanEditors,renderMemoEditors} from '../shared/lesson-record-view.mjs?v=card-test-1';
+import {lessonRecordRows,renderPlanEditors,renderMemoEditors} from '../shared/lesson-record-view.mjs?v=lesson-memo-1';
 import {createTermPlanEditors} from '../tutor/term-lesson-editors.mjs?v=numbered-default-1';
 import {termFieldSlot} from '../shared/term-lesson-plan.mjs?v=numbered-default-1';
 import {lessonEventKey,isScheduledLesson} from '../shared/lesson-plan.js';
@@ -45,7 +45,7 @@ export function createHomeLessonCards(model,{session,getSessionToken,onExpired,r
    calendarId==="primary"&&primary.length===1?primary[0].id:calendarId,
    model.periods,profiles,{legacyTimeZone:zone}));
  const termPlans=createTermPlanEditors(root,{request:(path,options)=>call(path,options),escapeHtml:esc,resize});
- const numberedMemos=createStudentMemoStore({readProfile:name=>call('/student-prefs?name='+encodeURIComponent(name)),writeMemo:(name,memo)=>call('/student-prefs',{method:'PUT',body:JSON.stringify({name,memo})}),onChange:render});
+ const numberedMemos=createStudentMemoStore({readProfile:name=>call('/student-lesson-memo?name='+encodeURIComponent(name)),writeMemo:(name,memo)=>call('/student-lesson-memo',{method:'PUT',body:JSON.stringify({name,memo})}),onChange:render});
  const termEditorsForRow=row=>{
   if(!numberedRow(row))return null;
   const {current,next,nextRef}=row.termPosition;
