@@ -57,15 +57,20 @@ try{
  await expect(card.getByRole('textbox',{name:/生徒メモ/})).toBeVisible();
  await expect(card.getByRole('textbox',{name:'授業メモ',exact:true})).toHaveValue('予定ごとに保存していた授業メモ');
  await expect(card).not.toContainText('以前の');
- // 授業予定・宿題・授業メモ・次回授業予定・生徒メモ
- assert.equal(await card.getByRole('textbox').filter({visible:true}).count(),5);
+ // 授業予定・確認テスト・宿題・授業メモ・次回授業予定・生徒メモ
+ assert.equal(await card.getByRole('textbox').filter({visible:true}).count(),6);
+ const test=card.getByRole('textbox',{name:'確認テスト',exact:true});
+ await expect(test).toBeEnabled();
+ await test.fill('第1回の確認テスト');
+ await test.press('Tab');
+ await expect(card.locator('[data-term-field="confirmation_test"] [role=status]')).toHaveText('保存済み');
  await expect(card.locator('a[href*="history.html"],[data-quick-target]')).toHaveCount(0);
  const homework=card.getByRole('textbox',{name:'宿題',exact:true});
  await expect(homework).toBeEnabled();
  await homework.fill('第1回の宿題');
  await homework.press('Tab');
  await expect(card.locator('[data-term-field="homework"] [role=status]')).toHaveText('保存済み');
- assert.deepEqual(fieldWrites.map(w=>w.slot),[{term_id:2,calendar_id:'qa',title:name,ordinal:1,field:'homework'}]);
+ assert.deepEqual(fieldWrites.map(w=>w.slot),[{term_id:2,calendar_id:'qa',title:name,ordinal:1,field:'confirmation_test'},{term_id:2,calendar_id:'qa',title:name,ordinal:1,field:'homework'}]);
  const startDate=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',weekday:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(b.start.dateTime));
  const nextLabel=`第2回の授業予定（${startDate}–11:00）`;
  await expect(card.locator('.record-next-plan label')).toHaveText(nextLabel);
@@ -118,12 +123,12 @@ try{
  const pendingNumber=pendingCard.getByRole('textbox',{name:'第2回の授業予定'});
  await expect(pendingNumber).toHaveValue('回数と一緒に残る次回計画');
  await expect(pendingCard.locator('.linked-lesson-plan')).toHaveCount(0);
- // 紐づけ前の予定でも4項目すべてを回数に保存でき、生徒メモは予定名の生徒に自動で紐づく。
- await expect(pendingCard.locator('[data-term-slot]')).toHaveCount(4);
+ // 紐づけ前の予定でも5項目すべてを回数に保存でき、生徒メモは予定名の生徒に自動で紐づく。
+ await expect(pendingCard.locator('[data-term-slot]')).toHaveCount(5);
  await expect(pendingCard.locator('.pending-bind-link,a[href*="history.html"],[data-quick-target]')).toHaveCount(0);
  await expect(pendingCard.locator('.student-memo-editor')).toHaveAttribute('data-student-name',name);
  await expect(pendingCard.getByRole('textbox',{name:/生徒メモ/})).toBeEnabled();
- assert.equal(await pendingCard.getByRole('textbox').filter({visible:true}).count(),5);
+ assert.equal(await pendingCard.getByRole('textbox').filter({visible:true}).count(),6);
  await expect(pendingCard).not.toContainText('予定単位のD1下書き');
  await expect(pendingCard).not.toContainText('紐づけを確認');
  // 予定ごとの以前の下書きを「以前の…」として別に表示しない。

@@ -15,7 +15,7 @@ import {readPendingRecovery,persistPendingRecovery,clearPendingRecovery,pendingR
 import { createOwnerMemoEditors, ownerMemoMarkup } from '../shared/owner-memo.mjs?v=profile-shared-memo-1';
 import {boundedRead,precedingLegacyEvents,precedingOwnerEvents,recordTermScope,studentNavigationEvent} from './record-read.mjs?v=3-navigation';
 import {readNextLessonWithTemplate} from "../shared/next-lesson-read.mjs?v=1";
-import { lessonRecordRows, renderPlanEditors, renderMemoEditors, previousOwnerRecord } from "../shared/lesson-record-view.mjs?v=numbered-default-1";
+import { lessonRecordRows, renderPlanEditors, renderMemoEditors, previousOwnerRecord } from "../shared/lesson-record-view.mjs?v=card-test-1";
 import { installQuickLessonBinding } from "./quick-lesson-binding.mjs?v=curriculum-input-1";
 import { setUserAvatar } from "../shared/avatar.mjs?v=1";
 import { attachRecordCarousel } from "./record-carousel.mjs?v=4";
@@ -754,7 +754,7 @@ function renderRecordTable(rows) {
   restoreRecordDraftRows(els.recordTbody);
   showRetainedRecordDrafts();
   rows.filter((row) => !row.emptySlot&&!row.termMode&&!lessonRecordNeedsReview(row.record)).forEach((row) => lessonPlans.loadNext(row.ref));
-  void loadTermSlots(rows.flatMap(row=>row.termPosition?[row.termPosition.current,row.termPosition.next,termFieldSlot(row.termPosition.current,'homework'),termFieldSlot(row.termPosition.current,'lesson_memo')]:[]));
+  void loadTermSlots(rows.flatMap(row=>row.termPosition?[row.termPosition.current,row.termPosition.next,termFieldSlot(row.termPosition.current,'confirmation_test'),termFieldSlot(row.termPosition.current,'homework'),termFieldSlot(row.termPosition.current,'lesson_memo')]:[]));
   const names = new Set([...els.recordTbody.querySelectorAll(".student-memo-editor")].map((editor) => editor.dataset.studentName));
   names.forEach((name) => studentMemos.load(name).catch(() => {}));
   requestAnimationFrame(resizeRecordInputs);
@@ -782,6 +782,7 @@ function termEditorsForRow(row) {
   if (!row.termPosition) return {current:'<small role="status">'+escapeHtml(row.termNotice || '')+'</small>',next:''};
   const {current,next,nextRef}=row.termPosition;
   return {current:termPlans.markup(current,`第${current.ordinal}回の授業予定`,'',{compact:true}),
+    test:termPlans.markup(termFieldSlot(current,'confirmation_test'),'確認テスト','',{compact:true}),
     homework:termPlans.markup(termFieldSlot(current,'homework'),'宿題','',{compact:true}),
     memo:termPlans.markup(termFieldSlot(current,'lesson_memo'),'授業メモ','',{compact:true}),
     next:termPlans.markup(next,`第${next.ordinal}回の授業予定（${nextRef ? lessonPlanDate(nextRef) : '日程未定'}）`)};

@@ -10,7 +10,7 @@ import {
 } from "./shared/auth.js?v=15";
 import { getTheme, setTheme } from "./shared/theme.js?v=7";
 
-import { createDashboard } from "./dashboard/dashboard.mjs?v=numbered-default-1";
+import { createDashboard } from "./dashboard/dashboard.mjs?v=card-test-1";
 const homeNavigation = document.querySelector(".works-navigation");
 homeNavigation.id = "home-navigation";
 // Keep the shared popover from covering dashboard edit controls when tabbing out.
