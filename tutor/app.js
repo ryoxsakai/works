@@ -15,7 +15,7 @@ import {readPendingRecovery,persistPendingRecovery,clearPendingRecovery,pendingR
 import { createOwnerMemoEditors, ownerMemoMarkup } from '../shared/owner-memo.mjs?v=profile-shared-memo-1';
 import {boundedRead,precedingLegacyEvents,precedingOwnerEvents,recordTermScope,studentNavigationEvent} from './record-read.mjs?v=3-navigation';
 import {readNextLessonWithTemplate} from "../shared/next-lesson-read.mjs?v=1";
-import { lessonRecordRows, renderPlanEditors, renderMemoEditors, previousOwnerRecord } from "../shared/lesson-record-view.mjs?v=card-test-1";
+import { lessonRecordRows, renderPlanEditors, renderMemoEditors, previousOwnerRecord } from "../shared/lesson-record-view.mjs?v=lesson-memo-1";
 import { installQuickLessonBinding } from "./quick-lesson-binding.mjs?v=curriculum-input-1";
 import { setUserAvatar } from "../shared/avatar.mjs?v=1";
 import { attachRecordCarousel } from "./record-carousel.mjs?v=4";
@@ -262,6 +262,15 @@ const studentMemos = createStudentMemoStore({
   onChange: () => renderStudentMemos(),
 });
 
+// 生徒情報の「生徒メモ」(回数別の授業記録カードと共有)。授業方針(student_prefs.memo)とは別の保存先。
+const lessonMemos = createStudentMemoStore({
+  readProfile: (name) => apiFetch(`/student-lesson-memo?name=${encodeURIComponent(name)}`, {}, null),
+  writeMemo: (name, memo) => apiFetch("/student-lesson-memo", { method: "PUT", body: JSON.stringify({ name, memo }) }, null),
+  onChange: () => renderStudentMemos(),
+});
+const isLessonMemo = (node) => !!node.closest('[data-memo-store="lesson"]');
+const memoStoreFor = (node) => isLessonMemo(node) ? lessonMemos : studentMemos;
+const memoEditorsIn = (lesson) => ({ querySelectorAll: (selector) => [...document.querySelectorAll(selector)].filter((node) => isLessonMemo(node) === lesson) });
 const termPlans=createTermPlanEditors(document,{request:(path,options)=>apiFetch(path,options,null),escapeHtml,resize:resizeRecordInput});
 const ownerMemos=createOwnerMemoEditors({request:(path,opts)=>apiFetch(path,opts||{},null)});
 const lessonPlans = createLessonPlanController({
@@ -755,8 +764,8 @@ function renderRecordTable(rows) {
   showRetainedRecordDrafts();
   rows.filter((row) => !row.emptySlot&&!row.termMode&&!lessonRecordNeedsReview(row.record)).forEach((row) => lessonPlans.loadNext(row.ref));
   void loadTermSlots(rows.flatMap(row=>row.termPosition?[row.termPosition.current,row.termPosition.next,termFieldSlot(row.termPosition.current,'confirmation_test'),termFieldSlot(row.termPosition.current,'homework'),termFieldSlot(row.termPosition.current,'lesson_memo')]:[]));
-  const names = new Set([...els.recordTbody.querySelectorAll(".student-memo-editor")].map((editor) => editor.dataset.studentName));
-  names.forEach((name) => studentMemos.load(name).catch(() => {}));
+  for (const editor of new Map([...els.recordTbody.querySelectorAll(".student-memo-editor")].map((editor) => [JSON.stringify([isLessonMemo(editor), editor.dataset.studentName]), editor])).values())
+    if (editor.dataset.studentName) memoStoreFor(editor).load(editor.dataset.studentName).catch(() => {});
   requestAnimationFrame(resizeRecordInputs);
   queueMicrotask(()=>quickLessonBinding.resumeWinter());
 }
@@ -905,6 +914,14 @@ function showProfileSharedMemo(source = { kind: "unavailable" }, name = "") {
   if (source.kind === "owner") {
     host.innerHTML = ownerMemoMarkup(source.ownerId, source.target, escapeHtml, { profile: true });
     ownerMemos.render(host);
+  } else if (source.kind === "lesson") {
+    // 回数別の学期(冬期以降)は、授業記録カードの生徒メモと同じ名前ごとの保存先を表示する。
+    host.innerHTML = `<div class="student-memo-editor" data-memo-store="lesson" data-student-name="${escapeHtml(name)}">
+      <textarea class="student-memo-input" aria-label="生徒メモ" rows="2" disabled></textarea>
+      <div class="student-memo-feedback"><small class="student-memo-status" role="status" aria-live="polite"></small><button type="button" class="student-memo-retry" hidden>再試行</button></div>
+    </div>`;
+    renderStudentMemos();
+    if (name) lessonMemos.load(name).catch(() => {});
   } else if (source.kind === "legacy") {
     host.innerHTML = `<div class="student-memo-editor" data-student-name="${escapeHtml(name)}">
       <textarea class="student-memo-input" aria-label="生徒メモ" rows="2" disabled></textarea>
@@ -919,26 +936,28 @@ function showProfileSharedMemo(source = { kind: "unavailable" }, name = "") {
   }
 }
 
-function renderStudentMemos() { renderMemoEditors(document, studentMemos, { isProfileDisabled: (input, name) => (input === els.studentMemoInput || els.profileSharedMemoEditor.contains(input)) && (loadedPrefName !== name || navigatingStudent || selectingStudent), resizeRecordInput }); }
+function renderStudentMemos() {
+  renderMemoEditors(memoEditorsIn(true), lessonMemos, { isProfileDisabled: (input, name) => els.profileSharedMemoEditor.contains(input) && (loadedPrefName !== name || navigatingStudent || selectingStudent), resizeRecordInput });
+  renderMemoEditors(memoEditorsIn(false), studentMemos, { isProfileDisabled: (input, name) => (input === els.studentMemoInput || els.profileSharedMemoEditor.contains(input)) && (loadedPrefName !== name || navigatingStudent || selectingStudent), resizeRecordInput }); }
 
 // The key belongs to the editor that received the event, never the later selection.
 document.addEventListener("input", (event) => {
   if (!event.target.matches(".student-memo-input")) return;
   const name = event.target.closest(".student-memo-editor").dataset.studentName;
-  if (name && !event.target.disabled) studentMemos.edit(name, event.target.value);
+  if (name && !event.target.disabled) memoStoreFor(event.target).edit(name, event.target.value);
 });
 document.addEventListener("change", (event) => {
   if (!event.target.matches(".student-memo-input")) return;
   const name = event.target.closest(".student-memo-editor").dataset.studentName;
-  if (name && !event.target.disabled) studentMemos.save(name).catch(() => {});
+  if (name && !event.target.disabled) memoStoreFor(event.target).save(name).catch(() => {});
 });
 document.addEventListener("click", (event) => {
   const retry = event.target.closest(".student-memo-retry");
   if (!retry) return;
   const name = retry.closest(".student-memo-editor").dataset.studentName;
   if (!name) return;
-  const state = studentMemos.get(name);
-  (state.loaded ? studentMemos.save(name) : studentMemos.load(name)).catch(() => {});
+  const store = memoStoreFor(retry), state = store.get(name);
+  (state.loaded ? store.save(name) : store.load(name)).catch(() => {});
 });
 
 function resizeRecordInput(input) {
@@ -3038,9 +3057,11 @@ async function renderCurriculumTable(events, context = captureStudentContext(), 
   const numberedTerms = Array.isArray(term) ? term : term ? [term] : [];
   assertStudentContext(context);
   curriculumBindingContext = null;
+  // 回数別の学期(冬期以降)を表示する生徒は、授業記録カードと同じ名前ごとの生徒メモを使う。
+  const lessonMemoSource = numberedTerms.length ? { kind: "lesson" } : undefined;
   if (events.length === 0) {
     studentTodos.reset();
-    showProfileSharedMemo(undefined, context.name);
+    showProfileSharedMemo(lessonMemoSource, context.name);
     els.curriculumTbody.innerHTML = `<tr><td colspan="6">該当する予定がありません</td></tr>`;
     updateCurriculumProgressSummary();
     return;
@@ -3056,7 +3077,7 @@ async function renderCurriculumTable(events, context = captureStudentContext(), 
   });
   const preferredTarget = preferredMemoSource?.name === context.name && preferredMemoSource.group === context.group
     ? preferredMemoSource.target : null;
-  showProfileSharedMemo(profileSharedMemoSource(memoCandidates, preferredTarget), context.name);
+  showProfileSharedMemo(lessonMemoSource || profileSharedMemoSource(memoCandidates, preferredTarget), context.name);
   const confirmedStudents = memoCandidates.map(({ record }) => record)
     .filter(record => record.attribution_status === 'confirmed' && record.owner_id).map(record => record.owner_id);
   void studentTodos.showRelated(confirmedStudents);

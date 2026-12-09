@@ -1,4 +1,5 @@
 import {handleChartHeadings} from "../src/student-chart-headings.js";
+import {readStudentLessonMemo,writeStudentLessonMemo} from "../src/student-lesson-memo.js";
 import {loadCalendarStorageState,overlayCalendarLessonRecord,writeCalendarLessonRecord,reconcileCalendarLessonRecord} from "../src/calendar-lesson-records.js";
 import {replaceCalendarRecord} from "../../shared/calendar-lesson-record.mjs";
 import {readLinkedProfile,writeLinkedProfile} from "../src/teaching-linked.js";
@@ -109,6 +110,10 @@ const server=http.createServer(async(req,res)=>{
         const result=await writeLinkedProfile(env,body,linkedDeps);prefs.set(result.name,{name:result.name,...result.profile});return json(result);
       }
       return json(await readLinkedProfile(env,{calendar_id:url.searchParams.get('calendar_id'),id:url.searchParams.get('event_id'),profile_context:url.searchParams.get('profile_context'),name:url.searchParams.get('name')},linkedDeps));
+    }
+    if(key==='student-lesson-memo'){
+      if(req.method==='PUT')return json(await writeStudentLessonMemo(DB,await readBody()));
+      return json(await readStudentLessonMemo(DB,url.searchParams.get('name')));
     }
     if(key==='student-prefs'){
       if(req.method==='PUT'){

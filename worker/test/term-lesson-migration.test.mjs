@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {Miniflare} from 'miniflare';
-import {migrateTermLessons} from '../src/term-lesson-migration.js';
+import {migrateTermLessons,repairOwnerMemoPlacement} from '../src/term-lesson-migration.js';
 import {handleTermLessonPlans,handleTermLessonFields} from '../src/term-lesson-plans.js';
 
 async function fixture(t,{eventFields=true}={}){
@@ -51,15 +51,16 @@ test('per-event records move into the empty ordinal slots once per term',async t
     '合成生徒#1':'紐づけ済みの予定','合成生徒#2':'未紐づけの予定','合成生徒#3':'旧形式の予定','合成生徒#4':'回数別に入力済み','合成生徒(小論文)#1':'小論文の予定'});
   const fields=await read(DB,handleTermLessonFields,[1,2,3].flatMap(n=>['homework','lesson_memo'].map(field=>({...slot(n),field}))));
   assert.deepEqual(fields,{'合成生徒#1:homework':'紐づけ済みの宿題','合成生徒#2:homework':'未紐づけの宿題','合成生徒#3:lesson_memo':'旧形式のメモ'});
-  // 生徒・クラス単位の共有メモは、予定名から決まる生徒メモへ追記する。小論文の生徒には混ぜない。
-  assert.equal((await DB.prepare("SELECT memo FROM student_prefs WHERE name='合成生徒'").first()).memo,'既存の生徒メモ\n\n担当者別の共有メモ');
-  assert.equal(await DB.prepare("SELECT memo FROM student_prefs WHERE name='合成生徒（小論文）'").first(),null);
+  // 生徒・クラス単位の共有メモは、予定名から決まる生徒の「生徒メモ」へ移す。授業方針(student_prefs)は変えない。小論文の生徒には混ぜない。
+  assert.equal((await DB.prepare("SELECT memo FROM student_lesson_memos WHERE name='合成生徒'").first()).memo,'担当者別の共有メモ');
+  assert.equal((await DB.prepare("SELECT memo FROM student_prefs WHERE name='合成生徒'").first()).memo,'既存の生徒メモ');
+  assert.equal(await DB.prepare("SELECT memo FROM student_lesson_memos WHERE name='合成生徒（小論文）'").first(),null);
   // 2回目は何もしない(移行後に空にした欄を古い内容で埋め戻さない)。
   const saved=await handleTermLessonPlans(new Request('https://x/',{method:'POST',body:JSON.stringify({slots:[slot(1)]})}),DB,{calendars:['a'],terms:[term]});
   await handleTermLessonPlans(new Request('https://x/',{method:'PUT',body:JSON.stringify({slot:slot(1),value:'',revision:saved.plans[0].revision})}),DB,{calendars:['a'],terms:[term]});
   assert.equal((await migrateTermLessons(DB,{term,events})).migrated,false);
   assert.equal((await read(DB,handleTermLessonPlans,[slot(1)]))['合成生徒#1'],'');
-  assert.equal((await DB.prepare("SELECT memo FROM student_prefs WHERE name='合成生徒'").first()).memo,'既存の生徒メモ\n\n担当者別の共有メモ');
+  assert.equal((await DB.prepare("SELECT memo FROM student_lesson_memos WHERE name='合成生徒'").first()).memo,'担当者別の共有メモ');
 });
 
 test('a renamed linked event is not moved and older schemas without event fields still migrate',async t=>{
@@ -69,4 +70,33 @@ test('a renamed linked event is not moved and older schemas without event fields
   const plans=await read(DB,handleTermLessonPlans,[slot(1),slot(2)]);
   assert.deepEqual(plans,{'合成生徒#2':'未紐づけの予定'});
   assert.equal((await DB.prepare("SELECT memo FROM student_prefs WHERE name='合成生徒'").first()).memo,'既存の生徒メモ');
+  // 生徒メモの保存先は、移す内容があるときだけ作られる。
+  assert.equal(await DB.prepare("SELECT memo FROM student_lesson_memos WHERE name='合成生徒'").first().catch(()=>null),null);
+});
+
+test('the earlier append to 授業方針 is moved to 生徒メモ once, leaving later edits alone',async t=>{
+  const DB=await fixture(t);await seed(DB);
+  const now='2026-12-07T10:00:00.000Z',sql='2026-12-07 10:00:01';
+  await DB.batch([
+    DB.prepare("INSERT INTO lesson_owners VALUES('o2','student','空欄生徒',1,?)").bind(now),
+    DB.prepare("INSERT INTO lesson_owners VALUES('o3','student','編集済み生徒',1,?)").bind(now),
+    DB.prepare("INSERT INTO lesson_history_records(id,owner_id,lesson_date,title_snapshot,lesson_plan,confirmation_test,homework,lesson_memo,completed,revision,source_json,created_at,updated_at) VALUES('r2','o2','2026-12-11','空欄生徒','','','','',0,1,'{}',?,?),('r3','o3','2026-12-11','編集済み生徒','','','','',0,1,'{}',?,?)").bind(now,now,now,now),
+    DB.prepare("INSERT INTO lesson_event_links VALUES('a','x2','r2',1,?,'{}'),('a','x3','r3',1,?,'{}')").bind(JSON.stringify({title:'空欄生徒'}),JSON.stringify({title:'編集済み生徒'})),
+    DB.prepare("INSERT INTO lesson_owner_memos VALUES('o2','空欄生徒の共有メモ',1,?),('o3','編集済み生徒の共有メモ',1,?)").bind(now,now),
+    // 以前の移行の結果: 授業方針への追記(合成生徒)・空欄への設定(空欄生徒)・その後に授業方針を編集(編集済み生徒)。
+    DB.prepare("UPDATE student_prefs SET memo='既存の生徒メモ\n\n担当者別の共有メモ',updated_at=? WHERE name='合成生徒'").bind(sql),
+    DB.prepare("INSERT INTO student_prefs(name,memo,updated_at) VALUES('空欄生徒','空欄生徒の共有メモ',?),('編集済み生徒','方針を追記\n\n編集済み生徒の共有メモ','2026-12-08 09:00:00')").bind(sql),
+  ]);
+  await DB.prepare('CREATE TABLE IF NOT EXISTS term_lesson_migrations (term_id INTEGER PRIMARY KEY, migrated_at TEXT NOT NULL, slots INTEGER NOT NULL DEFAULT 0, memos INTEGER NOT NULL DEFAULT 0)').run();
+  await DB.prepare("INSERT INTO term_lesson_migrations VALUES(5,?,3,3)").bind(now).run();
+  const result=await repairOwnerMemoPlacement(DB);
+  assert.equal(result.repaired,true);
+  const pref=async name=>(await DB.prepare('SELECT memo FROM student_prefs WHERE name=?').bind(name).first()).memo;
+  const memo=async name=>(await DB.prepare('SELECT memo FROM student_lesson_memos WHERE name=?').bind(name).first())?.memo;
+  assert.equal(await pref('合成生徒'),'既存の生徒メモ');
+  assert.equal(await pref('空欄生徒'),'');
+  assert.equal(await pref('編集済み生徒'),'方針を追記\n\n編集済み生徒の共有メモ','edited after the migration: untouched');
+  for(const name of ['合成生徒','空欄生徒','編集済み生徒'])assert.equal(await memo(name),{合成生徒:'担当者別の共有メモ',空欄生徒:'空欄生徒の共有メモ',編集済み生徒:'編集済み生徒の共有メモ'}[name]);
+  assert.equal((await repairOwnerMemoPlacement(DB)).repaired,false);
+  assert.equal(await pref('合成生徒'),'既存の生徒メモ');
 });

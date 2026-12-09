@@ -115,7 +115,7 @@ export function createDashboard({
     if(lessonCards){placeLessonCards(host);return;}
     if(!model?.rows?.length)return;
     host.setAttribute('aria-busy', 'true');
-    cardImport ||= import('./lesson-cards.mjs?v=11-card-test');
+    cardImport ||= import('./lesson-cards.mjs?v=12-lesson-memo');
     try {
       // Reuse the loaded factory synchronously: a cached refresh must not paint
       // a preparation skeleton between the old cards and their replacement.

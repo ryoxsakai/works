@@ -1,11 +1,13 @@
 // 回数別の学期へ切り替える前に「予定ごと」に保存していた授業記録を、学期・カレンダー・予定名・第N回の保存先へ移す。
 // - 移すのは空の回だけ(回数別に入力済みの内容は上書きしない)。
 // - 学期ごとに1回だけ実行する(移した後に回数別の欄を空にした場合に、古い内容で埋め戻さない)。
-// - 生徒・クラスごとの共有メモは、予定名から決まる生徒メモ(student_prefs)へ移す。既に同じ文があれば重ねない。
+// - 生徒・クラスごとの共有メモは、予定名から決まる生徒の「生徒メモ」(student_lesson_memos。授業方針とは別)へ移す。
+//   既に同じ文があれば重ねない。
 import {termLessonPositions} from '../../shared/term-lesson-plan.mjs';
 import {lessonTitleKey} from '../../shared/lesson-attribution.js';
 import {curriculumSelectionName} from '../../shared/student-profile-key.js';
 import {ensure,ensureFields} from './term-lesson-plans.js';
+import {appendStudentLessonMemo} from './student-lesson-memo.js';
 
 const FIELDS=['lesson_plan','confirmation_test','homework','lesson_memo'];
 const claimSchema=`CREATE TABLE IF NOT EXISTS term_lesson_migrations (
@@ -94,19 +96,57 @@ export async function migrateTermLessons(db,{term,events,excluded=[],now=()=>new
     const ownerMemos=new Map((await inChunks(db,q=>`SELECT owner_id,memo FROM lesson_owner_memos WHERE owner_id IN (${q})`,ownerIds)).map(row=>[row.owner_id,text(row.memo).trim()]));
     for(const [name,owners] of memoOwners){
       const add=[...new Set([...owners].map(id=>ownerMemos.get(id)).filter(Boolean))];
-      if(!add.length)continue;
-      const current=text((await db.prepare('SELECT memo FROM student_prefs WHERE name=?').bind(name).first())?.memo);
-      const parts=add.filter(memo=>!current.includes(memo));
-      if(!parts.length)continue;
-      const memo=[current.trim(),...parts].filter(Boolean).join('\n\n');
-      await db.prepare(`INSERT INTO student_prefs(name,memo,updated_at) VALUES(?,?,datetime('now'))
-        ON CONFLICT(name) DO UPDATE SET memo=excluded.memo,updated_at=excluded.updated_at`).bind(name,memo).run();
-      memos++;
+      if(add.length&&await appendStudentLessonMemo(db,name,add))memos++;
     }
     await db.prepare('UPDATE term_lesson_migrations SET slots=?,memos=? WHERE term_id=?').bind(statements.length,memos,term.id).run();
     return {term_id:term.id,migrated:true,slots:statements.length,memos};
   }catch(error){
     await db.prepare('DELETE FROM term_lesson_migrations WHERE term_id=?').bind(term.id).run().catch(()=>{});
+    throw error;
+  }
+}
+
+// 2026-12-07版の移行は、担当者別の共有メモを授業方針(student_prefs.memo)へ追記していた。
+// 1回だけ、共有メモを生徒メモ(student_lesson_memos)へ移し、移行で授業方針へ加えた文を取り除く。
+// 移行の後に授業方針が編集されている場合(更新時刻が移行時刻と一致しない)は触らない。
+const repairSchema='CREATE TABLE IF NOT EXISTS term_lesson_repairs (id TEXT PRIMARY KEY, done_at TEXT NOT NULL)';
+const REPAIR_ID='owner-memo-to-student-lesson-memo';
+export async function repairOwnerMemoPlacement(db,{now=()=>new Date().toISOString()}={}){
+  await db.prepare(repairSchema).run();
+  const claimed=await db.prepare('INSERT INTO term_lesson_repairs(id,done_at) VALUES(?,?) ON CONFLICT DO NOTHING RETURNING id').bind(REPAIR_ID,now()).first();
+  if(!claimed)return {repaired:false};
+  try{
+    const links=await all(db,`SELECT l.target_json,r.owner_id FROM lesson_event_links l JOIN lesson_history_records r ON r.id=l.record_id`,[])||[];
+    const ownerMemos=new Map((await all(db,'SELECT owner_id,memo FROM lesson_owner_memos',[])||[]).map(row=>[row.owner_id,text(row.memo).trim()]));
+    const byName=new Map();
+    for(const row of links){
+      let title='';try{title=JSON.parse(row.target_json||'{}').title||'';}catch{}
+      const name=curriculumSelectionName(title),memo=ownerMemos.get(row.owner_id);
+      if(name&&memo)byName.set(name,(byName.get(name)||new Set()).add(memo));
+    }
+    let moved=0,restored=0;
+    for(const [name,set] of byName)if(await appendStudentLessonMemo(db,name,[...set]))moved++;
+    const times=((await all(db,'SELECT migrated_at FROM term_lesson_migrations WHERE memos>0',[]))||[]).map(row=>Date.parse(row.migrated_at)).filter(Number.isFinite);
+    if(times.length)for(const [name,set] of byName){
+      const pref=await db.prepare('SELECT memo,updated_at FROM student_prefs WHERE name=?').bind(name).first();
+      const at=Date.parse(String(pref?.updated_at||'').replace(' ','T')+'Z');
+      if(!pref||!Number.isFinite(at)||!times.some(t=>Math.abs(t-at)<120000))continue;
+      let memo=text(pref.memo),changed=true;
+      while(changed){
+        changed=false;
+        for(const part of set){
+          if(memo===part){memo='';changed=true;}
+          else if(memo.endsWith('\n\n'+part)){memo=memo.slice(0,-(part.length+2));changed=true;}
+        }
+      }
+      if(memo!==text(pref.memo)){
+        await db.prepare('UPDATE student_prefs SET memo=? WHERE name=? AND memo=?').bind(memo,name,pref.memo).run();
+        restored++;
+      }
+    }
+    return {repaired:true,moved,restored};
+  }catch(error){
+    await db.prepare('DELETE FROM term_lesson_repairs WHERE id=?').bind(REPAIR_ID).run().catch(()=>{});
     throw error;
   }
 }
