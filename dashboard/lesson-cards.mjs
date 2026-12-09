@@ -2,7 +2,7 @@ import { lessonPeriodDisplay, lessonPeriodText, readPeriodProfiles } from "../sh
 import {createOwnerMemoEditors} from '../shared/owner-memo.mjs?v=2-autosave';
 import {readNextLessonWithTemplate} from "../shared/next-lesson-read.mjs?v=1";
 import { curriculumSelectionName } from "../shared/student-profile-key.js";
-import {lessonRecordRows,renderPlanEditors,renderMemoEditors} from '../shared/lesson-record-view.mjs?v=numbered-default-1';
+import {lessonRecordRows,renderPlanEditors,renderMemoEditors} from '../shared/lesson-record-view.mjs?v=card-test-1';
 import {createTermPlanEditors} from '../tutor/term-lesson-editors.mjs?v=numbered-default-1';
 import {termFieldSlot} from '../shared/term-lesson-plan.mjs?v=numbered-default-1';
 import {lessonEventKey,isScheduledLesson} from '../shared/lesson-plan.js';
@@ -50,6 +50,7 @@ export function createHomeLessonCards(model,{session,getSessionToken,onExpired,r
   if(!numberedRow(row))return null;
   const {current,next,nextRef}=row.termPosition;
   return {current:termPlans.markup(current,`第${current.ordinal}回の授業予定`,'',{compact:true}),
+   test:termPlans.markup(termFieldSlot(current,'confirmation_test'),'確認テスト','',{compact:true}),
    homework:termPlans.markup(termFieldSlot(current,'homework'),'宿題','',{compact:true}),
    memo:termPlans.markup(termFieldSlot(current,'lesson_memo'),'授業メモ','',{compact:true}),
    next:termPlans.markup(next,`第${next.ordinal}回の授業予定（${nextRef?date(nextRef):'日程未定'}）`)};
@@ -148,7 +149,7 @@ export function createHomeLessonCards(model,{session,getSessionToken,onExpired,r
  const toast=attachRecordToasts(root),carousel=attachRecordCarousel(root);decorateTutor(element);render();
  for(const row of model.rows)if(!numberedRow(row)&&!lessonRecordNeedsReview(row.record))plans.loadNext(row.ref);
  // 予定ごとに保存していた以前の内容は、学期ごとに1回だけサーバーで第N回へ移してから読み込む(失敗しても読み込みは続ける)。
- const termSlots=model.rows.filter(numberedRow).flatMap(r=>[r.termPosition.current,r.termPosition.next,termFieldSlot(r.termPosition.current,'homework'),termFieldSlot(r.termPosition.current,'lesson_memo')]);
+ const termSlots=model.rows.filter(numberedRow).flatMap(r=>[r.termPosition.current,r.termPosition.next,termFieldSlot(r.termPosition.current,'confirmation_test'),termFieldSlot(r.termPosition.current,'homework'),termFieldSlot(r.termPosition.current,'lesson_memo')]);
  if(termSlots.length)void Promise.all([...new Set(termSlots.map(s=>s.term_id))].map(term_id=>call('/term-lesson-fields/migrate',{method:'POST',body:JSON.stringify({term_id})}).catch(()=>{}))).then(()=>{if(active)return termPlans.load(termSlots);});
  for(const name of numberedNames)numberedMemos.load(name).catch(()=>{});
 

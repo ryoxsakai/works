@@ -102,7 +102,7 @@ try{
   await expect(card.locator('a[href*="history.html"],[data-quick-target],.pending-bind-link')).toHaveCount(0);
   await expect(card).not.toContainText('紐づけを確認');
   await expect(dialog).toBeHidden();
-  assert.equal(await card.getByRole('textbox').filter({visible:true}).count(),5);
+  assert.equal(await card.getByRole('textbox').filter({visible:true}).count(),6);
   await save(card.getByRole('textbox',{name:'宿題',exact:true}),card.locator('[data-term-field="homework"] [role=status]'),'第1回の宿題');
   const memo=card.getByRole('textbox',{name:name+'の生徒メモ'});
   await expect(memo).toBeEnabled();

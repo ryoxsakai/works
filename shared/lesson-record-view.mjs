@@ -40,6 +40,7 @@ export function lessonRecordRows(rows, { escapeHtml, formatTimeOrPeriod, lessonR
           <td colspan="7">
             <div class="record-card-heading"><button type="button" class="record-student-link record-student-name" data-calendar-id="${escapeHtml(r.calendarId || "")}" data-source-event-id="${escapeHtml(r.eventId)}" data-name="${escapeHtml(r.label)}" data-term-id="${escapeHtml(String(r.termId || ""))}" aria-label="${escapeHtml(r.label)}の生徒情報を開く"><span class="record-avatar"${avatar}><i class="bx bx-book-open"></i></span> ${escapeHtml(r.label)}</button><div class="record-card-meta"><span title="学期初日からの同じカレンダーの同名授業">${escapeHtml(String(r.n))}/${escapeHtml(String(r.m))}回</span>${time(r)}</div></div>
             <div class="record-numbered-current">${term.current}</div>
+            ${term.test ? `<div class="record-numbered-field">${term.test}</div>` : ''}
             <div class="record-numbered-field">${term.homework}</div>
             <div class="record-numbered-field">${term.memo}</div>
             <div class="record-next-plan">${term.next}</div>
