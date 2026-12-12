@@ -1,0 +1,99 @@
+/* Loaded last on Works service pages. Keep position, focus and request
+   lifetimes with the native controls and their existing controllers. */
+@media screen {
+  :root {
+    --works-press-time: 100ms;
+    --works-feedback-time: 160ms;
+    --works-dialog-time: 220ms;
+    --works-ease-out: cubic-bezier(.2, .7, .25, 1);
+    --works-toast-surface: #242739;
+  }
+
+  /* Preserve the location of each notice, including the ToDo undo action. */
+  body.tutor-bootstrap .record-save-toasts .record-save-toast,
+  .todo-page #notice:not(:empty),
+  body.memo-page #toast {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 10px 14px;
+    color: #fff;
+    background: var(--works-toast-surface);
+    border: 0;
+    border-radius: 12px;
+    box-shadow: var(--works-shadow-lg);
+    font: 500 max(14px, .875rem)/1.5 var(--works-font);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  body.memo-page #toast {
+    width: max-content;
+    max-width: min(26rem, calc(100vw - 32px));
+    max-height: 32dvh;
+    overflow: hidden;
+  }
+  .todo-page #notice:not(:empty) { max-width: min(32rem, calc(100vw - 24px)); }
+  .todo-page #notice .undo-completion {
+    color: #d8deff;
+    background: transparent;
+    min-height: 44px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .todo-page #notice .undo-completion:focus-visible { outline: 2px solid white; }
+
+  /* The skeleton's three static rows keep their height while content loads. */
+  .tutor-bootstrap .card-loading {
+    border-radius: var(--works-radius);
+    background: var(--works-surface);
+    color: var(--works-ink-2);
+  }
+  .tutor-bootstrap .card-loading-shapes span {
+    background: var(--works-track);
+    opacity: 1;
+    animation: none;
+  }
+  .material-preview-loading { min-height: 8rem; align-content: center; }
+  .material-preview-loading i { color: var(--works-accent); }
+
+  /* Limit touch feedback to actions, excluding sortable rows and calendars. */
+  body button:is(.works-heading-action, .btn-primary, .btn-add, .primary, .modal-close,
+      .page-tab-btn, .admission-view-tab, .icon-btn, [data-close], #mobile-add, [type=submit]):enabled:not([aria-disabled=true]):not([aria-busy=true]) {
+    &:focus-visible { outline: 2px solid var(--works-accent); outline-offset: 2px; }
+    &:active { filter: brightness(.92); }
+    @media (prefers-reduced-motion: no-preference) {
+      transition: scale var(--works-press-time) ease-out, filter var(--works-press-time) ease-out,
+                  background-color 140ms ease-out, box-shadow 140ms ease-out, color 140ms ease-out;
+      &:active { scale: .97; }
+    }
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  /* Memo already animates its inner card. The desktop detail is a side panel. */
+  dialog:modal:not(.memo-dialog, #detail) {
+    animation: works-dialog-in var(--works-dialog-time) var(--works-ease-out);
+  }
+  dialog:modal::backdrop,
+  .record-save-toasts .record-save-toast,
+  .todo-page #notice:not(:empty) {
+    animation: works-feedback-in var(--works-feedback-time) ease-out;
+  }
+  .tutor-bootstrap .card-loading-shapes span {
+    animation: works-skeleton 1.6s ease-in-out infinite;
+  }
+  @keyframes works-skeleton { 50% { opacity: .48; } }
+  @keyframes works-feedback-in { from { opacity: .3; } }
+  @keyframes works-dialog-in { from { opacity: .35; scale: .985; } }
+}
+@media screen and (max-width: 999px) and (prefers-reduced-motion: no-preference) {
+  .todo-page dialog#detail:modal {
+    animation: works-dialog-in var(--works-dialog-time) var(--works-ease-out);
+  }
+}
+@media screen and (prefers-reduced-motion: reduce) {
+  .memo-page #toast { transition: none !important; }
+  .material-preview-loading .bx-spin { animation: none !important; }
+}
+@media print {
+  .memo-page #toast, .record-save-toasts, .todo-page #notice { display: none !important; }
+}

@@ -19,12 +19,21 @@ html body dialog:modal {
 /* Legacy page-ID rules style this same surface; the shared token wins. */
 html body dialog:modal::backdrop {
   background: var(--works-dialog-backdrop) !important;
-  backdrop-filter: none !important;
+  -webkit-backdrop-filter: var(--works-dialog-filter, none) !important;
+  backdrop-filter: var(--works-dialog-filter, none) !important;
+}
+
+@media screen {
+  html body dialog:modal::backdrop { --works-dialog-filter: blur(3px); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html body dialog:modal::backdrop { --works-dialog-filter: none; }
 }
 
 /* The desktop ToDo detail is a side panel, not a dimmed full-width sheet. */
 @media (min-width: 1000px) {
   html body .todo-page dialog#detail:modal::backdrop {
+    --works-dialog-filter: none;
     background: transparent !important;
   }
 }
