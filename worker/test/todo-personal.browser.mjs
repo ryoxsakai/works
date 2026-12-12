@@ -809,6 +809,8 @@ async function verifyPlanner(page,db,origin,nav,rowMenu) {
   await page.locator("#add-child").click();
   await page.locator("#quick-title").fill("合成サブタスク");
   await page.locator("#quick-title").press("Enter");
+  await expect(page.locator("#quick-title")).toHaveValue("");
+  await expect(page.locator("#capture-added")).toBeVisible();
   await closeCapture(page);
   await expect(page.locator("#tasks .task-name").filter({hasText:"合成サブタスク"})).toBeVisible();
   assert.equal((await db()).tasks.at(-1).plan.parent,parent.id);
