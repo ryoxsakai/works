@@ -435,3 +435,47 @@ html body .works-header #auth.works-account.has-photo::before { flex: 0 0 32px; 
 html.works-service-host, .works-service-host body { height: 100%; overflow: hidden; margin: 0; padding: 0; }
 .works-service-frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #f4f5f7; }
 .works-service-frame[aria-hidden="true"] { opacity: 0; pointer-events: none; }
+
+/* Keep navigation feedback independent of the service's own save notices. */
+.works-switch-status {
+  position: fixed;
+  z-index: 10;
+  inset: calc(12px + env(safe-area-inset-top)) auto auto 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  width: max-content;
+  max-width: 85vw;
+  padding: 8px 14px;
+  border-radius: 20px;
+  background: #242739;
+  color: white;
+  font: 500 14px/1.5 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #181a2326;
+}
+.works-switch-status:empty { display: none; }
+.works-switch-status::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 9px;
+  border: 2px solid #ffffff59;
+  border-top-color: white;
+  border-radius: 50%;
+  vertical-align: -2px;
+}
+@media screen {
+  .works-service-bar a[aria-current] { background: #edf0fc; }
+  .works-service-bar a:active { background: #dfe5fa; }
+  .works-navigation nav a:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .works-service-bar a, .works-navigation nav a {
+    transition: background-color .14s ease-out, color .14s ease-out;
+  }
+  .works-service-bar .works-app-icon { transition: transform .12s ease-out; }
+  .works-service-bar a:active .works-app-icon { transform: scale(.93); }
+  .works-switch-status::before { animation: works-switch-spin .8s linear infinite; }
+  @keyframes works-switch-spin { to { transform: rotate(1turn); } }
+}
+@media print { .works-switch-status { display: none; } }
