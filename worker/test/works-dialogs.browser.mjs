@@ -10,6 +10,7 @@ const pages = [
   ['/admission/', '#admission-filter-modal'],
   ['/todo/', '#capture-sheet'],
   ['/memo/', '#memo-modal'],
+  ['/print/', '#sheet-text-dialog'],
 ];
 const browser = await chromium.launch(process.env.BROWSER_EXECUTABLE
   ? { executablePath: process.env.BROWSER_EXECUTABLE }
@@ -56,20 +57,22 @@ try {
       assert.equal(result.open, 'hidden');
       assert.equal(result.backdrop, 'rgba(16, 18, 24, 0.36)', `${path} shared backdrop`);
       assert.equal(result.overscroll, 'contain');
-      assert.equal(result.blur, path === '/memo/' ? 'blur(3px)' : 'none');
+      assert.equal(result.blur, 'blur(3px)', `${path} shared modal blur`);
       await page.keyboard.press('Escape');
       assert.equal(await d.evaluate(el => el.open), false, `${path} closes with Escape`);
       assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), result.before);
       if (path === '/todo/') {
-        const opacity = await page.locator('#detail').evaluate(el => {
+        const detail = await page.locator('#detail').evaluate(el => {
           el.showModal();
-          return getComputedStyle(el, '::backdrop').backgroundColor;
+          const backdrop = getComputedStyle(el, '::backdrop');
+          return { color: backdrop.backgroundColor, blur: backdrop.backdropFilter };
         });
-        assert.equal(opacity, width >= 1000 ? 'rgba(0, 0, 0, 0)' : result.backdrop);
+        assert.equal(detail.blur, width >= 1000 ? 'none' : result.blur);
+        assert.equal(detail.color, width >= 1000 ? 'rgba(0, 0, 0, 0)' : result.backdrop);
       }
     }
   }
-  console.log('Works dialog baseline: 5 services × 4 viewports, native open/Escape, overlay and scroll isolation pass');
+  console.log('Works dialog baseline: 6 services × 4 viewports, native open/Escape, overlay and scroll isolation pass');
 } finally {
   await browser.close();
 }
