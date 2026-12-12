@@ -157,10 +157,10 @@ async function assertLightOnly(page) {
   });
   await swipeBar(bottom,-75);
   await page.waitForURL(base+'/print/');
-  assert.equal(await page.evaluate(() => window.qaTransition[0].translate),'22px 0');
+  assert.equal(await page.evaluate(() => window.qaTransition[0].translate),'12px 0');
   await swipeBar(bottom,75);
   await page.waitForURL(base+'/memo/');
-  assert.equal(await page.evaluate(() => window.qaTransition[0].translate),'-22px 0');
+  assert.equal(await page.evaluate(() => window.qaTransition[0].translate),'-12px 0');
   await page.goBack();
   await visibleView.locator('.works-service-bar [aria-current][href="/print/"]').waitFor();
   await page.goto(base+'/');
