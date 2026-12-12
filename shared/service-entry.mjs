@@ -83,7 +83,26 @@ function startHost() {
   document.body.removeAttribute('class');
   document.body.replaceChildren();
   let visible, pending, timer;
-  let activeAddress;
+  let activeAddress, feedbackTimer, transition;
+  const status = document.createElement('div');
+  status.className = 'works-switch-status';
+  status.setAttribute('role', 'status');
+  document.body.append(status);
+
+  function clearWait() {
+    clearTimeout(timer);
+    clearTimeout(feedbackTimer);
+    status.textContent = '';
+  }
+
+  function finishTransition() {
+    if (!transition) return;
+    const {fade, previous} = transition;
+    transition = null;
+    fade.cancel();
+    park(previous);
+  }
+
   const sessions = new Map();
   const ready = new WeakSet();
   const priority = ['/tutor/', ...[...destinations].filter(path => path !== '/tutor/')];
@@ -157,7 +176,7 @@ function startHost() {
   function visit(url, push, step = 0) {
     const path = canonical(url);
     if (pending?.path === path) return;
-    clearTimeout(timer);
+    clearWait();
     if (pending) park(pending.frame);
     pending = null;
     if (visible && path === activeAddress) {
@@ -169,11 +188,20 @@ function startHost() {
     delete frame.dataset.preloading;
     pending = {frame, path, push, step};
     if (ready.has(frame)) reveal(frame);
-    else timer = setTimeout(() => reveal(frame), 20000);
+    else {
+      // Avoid flashing an indicator on fast switches and cached visits.
+      feedbackTimer = setTimeout(() => {
+        const links = visible?.contentDocument?.querySelectorAll('.works-service-bar a') || [];
+        const label = [...links].find(link => link.pathname === url.pathname)?.getAttribute('aria-label');
+        status.textContent = (label || '画面') + 'を読み込み中…';
+      }, 250);
+      timer = setTimeout(() => reveal(frame), 20000);
+    }
   }
   function reveal(frame) {
     if (frame !== pending?.frame) return;
-    clearTimeout(timer);
+    clearWait();
+    finishTransition();
     const {path, push, step} = pending;
     pending = null;
     const old = visible;
@@ -189,9 +217,13 @@ function startHost() {
     if (old) {
       old.inert = true;
       old.style.zIndex = '1';
-      if (motion()) {
-        const fade = frame.animate([{opacity:0, translate:`${step * 22}px 0`},{opacity:1, translate:"0 0"}], {duration:210,easing:'ease-out'});
-        fade.finished.then(() => park(old), () => park(old));
+      if (motion() && frame.animate) {
+        const fade = frame.animate([{opacity:0, translate:`${Math.sign(step) * 12}px 0`},{opacity:1, translate:"0 0"}], {duration:180,easing:'ease-out'});
+        transition = {fade, previous:old};
+        const done = () => {
+          if (transition?.fade === fade) finishTransition();
+        };
+        fade.finished.then(done, done);
       } else park(old);
       frame.focus({preventScroll:true});
     }
