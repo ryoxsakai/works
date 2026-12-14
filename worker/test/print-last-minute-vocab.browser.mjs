@@ -132,12 +132,14 @@ try {
     assert.ok(rows.every(row=>row.every(([label,left],i)=>label===`(${"abcd"[i]})` && Math.abs(left-rows[0][i][1])<=0.5)));
     assert.deepEqual(await book.locator("option").evaluateAll(options => options.map(option => option.value)),
       ["target-head", "target-derived", "target-finish", "teppeki", "last-minute-vocab"]);
+    await expect(book.locator('option[value="target-finish"]')).toHaveText("英単語Target 1900 完成テスト");
+    await expect(book.locator('option[value="teppeki"]')).toHaveText("鉄壁 確認テスト");
     await book.selectOption("target-finish");
     await expect(form.locator("[data-fixed-choices] input")).toHaveCount(20);
     await form.getByRole("checkbox",{name:"第20回",exact:true}).check();
     await form.getByRole("checkbox",{name:"第1回",exact:true}).uncheck();
     await expect(sheets).toHaveCount(2);
-    await expect(sheets.locator(".sheet-title h1")).toHaveText(["英単語Target 1900 仕上げテスト","英単語Target 1900 仕上げテスト 解答"]);
+    await expect(sheets.locator(".sheet-title h1")).toHaveText(["英単語Target 1900 完成テスト","英単語Target 1900 完成テスト 解答"]);
     await expect(sheets.locator(".sheet-title p")).toHaveText(["第20回", "第20回"]);
     await expect(sheets.first().locator(".w2-word-number")).toHaveCount(0);
     await expect(sheets.nth(1).locator(".w2-word-number")).toHaveText(Array.from({length:20}, (_, i) => "No."+(i+301)));
