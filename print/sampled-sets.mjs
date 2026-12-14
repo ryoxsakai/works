@@ -36,6 +36,23 @@ export function buildSampledSets(pool, { groups, groupOf, split, label, count, o
   });
 }
 
+// Callers pass units in book order. Only shorten unambiguous chapter selections.
+export function grammarUnitLabel(units) {
+  const names = units.map(unit => unit.name);
+  if (names.length < 2) return names.join("");
+  const ranges = [];
+  for (const name of names) {
+    const chapter = Number(/^第\s*(\d+)\s*章/.exec(name.trim().normalize("NFKC"))?.[1]);
+    const last = ranges.at(-1);
+    if (!Number.isSafeInteger(chapter) || chapter < 1 || (last && chapter <= last.end)) {
+      return names.join("・");
+    }
+    if (last && chapter === last.end + 1) last.end = chapter;
+    else ranges.push({ start: chapter, end: chapter });
+  }
+  return ranges.map(({ start, end }) => start === end ? `${start}章` : `${start}〜${end}章`).join("・");
+}
+
 // D1 returns no more than 5,000 rows or 100 unit IDs per request. Keep groups
 // intact, and surface oversized individual units instead of sampling a clipped pool.
 export function grammarUnitBatches(units) {
