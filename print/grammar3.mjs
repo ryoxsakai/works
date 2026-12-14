@@ -47,7 +47,7 @@ function english(row, isAnswer) {
   let i = 0;
   for (const [j, token] of row.en.split(/\{\{([A-Za-z])\}\}/).entries()) {
     if (j % 2 === 0) el.append(token);
-    else el.append(node("span", isAnswer ? "g3-key" : "g3-blank", isAnswer ? keys[i++] : token));
+    else el.append(node("span", isAnswer ? "g3-key" : "g3-blank", isAnswer ? keys[i++] : row.options ? " " : token));
   }
   return el;
 }
