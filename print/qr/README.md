@@ -1,0 +1,30 @@
+# Works テスト印刷QR v1
+
+入口は `/print/?qr=1`。既存の本人認証を必須とし、通常のテスト印刷とは設定を分ける。MacのExam専用 `EXAM1` と互換ではない。
+
+例：`WTEST1:V2:TARGET-HEAD:01:A4P:S:0:N:BW:-`
+
+| フィールド | 内容 |
+| --- | --- |
+| WTEST1 | Works用・仕様1 |
+| MODE | V1 / V2 / G1 / G2 / G3 / R1（単語Ⅰ・Ⅱ、文法Ⅰ・Ⅱ・Ⅲ、長文Ⅰ） |
+| BOOK | Worksの教材ID（英数字・ハイフン）。固定教材のキーは大文字化 |
+| UNIT | V1は `U5` または `R401-500`、G1は単元ID。他は2桁の単元／回 |
+| PAPER | A4P（A4縦）・A3L（A3横）。各モードの対応用紙のみ |
+| SIDES | S（片面）、DL（両面長辺）、DS（両面短辺） |
+| ANSWER | 0（問題のみ）・1（解答あり、別紙） |
+| ANSWERPAPER | 解答紙のA4P／A3L。解答なしはN |
+| COLOR | BW（白黒の固定値） |
+| OPTIONS | V1/G1は `問数-S/R-S/M/X-SEED`（掲載順／ランダム、スペル／意味／対象外、抽出用シード。掲載順でも同じ抜粋を再現するために保持）。R1はタイトル表示T／非表示H。他は `-` |
+
+- 1QRは一単元／一連続範囲、1部。問題・解答は別の印刷ジョブにし、各々が選択された用紙1枚に収まる場合のみ発行。小さすぎる字への自動縮小やページの切り捨ては禁止。
+- 内容を出すには `/print/?qr=1#job=<URLエンコード済みQR>` を開く。問題だけは `&part=Q`、解答だけは `&part=A` をフラグメントの末尾に加える。用紙ごとの出力は必ず分ける。プレビューでは形や対象の照合・改ページを検証し、問題・解答のページ数を `body[data-works-qr-ready="true"]` のデータ属性に出す。認証・解決・紙面照合に失敗する場合は送信不可。QRに秘密・生徒名・本文は含めない。読み取った文字列をURLやコマンドとしてそのまま実行しない。未知／対象外のモードや日程は推測せず拒否。
+- QRは印刷条件で、古い版を固定保存するものではない。ランダム出題は同じ問題プールと同じシードなら同じ抽出になる。
+- ブラウザー画面は自動印刷を行わない。Mac側は別途、白黒・片面両面・1部の既定と2ジョブ分離を強制した上で、紙なし検証後に実機で確認する。
+- QRライブラリは [qrcode-generator 2.0.4](https://www.npmjs.com/package/qrcode-generator/v/2.0.4) の未改変版。Copyright (c) 2009 Kazuhiko Arase (MIT)。
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

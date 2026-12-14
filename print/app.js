@@ -1,3 +1,5 @@
+import { decodeWorksPrintQR, encodeWorksPrintQR, paperLabels, previewLink, sideLabels } from "./qr/codec.mjs?v=1";
+import { worksQRImage } from "./qr/qrcode-view.mjs?v=1";
 import { GRAMMAR3_BOOKS, GRAMMAR3_FOLDER, GRAMMAR3_LIMIT, GRAMMAR3_TOTAL, validateGrammar3, grammar3Body } from "./grammar3.mjs?v=4";
 import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES } from "./reading1.mjs?v=7";
 import { buildSampledSets, grammarUnitBatches, grammarUnitLabel } from "./sampled-sets.mjs?v=2";
@@ -17,7 +19,13 @@ import {
 } from "../shared/auth.js?v=15";
 
 const API_BASE = "/api";
-const STATE_KEY = "works_print_state";
+const url = new URL(location.href);
+const qrMode = url.searchParams.get("qr") === "1";
+const qrFragment = qrMode ? new URLSearchParams(url.hash.slice(1)) : new URLSearchParams();
+const qrImport = qrFragment.has("job");
+const requestedJob = qrImport ? decodeWorksPrintQR(qrFragment.get("job")) : null;
+const requestedPart = qrImport ? qrFragment.get("part") : null;
+const STATE_KEY = qrMode ? "works_print_qr_state_v1" : "works_print_state";
 const SHEET_TEXT_KEY = "works_print_sheet_text";
 const ROWS_PER_COLUMN = 25;
 const WORD_MAX = 100;
@@ -68,6 +76,7 @@ const state = loadState();
 function loadState() {
   const defaults = {
     mode: "word1",
+    qrAnswerPaper: "same",
     word1: { seed: newSeed(), book: "", scopes: {}, scope: "range", sections: null, from: "", to: "", count: 50, setLayout: "combined", direction: "spell", order: "seq", withAnswer: true },
     word2: { book: "target-head", selections: {}, withAnswer: true, scopePaper: "A4", scopeBold: true },
     grammar1: { seed: newSeed(), book: "", units: null, count: 20, setLayout: "combined", order: "seq", paper: "A4", withAnswer: true },
@@ -75,13 +84,15 @@ function loadState() {
     grammar3: { series: "rapid", selections: {}, withAnswer: true },
     reading1: { series: "high-cloze", selections: {}, paper: "A4", withAnswer: true, showTitle: true },
   };
+  if (qrMode) for (const key of ["word1","word2","grammar1","grammar2","grammar3","reading1"]) defaults[key].withAnswer=false;
   try {
-    const saved = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
+    const saved = qrImport ? null : JSON.parse(localStorage.getItem(STATE_KEY) || "null");
     if (!saved) return defaults;
     const word1 = { ...defaults.word1, seed: saved.seed ?? defaults.word1.seed, ...saved.word1 };
     delete word1.target; // 旧バージョンで保存された派生語の選択は引き継がない。
     return {
       ...defaults,
+      qrAnswerPaper: ["same","A4","A3"].includes(saved.qrAnswerPaper) ? saved.qrAnswerPaper : "same",
       mode: saved.mode ?? defaults.mode,
       word1,
       word2: { ...defaults.word2, ...saved.word2 },
@@ -96,6 +107,7 @@ function loadState() {
 }
 
 function saveState() {
+  if (qrImport) return;
   try {
     localStorage.setItem(STATE_KEY, JSON.stringify(state));
   } catch {
@@ -171,6 +183,7 @@ const activeSheetTexts = new Map();
 let sheetTextEdit = null;
 
 function getSheetText(identity, title) {
+  if (qrMode) return null; // Never transfer a saved student name or custom title into a QR job.
   const key = JSON.stringify(identity);
   const scopeKey = JSON.stringify(identity.slice(0, 2));
   let entries;
@@ -387,6 +400,7 @@ function mountSheet(sheet) {
   sheet.append(h("footer", "sheet-footer", "担当：酒井"));
   const frame = h("div", "sheet-frame");
   frame.append(sheet);
+  if (qrMode) frame.dataset.qrPart=sheet.querySelector(".answer-badge")?"A":"Q";
   els.preview.append(frame);
   return frame;
 }
@@ -507,6 +521,11 @@ async function initWordForm() {
     s.to = "";
     s.sections = null;
   }
+  if (qrMode && s.sections === null) {
+    const first = wordBooks.find(b => String(b.id) === String(s.book));
+    s.sections = wordSections(first).slice(0,1);
+    if (s.sections.length) s.scope = "sections";
+  }
   applyWordScope(wordBooks.find((b) => String(b.id) === String(s.book)));
 }
 
@@ -548,7 +567,7 @@ function applyWordScope(book, { reset = false } = {}) {
   if (s.scope !== "sections" || sections.length === 0) s.scope = "range";
   s.sections = Array.isArray(s.sections)
     ? sections.filter((no) => s.sections.includes(no))
-    : sections;
+    : sections.slice(0, qrMode ? 1 : sections.length);
   els.wordForm.querySelector(".section-checklist").innerHTML = sections.map((no) => {
     const unit = book.units?.find(unit => unit.section_no === no);
     const from = unit?.first_no ?? Math.max(book.min_no, (no - 1) * 100 + 1);
@@ -862,7 +881,7 @@ function renderUnitChecklist() {
   const units = book ? book.units : [];
   const valid = new Set(units.map((u) => String(u.id)));
   // null is the initial selection; [] is the user explicitly clearing all units.
-  s.units = Array.isArray(s.units) ? s.units.map(String).filter((id) => valid.has(id)) : units.map((u) => String(u.id));
+  s.units = Array.isArray(s.units) ? s.units.map(String).filter((id) => valid.has(id)) : units.map((u) => String(u.id)).slice(0, qrMode ? 1 : units.length);
   list.innerHTML = units
     .map(
       (u) => `<label><input type="checkbox" name="units" value="${u.id}" ${s.units.includes(String(u.id)) ? "checked" : ""} />
@@ -916,19 +935,22 @@ async function renderGrammar(isCurrent) {
     );
   }
   if (s.withAnswer) for (const { questions, label, sheetText } of setsWithText) {
+    const answerPaper=paperForAnswer("grammar1",paper);
+    const answerOrientation=answerPaper==="A3"?"landscape":"portrait";
+    const answerLayout={paper:answerPaper,orientation:answerOrientation};
     const answerItems = questions.map((q, i) => buildGrammarAnswerItem(q, i + 1));
     const answerHeader = { title: book.name, sheetText, subtitle: `${label}　${questions.length}題`, total: questions.length, isAnswer: true };
-    let answers = paginate(answerItems, answerHeader, layout);
+    let answers = paginate(answerItems, answerHeader, answerLayout);
     // 通常は標準間隔。20問以下で少しはみ出すときだけ余白を詰める。
     // それでも1枚に入らない長い解説は、読みやすい標準間隔で改ページする。
-    if (orientation === "portrait" && answerItems.length <= 20 && answers.length === 2
+    if (answerOrientation === "portrait" && answerItems.length <= 20 && answers.length === 2
       && answers[1].querySelector(".sheet-body").childElementCount <= 2) {
       const remove = (pages) => pages.forEach((sheet) => sheet.parentElement.remove());
       remove(answers);
-      answers = paginate(answerItems, answerHeader, { ...layout, compactAnswers: true });
+      answers = paginate(answerItems, answerHeader, { ...answerLayout, compactAnswers: true });
       if (answers.length > 1) {
         remove(answers);
-        answers = paginate(answerItems, answerHeader, layout);
+        answers = paginate(answerItems, answerHeader, answerLayout);
       }
     }
   }
@@ -1220,7 +1242,10 @@ async function renderGrammar2(isCurrent) {
   setPageOrientation(orientation, paper);
   els.preview.replaceChildren();
   for (const isAnswer of withAnswer ? [false, true] : [false]) {
-    for (const { bundle, layout } of sets) paginateFixed(bundle, layout, isAnswer);
+    for (const { bundle, layout } of sets) {
+      const size=isAnswer ? paperForAnswer("grammar2",paper) : paper;
+      paginateFixed(bundle,{...layout,paper:size,orientation:size==="A3"?"landscape":"portrait"},isAnswer);
+    }
   }
   fitSheetText();
   fitPreview();
@@ -1333,7 +1358,10 @@ async function renderReading(isCurrent) {
   setPageOrientation(orientation, paper);
   els.preview.replaceChildren();
   for (const isAnswer of withAnswer ? [false, true] : [false]) {
-    for (const id of ids) paginateReading(packet.rounds[Number(id) - 1], { series, paper, orientation, showTitle }, isAnswer);
+    const size=isAnswer ? paperForAnswer("reading1",paper) : paper;
+    for (const id of ids) paginateReading(packet.rounds[Number(id) - 1], {
+      series,paper:size,orientation:size==="A3"?"landscape":"portrait",showTitle
+    },isAnswer);
   }
   fitSheetText();
   fitPreview();
@@ -1546,10 +1574,185 @@ async function renderWord2(isCurrent) {
   els.editSheetText.disabled = false;
 }
 
+// QR mode uses exactly the existing Works renderers and keeps ordinary print settings separate.
+const qrUI = Object.fromEntries(["controls","heading","note","sides","show","state","matrix",
+  "answer-paper","answer-paper-field","open-preview","open-answer","dialog","dialog-info"].map(id=>[id,document.getElementById(id==="controls"?"qr-controls":id==="dialog"?"works-qr-dialog":`qr-${id}`)]));
+let readyQr = null;
+const paperModes=new Set(["grammar1","grammar2","reading1"]);
+function paperForAnswer(mode, questionPaper) {
+  if (!qrMode || !paperModes.has(mode)) return questionPaper;
+  return ["A4","A3"].includes(state.qrAnswerPaper) ? state.qrAnswerPaper : questionPaper;
+}
+function updateQrPaperField() {
+  if (!qrMode) return;
+  qrUI["answer-paper-field"].hidden=!paperModes.has(state.mode) || !state[state.mode]?.withAnswer;
+  qrUI["answer-paper"].value=state.qrAnswerPaper;
+}
+function selectOnlyChecked(el) {
+  if (!qrMode || !el.checked || !["sections","units","fixedSelections"].includes(el.name)) return;
+  for (const input of el.form.elements) if (input !== el && input.name === el.name) input.checked=false;
+}
+function clearQr() {
+  if (!qrMode) return;
+  readyQr=null;
+  qrUI.show.disabled=true;
+  if (qrUI.dialog.open) qrUI.dialog.close();
+  document.body.dataset.worksQrReady="false";
+  delete document.body.dataset.worksQrJob;
+  delete document.body.dataset.worksQrProblemPages;
+  delete document.body.dataset.worksQrAnswerPages;
+  delete document.body.dataset.worksQrPart;
+}
+function getQrConfig() {
+  const mode=state.mode, s=state[mode];
+  if (!s) return null;
+  const set=s.selections?.[s.series ?? s.book];
+  let unit;
+  if (mode==="word1") {
+    if (s.scope==="sections") unit=s.sections?.length===1 ? "U"+s.sections[0] : null;
+    else unit="R"+Number(s.from)+"-"+Number(s.to);
+  } else if (mode==="grammar1") unit=s.units?.length===1 ? String(s.units[0]) : null;
+  else {
+    const choices=mode==="word2" ? word2ChoiceMap(s.book) :
+      mode==="grammar2" ? fixedGrammarChoices(s.series) :
+      mode==="grammar3" ? currentGrammar3Choices : READING_ROUNDS;
+    const picked=Array.isArray(set) ? set.filter(k=>choices.has(k)) : [...choices.keys()].slice(0,1);
+    unit=picked.length===1 ? picked[0] : null;
+  }
+  if (!unit || (mode==="word2" && showingWord2Scope)) return null;
+  const frames=[...els.preview.querySelectorAll(":scope > .sheet-frame > .sheet")];
+  const problems=frames.filter(f=>!f.querySelector(".answer-badge"));
+  const answers=frames.filter(f=>f.querySelector(".answer-badge"));
+  if (!problems.length || Boolean(answers.length)!==Boolean(s.withAnswer)) return null;
+  const sizeOf = sheets => sheets.every(f=>f.classList.contains("sheet-a3") && f.classList.contains("sheet-landscape")) ? "A3L" :
+    sheets.every(f=>!f.classList.contains("sheet-a3") && f.classList.contains("sheet-portrait")) ? "A4P" : null;
+  const qrPaper=sizeOf(problems),answerPaper=answers.length ? sizeOf(answers) : null;
+  if (!qrPaper || (answers.length && !answerPaper)) return null;
+  return {mode,book:s.series ?? s.book,unit,paper:qrPaper,answerPaper,sides:qrUI.sides.value,
+    withAnswer:s.withAnswer,count:Number(s.count),order:s.order,direction:s.direction,
+    seed:s.seed,showTitle:s.showTitle,problems:problems.length,answers:answers.length};
+}
+function syncQr() {
+  if (!qrMode) return;
+  clearQr();
+  updateQrPaperField();
+  if (qrImport && !requestedJob) {
+    qrUI.state.textContent="テスト印刷QRの形式が正しくありません。";
+    return;
+  }
+  if (state.mode==="word1" && Number(state.word1.count)>50) {
+    qrUI.state.textContent="単語ⅠのQRはA4縦・50問までです。";
+    return;
+  }
+  const config=getQrConfig();
+  if (!config) {
+    qrUI.state.textContent="QRを表示するには、印刷できる単元・範囲を1つ選んでください。";
+    return;
+  }
+  const payload=encodeWorksPrintQR(config);
+  if (!payload || (qrImport && payload!==requestedJob.raw)) {
+    qrUI.state.textContent="指定の教材または用紙設定を確認できません。";
+    return;
+  }
+  const cap=config.sides==="S" ? 1 : 2;
+  if (Math.max(config.problems,config.answers)>cap) {
+    qrUI.state.textContent=`問題 ${config.problems}ページ・解答 ${config.answers}ページ。1枚に収まりません。両面・A3、または問題数を減らしてお試しください。`;
+    return;
+  }
+  const paperText = config.withAnswer ? `問題 ${paperLabels[config.paper]} ／ 解答 ${paperLabels[config.answerPaper]}（別紙）` : `問題のみ ${paperLabels[config.paper]}`;
+  const details=`${paperText} ／ ${sideLabels[config.sides]} ／ 白黒`;
+  if (qrImport && (requestedPart==="Q" || requestedPart==="A")) {
+    const actualPaper=requestedPart==="Q" ? config.paper : config.answerPaper;
+    if (!actualPaper) return;
+    setPageOrientation(actualPaper==="A3L"?"landscape":"portrait",actualPaper.slice(0,2));
+    document.body.dataset.worksQrPart=requestedPart;
+  }
+  document.body.dataset.worksQrReady="true";
+  document.body.dataset.worksQrJob=payload;
+  document.body.dataset.worksQrProblemPages=String(config.problems);
+  document.body.dataset.worksQrAnswerPages=String(config.answers);
+  readyQr={payload,details,title:els.preview.querySelector(".sheet-title h1")?.textContent ?? ""};
+  qrUI.state.textContent=details;
+  qrUI.show.disabled=qrImport;
+}
+function adoptQrJob(job) {
+  if (!job) return false;
+  const {mode,book,unit}=job, s=state[mode];
+  if (mode==="word1") {
+    const b=wordBooks.find(b=>String(b.id)===book);
+    if (!b) return false;
+    if (unit.startsWith("U")) {
+      const section=Number(unit.slice(1));
+      if (!wordSections(b).includes(section)) return false;
+      Object.assign(s,{scope:"sections",sections:[section]});
+    } else {
+      const [from,to]=unit.slice(1).split("-").map(Number);
+      if (from<b.min_no||to>b.max_no) return false;
+      Object.assign(s,{scope:"range",from,to,sections:[]});
+    }
+    Object.assign(s,{book,count:job.count,order:job.order,seed:job.seed,direction:job.direction,withAnswer:job.withAnswer,setLayout:"combined"});
+    applyWordScope(b);
+  } else if (mode==="grammar1") {
+    const b=grammarBooks.find(b=>String(b.id)===book);
+    if (!b?.units.some(u=>String(u.id)===unit)) return false;
+    Object.assign(s,{book,units:[unit],count:job.count,order:job.order,seed:job.seed,withAnswer:job.withAnswer,paper:job.paper.slice(0,2),setLayout:"combined"});
+    writeForm(els.grammarForm,s);renderUnitChecklist();
+  } else {
+    const choices=mode==="word2" ? word2ChoiceMap(book) :
+      mode==="grammar2" && FIXED_GRAMMAR_SERIES.has(book) ? fixedGrammarChoices(book) :
+      mode==="grammar3" && GRAMMAR3_BOOKS.has(book) ? new Map([[unit,true]]) :
+      mode==="reading1" && READING_SERIES.has(book) ? READING_ROUNDS : new Map();
+    if (!choices.has(unit)) return false;
+    Object.assign(s,{[mode==="word2"?"book":"series"]:book,selections:{[book]:[unit]},paper:job.paper.slice(0,2),withAnswer:job.withAnswer});
+    if (mode==="reading1") s.showTitle=job.showTitle;
+    if (mode==="word2") initWord2Form();
+    if (mode==="grammar2") initGrammar2Form();
+    if (mode==="grammar3") initGrammar3Form();
+    if (mode==="reading1") initReadingForm();
+  }
+  qrUI.sides.value=job.sides;
+  state.qrAnswerPaper=job.answerPaper ? job.answerPaper.slice(0,2) : "same";
+  state.mode=mode;
+  return true;
+}
+if (qrMode) {
+  window.addEventListener("hashchange",()=>location.reload());
+  document.body.classList.add("works-qr-page");
+  if (qrImport) document.body.classList.add("works-qr-import");
+  document.title="テスト印刷QR | Works";
+  document.querySelector("#print-page-title").textContent="テスト印刷QR";
+  document.querySelector("#works-qr-link").hidden=true;
+  qrUI.controls.hidden=false;
+  if (qrImport) qrUI.note.textContent="QR指定の印刷プレビューです。プリンターには送信しません。";
+  qrUI.sides.addEventListener("change",syncQr);
+  qrUI["answer-paper"].addEventListener("change",()=>{
+    state.qrAnswerPaper=qrUI["answer-paper"].value;
+    saveState();
+    scheduleRender();
+  });
+  qrUI.show.addEventListener("click",async()=>{
+    const job=readyQr;
+    if (!job||qrUI.dialog.open) return;
+    try {
+      const svg=await worksQRImage(job.payload);
+      if (readyQr!==job) return;
+      qrUI["dialog-info"].textContent=[job.title,job.details].filter(Boolean).join("　");
+      qrUI.matrix.replaceChildren(svg);
+      qrUI["open-preview"].href=previewLink(job.payload,"Q");
+      const decoded=decodeWorksPrintQR(job.payload);
+      qrUI["open-answer"].hidden=!decoded.withAnswer;
+      qrUI["open-answer"].href=decoded.withAnswer?previewLink(job.payload,"A"):previewLink(job.payload,"Q");
+      qrUI.dialog.showModal();
+    } catch (err) {qrUI.state.textContent=err.message;}
+  });
+  qrUI.dialog.addEventListener("close",()=>qrUI.matrix.replaceChildren());
+}
+
 const initErrors = { word1: null, grammar1: null };
 let renderToken = 0;
 async function render() {
   const token = ++renderToken;
+  clearQr();
   resetWordRange();
   activeSheetTexts.clear();
   els.printBtn.disabled = true;
@@ -1570,11 +1773,14 @@ async function render() {
       showError(err);
       renderEmpty("プレビューを作成できませんでした。");
     }
+  } finally {
+    if (isCurrent()) syncQr();
   }
 }
 
 let renderTimer = null;
 function scheduleRender() {
+  clearQr();
   clearTimeout(renderTimer);
   ++renderToken;
   resetWordRange();
@@ -1600,6 +1806,7 @@ els.modeTabs.forEach((btn) => {
 });
 
 els.wordForm.addEventListener("input", (e) => {
+  selectOnlyChecked(e.target);
   const s = state.word1;
   if (e.target.name === "book") {
     saveWordScope();
@@ -1628,6 +1835,7 @@ els.wordForm.querySelector("[data-sections-toggle]").addEventListener("click", (
 });
 
 els.grammarForm.addEventListener("input", (e) => {
+  selectOnlyChecked(e.target);
   const s = state.grammar1;
   if (e.target.name === "book") {
     s.book = e.target.value;
@@ -1658,6 +1866,7 @@ for (const [form, settings, key, refresh] of [
   [els.readingForm, state.reading1, "series", refreshReadingChecklist],
 ]) {
   form.addEventListener("input", (event) => {
+    selectOnlyChecked(event.target);
     readForm(form, settings);
     if (event.target.name === key) refresh();
     if (event.target.name === "fixedSelections") saveFixedChecklist(form, settings, settings[key]);
@@ -1715,6 +1924,7 @@ els.signInBtn.addEventListener("click", () => {
   els.authError.textContent = "";
   try {
     try { localStorage.setItem("works_pending_destination", "/print/"); } catch {}
+    if (qrMode) try { sessionStorage.setItem("works_print_qr_after_login_v1",requestedJob ? requestedJob.raw+"|"+(requestedPart??"") : ""); } catch {}
     signIn("/tutor/");
   } catch (err) {
     els.authError.textContent = err.message;
@@ -1758,10 +1968,15 @@ watchAuth({
     initGrammar2Form();
     initReadingForm();
     initGrammar3Form();
-    await setMode(["word2", "grammar1", "grammar2", "grammar3", "reading1"].includes(state.mode) ? state.mode : "word1");
+    if (qrImport && ((!requestedJob || (requestedPart!==null && !["Q","A"].includes(requestedPart)) || (requestedPart==="A" && !requestedJob?.withAnswer)) || !adoptQrJob(requestedJob))) {
+      clearQr();
+      renderEmpty("QRに対応する教材・単元を確認できませんでした。");
+      qrUI.state.textContent="元のページでQRを作り直してください。";
+    } else await setMode(["word2", "grammar1", "grammar2", "grammar3", "reading1"].includes(state.mode) ? state.mode : "word1");
     document.body.dataset.serviceReady = "true";
   },
   onSignedOut: (message) => {
+    clearQr();
     resetWordRange();
     apiCache.clear();
     if (els.sheetTextDialog.open) els.sheetTextDialog.close();
