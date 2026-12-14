@@ -1,4 +1,4 @@
-import { GRAMMAR3_BOOKS, GRAMMAR3_FOLDER, GRAMMAR3_LIMIT, GRAMMAR3_TOTAL, validateGrammar3, grammar3Body } from "./grammar3.mjs?v=2";
+import { GRAMMAR3_BOOKS, GRAMMAR3_FOLDER, GRAMMAR3_LIMIT, GRAMMAR3_TOTAL, validateGrammar3, grammar3Body } from "./grammar3.mjs?v=3";
 import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES } from "./reading1.mjs?v=7";
 import { buildSampledSets, grammarUnitBatches, grammarUnitLabel } from "./sampled-sets.mjs?v=2";
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
