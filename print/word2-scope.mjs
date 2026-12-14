@@ -1,6 +1,6 @@
 export const WORD2_SCOPE_BOOK = "last-minute-vocab";
 export const WORD2_SCOPE_FOLDER = "テスト印刷・医学部直前語彙";
-export const WORD2_SCOPE_FILE = "medical-vocab-scope-v2.json";
+export const WORD2_SCOPE_FILE = "medical-vocab-scope-v3.json";
 export const WORD2_SCOPE_MAX_BYTES = 150000;
 export const WORD2_SCOPE_GROUPS = Object.freeze([
   ["idioms", "イディオム"], ["polysemy", "多義語"], ["medical", "医系表現"],
@@ -75,7 +75,7 @@ export function mountWord2Scope(groups, {columns, boldTested = true, createPage}
       headword.append(box, word);
       row.append(headword, element("span", "w2-scope-meanings", formatWord2ScopeMeanings(id, meanings)));
       const put = () => {
-        const heading = needsHeading ? element("h2", "w2-scope-group", label) : null;
+        const heading = needsHeading ? element("h2", "w2-scope-group", `${label} ${entries.length}`) : null;
         if (heading) column.append(heading);
         column.append(row);
         // Real unscaled column height is identical in preview and print.

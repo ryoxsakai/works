@@ -79,13 +79,13 @@ test("one boxed heading per category, including a first row moved to the next co
     }});
     assert.ok(pages > 1);
     assert.deepEqual(all.flatMap(x => x.children.filter(y => y.tag === "h2")).map(x => x.textContent),
-      groups.map(g => g.label));
+      groups.map(g => `${g.label} ${g.entries.length}`));
     for (const column of all) {
       assert.ok(column.children.length <= column.clientHeight);
       for (const [i, item] of column.children.entries()) {
         if (item.tag === "h2") {
           const row = column.children[i + 1];
-          assert.equal(row.children[0].children[1].textContent, item.textContent + "0");
+          assert.equal(row.children[0].children[1].textContent, item.textContent.replace(/ \d+$/u, "") + "0");
         }
       }
     }
