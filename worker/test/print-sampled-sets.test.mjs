@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildSampledSets, grammarUnitBatches, pickQuestions } from "../../print/sampled-sets.mjs";
+import { buildSampledSets, grammarUnitBatches, grammarUnitLabel, pickQuestions } from "../../print/sampled-sets.mjs";
+
+test("combined grammar subtitles compress adjacent chapter numbers only", () => {
+  const label = (...names) => grammarUnitLabel(names.map(name => ({ name })));
+  assert.equal(label("第17章 A", "第23章 B"), "17章・23章");
+  assert.equal(label("第12章 A", "第13章 B", "第14章 C", "第15章 D"), "12〜15章");
+  assert.equal(label("第１章", "第2章", "第4章", "第10章", "第11章"), "1〜2章・4章・10〜11章");
+  assert.equal(label("第17章 A"), "第17章 A");
+  assert.equal(label("第1章 A", "補足"), "第1章 A・補足");
+  assert.equal(label("第1章 A", "第1章 B"), "第1章 A・第1章 B");
+});
 
 const pool = [
   ...Array.from({ length: 100 }, (_, i) => ({ no: i + 1, section: 1 })),

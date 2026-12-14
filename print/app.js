@@ -1,5 +1,5 @@
 import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES } from "./reading1.mjs?v=7";
-import { buildSampledSets, grammarUnitBatches } from "./sampled-sets.mjs?v=1";
+import { buildSampledSets, grammarUnitBatches, grammarUnitLabel } from "./sampled-sets.mjs?v=2";
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
@@ -886,7 +886,7 @@ async function renderGrammar(isCurrent) {
   const split = s.setLayout === "split";
   const sets = buildSampledSets(pool, {
     groups: units.map(u => ({ id: u.id, label: u.name })), groupOf: row => row.unit_id, split,
-    label: units.map(u => u.name).join("・"), count: n, order: s.order, seed: s.seed,
+    label: grammarUnitLabel(units), count: n, order: s.order, seed: s.seed,
   });
   const summary = els.grammarForm.querySelector(".form-summary");
   const nonempty = split
