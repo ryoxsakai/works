@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {validateWord2Scope, word2ScopeLayout} from "../../print/word2-scope.mjs";
+import {validateWord2Scope, word2ScopeLayout, formatWord2ScopeMeanings} from "../../print/word2-scope.mjs";
 
 function packet() {
   return {schema:1, groups:["idioms","polysemy","medical"].map(id =>
@@ -30,6 +30,13 @@ test("scope rejects missing, reordered, duplicate and malformed input", () => {
     const input=packet(); mutate(input);
     assert.throws(()=>validateWord2Scope(input), /教材データ/);
   }
+});
+
+test("only polysemy meanings have ordered circled numbers", () => {
+  assert.equal(formatWord2ScopeMeanings("polysemy", ["口座", "説明・報告"]), "①\u00a0口座 ／ ②\u00a0説明・報告");
+  assert.equal(formatWord2ScopeMeanings("idioms", ["意味一", "意味二"]), "意味一 ／ 意味二");
+  assert.equal(formatWord2ScopeMeanings("medical", ["症状"]), "症状");
+  assert.match(formatWord2ScopeMeanings("polysemy", Array(24).fill("意味")), /⑳\s意味 ／ ㉑\s意味.*㉔\s意味$/u);
 });
 
 test("scope uses A4 portrait two columns or A3 landscape four columns", () => {
