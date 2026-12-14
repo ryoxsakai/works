@@ -142,8 +142,9 @@ try {
       ? page.frameLocator('iframe:not([inert])') : page;
     const print=service.getByRole('button',{name:'印刷',exact:true});
     await service.getByRole('button',{name:'長文Ⅰ',exact:true}).click();
-    assert.ok(await service.locator('.print-mode-tabs .page-tab-btn').evaluateAll(tabs=>
-      tabs.length===5 && tabs.every(tab=>tab.offsetTop===tabs[0].offsetTop)));
+    const modeTabs=service.locator('.print-mode-tabs .page-tab-btn');
+    await expect(modeTabs).toHaveText(['単語Ⅰ','単語Ⅱ','文法Ⅰ','文法Ⅱ','文法Ⅲ','長文Ⅰ']);
+    assert.ok(await modeTabs.evaluateAll(tabs=>tabs.every(tab=>tab.offsetTop===tabs[0].offsetTop)));
     const form=service.locator('[data-mode-panel="reading1"]');
     const visibleTitles=service.locator('#preview .reading-title');
     const questionSheets=service.locator('#preview .sheet-reading[data-reading-answer="false"]');
