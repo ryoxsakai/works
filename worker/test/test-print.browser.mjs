@@ -558,11 +558,16 @@ try {
       await expect(frames.locator('.sheet-edit-title')).toHaveText(Array(4).fill('鉄壁 確認テスト'));
       await expect(frames.locator('.sf-name > b')).toHaveText(['','']);
       await expect(frames.locator('.sheet-compact-name')).toHaveCount(0);
-      const checkboxMetrics=await page.locator('.print-answer-toggle').evaluateAll(es=>es.map(e=>{
+      const printToggles=page.locator('.print-answer-toggle');
+      await expect(printToggles.filter({has:page.locator('input[name="withAnswer"]')})).toHaveCount(6);
+      await expect(printToggles.filter({has:page.locator('input[name="showTitle"]')})).toHaveCount(1);
+      await expect(printToggles.filter({has:page.locator('input[name="scopeBold"]')})).toHaveCount(1);
+      await expect(page.locator('[data-mode-panel="grammar3"] input[name="withAnswer"]')).toHaveCount(1);
+      const checkboxMetrics=await printToggles.evaluateAll(es=>es.map(e=>{
         const label=getComputedStyle(e), box=getComputedStyle(e.querySelector('input'));
         return [label.gap,label.margin,label.minHeight,label.fontSize,box.inlineSize,box.blockSize,box.margin];
       }));
-      assert.equal(checkboxMetrics.length,6);
+      assert.equal(checkboxMetrics.length,8);
       assert.ok(checkboxMetrics.every(x=>JSON.stringify(x)===JSON.stringify(checkboxMetrics[0])));
       await page.reload();
       await expect(frames.locator('.sheet-edit-title')).toHaveText(Array(4).fill('鉄壁 確認テスト'));
