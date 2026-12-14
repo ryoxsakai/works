@@ -970,9 +970,10 @@
 .w2-scope-column:last-child { padding-inline-end: 0; }
 .w2-scope-column + .w2-scope-column { border-inline-start: .25mm solid #444; }
 .w2-scope-group {
-  margin: 2mm 0 1.25mm;
-  padding-block-end: .7mm;
-  border-block-end: .38mm solid #222;
+  margin: 3mm 0 1.7mm;
+  padding: 1.55mm 2.1mm;
+  border: .35mm solid #222;
+  border-radius: 0;
   font-size: 11.5pt;
   font-weight: 800;
   line-height: 1.2;

@@ -53,7 +53,7 @@ export function formatWord2ScopeMeanings(group, meanings) {
 // Rows are atomic and measured at actual paper width. Do not depend on the
 // browser's varying multi-column print fragmentation or split a word's senses.
 export function mountWord2Scope(groups, {columns, boldTested = true, createPage}) {
-  let page, column, lastLabel;
+  let page, column;
   let columnIndex = columns;
   let pages = 0;
   const nextColumn = () => {
@@ -62,10 +62,10 @@ export function mountWord2Scope(groups, {columns, boldTested = true, createPage}
       columnIndex = 0;
     }
     column = page.children[columnIndex++];
-    lastLabel = null;
   };
   nextColumn();
   for (const {id, label, entries} of groups) {
+    let needsHeading = true;
     for (const {term, meanings, tested} of entries) {
       const row = element("p", "w2-scope-row");
       const headword = element("span", "w2-scope-headword");
@@ -75,8 +75,7 @@ export function mountWord2Scope(groups, {columns, boldTested = true, createPage}
       headword.append(box, word);
       row.append(headword, element("span", "w2-scope-meanings", formatWord2ScopeMeanings(id, meanings)));
       const put = () => {
-        const heading = lastLabel === label ? null :
-          element("h2", "w2-scope-group", label);
+        const heading = needsHeading ? element("h2", "w2-scope-group", label) : null;
         if (heading) column.append(heading);
         column.append(row);
         // Real unscaled column height is identical in preview and print.
@@ -91,7 +90,7 @@ export function mountWord2Scope(groups, {columns, boldTested = true, createPage}
         if (column.scrollHeight > column.clientHeight)
           throw new Error("用紙に収まらない語彙項目があります。");
       }
-      lastLabel = label;
+      needsHeading = false;
     }
   }
   return pages;
