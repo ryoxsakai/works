@@ -1,15 +1,21 @@
-.sheet-grammar3 .g3-content { color:#111; font-size:10.5pt; line-height:1.40; }
-.sheet-grammar3 .g3-content h2 { font-size:10.3pt; margin:0 0 2.3mm; }
-.sheet-grammar3 .g3-items { padding-inline-start:6mm; margin:0 0 4mm; }
-.sheet-grammar3 .g3-items li { padding:0 0 0 1mm; margin:0 0 2.4mm; break-inside:avoid; }
+.sheet-grammar3.sheet-portrait { --sheet-side-padding:15mm; padding-block:14mm 15mm; }
+.sheet-grammar3 .g3-content { color:#111; font-size:10.5pt; line-height:1.42; min-height:100%; box-sizing:border-box; display:flex; flex-direction:column; }
+.sheet-grammar3 .g3-content h2 { font-size:10.3pt; margin:0 0 2.8mm; }
+.sheet-grammar3 .g3-items { flex:1 0 auto; display:flex; flex-direction:column; justify-content:space-between; gap:2mm; padding-inline-start:6mm; margin:0 0 5.5mm; }
+.sheet-grammar3 .g3-items li { padding:0 0 0 1mm; break-inside:avoid; }
 .sheet-grammar3 .g3-ja,.sheet-grammar3 .g3-en,.sheet-grammar3 .g3-order { margin:0; overflow-wrap:break-word; }
-.sheet-grammar3 .g3-en,.sheet-grammar3 .g3-order { font-family:"Libre Baskerville",Georgia,serif; }
-.sheet-grammar3 .g3-blank { display:inline-block; min-width:20mm; border:0; border-bottom:.28mm solid #333; padding:0 1mm; margin-inline:.55mm; line-height:1; white-space:nowrap; }
+.sheet-grammar3 .g3-en { margin-top:.55mm; }
+.sheet-grammar3 .g3-en,.sheet-grammar3 .g3-order,.sheet-grammar3 .g3-order-write { font-family:"Libre Baskerville",Georgia,serif; }
+.sheet-grammar3 .g3-blank { display:inline-block; white-space:nowrap; }
+.sheet-grammar3 .g3-blank-entry { display:inline-block; width:var(--g3-blank-width, 19.5mm); padding-inline-start:1.4mm; }
 .sheet-grammar3 .g3-key { font-weight:bold; text-decoration:underline; }
-.sheet-grammar3 .g3-rule { height:8mm; border-bottom:.28mm solid #333; }
-.sheet-grammar3.g3-dense .g3-items li { margin-block-end:1.1mm; }
-.sheet-grammar3.g3-dense .g3-content { line-height:1.26; }
-
+.sheet-grammar3 .g3-order-write { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 1.3mm; padding-top:1.8mm; }
+.sheet-grammar3 .g3-order-rule { flex:1 0 54mm; height:7mm; border-bottom:.28mm solid #333; }
+.sheet-grammar3 .g3-order-suffix { flex:0 1 auto; max-width:100%; }
+.sheet-grammar3 .g3-answer-content { padding-bottom:5mm; }
+.sheet-grammar3.g3-dense .g3-items { gap:1.2mm; margin-block-end:3.6mm; }
+.sheet-grammar3.g3-dense .g3-content { line-height:1.31; }
+.sheet-grammar3.g3-dense .g3-en { margin-top:.25mm; }
 .sheet-grammar3 .g3-options { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 3mm; font-size:9pt; }
 .sheet-grammar3 .g3-options span { white-space:nowrap; }
 .sheet-grammar3 .g3-source { font-size:7pt; color:#444; margin-inline-start:1.3mm; }

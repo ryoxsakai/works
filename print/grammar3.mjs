@@ -3,7 +3,7 @@ export const GRAMMAR3_BOOKS = new Map([
   ["rapid", ["超特急英文法", "grammar3-review-v1.json"]],
   ["units", ["単元別演習", "grammar3-units-v1.json"]],
   ["1000", ["英文法・語法1000", "grammar3-1000-v1.json"]],
-  ["medical1000", ["医学部の英文法・語法1000", "grammar3-medical1000-v1.json"]],
+  ["medical1000", ["医学部の英文法・語法1000", "grammar3-medical1000-v2.json"]],
 ]);
 export const GRAMMAR3_TOTAL = 50;
 export const GRAMMAR3_LIMIT = 200000;
@@ -25,7 +25,9 @@ export function validateGrammar3(packet) {
       if (row.source != null && (typeof row.source !== "string" || row.source.length > 40)) invalid();
       const blanks = [...row.en.matchAll(/\{\{([A-Za-z])\}\}/g)];
       const keys = row.key.split(",").map(x => x.trim());
-      if (!blanks.length || blanks.length !== keys.length ||
+      if ((row.blankSpaces != null && (!Array.isArray(row.blankSpaces) || row.blankSpaces.length !== blanks.length ||
+          row.blankSpaces.some(n => !Number.isInteger(n) || n < 4 || n > 36))) ||
+          !blanks.length || blanks.length !== keys.length ||
           blanks.some((b, i) => b[1].toLowerCase() !== keys[i][0]?.toLowerCase()) ||
           /[{}]/.test(row.en.replace(/\{\{[A-Za-z]\}\}/g, ""))) invalid();
     }
@@ -47,7 +49,17 @@ function english(row, isAnswer) {
   let i = 0;
   for (const [j, token] of row.en.split(/\{\{([A-Za-z])\}\}/).entries()) {
     if (j % 2 === 0) el.append(token);
-    else el.append(node("span", isAnswer ? "g3-key" : "g3-blank", isAnswer ? keys[i++] : row.options ? " " : token));
+    else {
+      if (isAnswer) el.append(node("span", "g3-key", keys[i]));
+      else {
+        const blank = node("span", "g3-blank");
+        const entry = node("span", "g3-blank-entry", row.options ? "\u00a0" : token);
+        entry.style.setProperty("--g3-blank-width", `${Math.max(18, Math.min(41, 8 + (row.blankSpaces?.[i] ?? 10) * 1.15))}mm`);
+        blank.append("(", entry, ")");
+        el.append(blank);
+      }
+      i++;
+    }
   }
   return el;
 }
@@ -55,6 +67,7 @@ function english(row, isAnswer) {
 export function grammar3Body(unit, isAnswer) {
   const section = node("div", "g3-content");
   const hasOptions = unit.items.some(row => row.options);
+  if (isAnswer) section.classList.add("g3-answer-content");
   section.append(node("h2", null, isAnswer ? "1　語句挿入（各4点、計40点）" : hasOptions ? "1　空所に入る語句を選び、空所に書きなさい。（各4点）" : "1　日本語に合うように、最初の文字を手がかりに空所に英語を書きなさい。（各4点）"));
   const list = node("ol", "g3-items");
   for (const row of unit.items) {
@@ -77,6 +90,16 @@ export function grammar3Body(unit, isAnswer) {
   const order = node("p", "g3-order", isAnswer ? unit.orderKey : unit.order);
   order.lang = "en";
   section.append(order);
-  if (!isAnswer) section.append(node("div", "g3-rule"), node("div", "g3-rule"));
+  if (!isAnswer) {
+    const [_, prefix, suffix] = unit.order.match(/^([^[]*)\[[^\]]+\](.*)$/);
+    const line = node("div", "g3-order-write");
+    line.lang = "en";
+    if (prefix.trim()) line.append(node("span", null, prefix.trim()));
+    const ruled = node("span", "g3-order-rule");
+    ruled.setAttribute("aria-hidden", "true");
+    line.append(ruled);
+    if (suffix.trim()) line.append(node("span", "g3-order-suffix", suffix.trim()));
+    section.append(line);
+  }
   return section;
 }
