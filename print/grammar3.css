@@ -1,0 +1,11 @@
+.sheet-grammar3 .g3-content { color:#111; font-size:10.5pt; line-height:1.40; }
+.sheet-grammar3 .g3-content h2 { font-size:10.3pt; margin:0 0 2.3mm; }
+.sheet-grammar3 .g3-items { padding-inline-start:6mm; margin:0 0 4mm; }
+.sheet-grammar3 .g3-items li { padding:0 0 0 1mm; margin:0 0 2.4mm; break-inside:avoid; }
+.sheet-grammar3 .g3-ja,.sheet-grammar3 .g3-en,.sheet-grammar3 .g3-order { margin:0; overflow-wrap:break-word; }
+.sheet-grammar3 .g3-en,.sheet-grammar3 .g3-order { font-family:"Libre Baskerville",Georgia,serif; }
+.sheet-grammar3 .g3-blank { display:inline-block; min-width:20mm; border:0; border-bottom:.28mm solid #333; padding:0 1mm; margin-inline:.55mm; line-height:1; white-space:nowrap; }
+.sheet-grammar3 .g3-key { font-weight:bold; text-decoration:underline; }
+.sheet-grammar3 .g3-rule { height:8mm; border-bottom:.28mm solid #333; }
+.sheet-grammar3.g3-dense .g3-items li { margin-block-end:1.1mm; }
+.sheet-grammar3.g3-dense .g3-content { line-height:1.26; }

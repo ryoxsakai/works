@@ -1,3 +1,4 @@
+import { GRAMMAR3_BOOKS, GRAMMAR3_FOLDER, GRAMMAR3_LIMIT, GRAMMAR3_TOTAL, validateGrammar3, grammar3Body } from "./grammar3.mjs?v=1";
 import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES } from "./reading1.mjs?v=7";
 import { buildSampledSets, grammarUnitBatches, grammarUnitLabel } from "./sampled-sets.mjs?v=2";
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
@@ -48,6 +49,7 @@ const els = {
   word2Form: document.querySelector('[data-mode-panel="word2"]'),
   grammarForm: document.querySelector('[data-mode-panel="grammar1"]'),
   grammar2Form: document.querySelector('[data-mode-panel="grammar2"]'),
+  grammar3Form: document.querySelector('[data-mode-panel="grammar3"]'),
   readingForm: document.querySelector('[data-mode-panel="reading1"]'),
   preview: document.querySelector("#preview"),
   previewMeta: document.querySelector("#preview-meta"),
@@ -70,6 +72,7 @@ function loadState() {
     word2: { book: "target-head", selections: {}, withAnswer: true, scopePaper: "A4", scopeBold: true },
     grammar1: { seed: newSeed(), book: "", units: null, count: 20, setLayout: "combined", order: "seq", paper: "A4", withAnswer: true },
     grammar2: { series: DEFAULT_GRAMMAR_SERIES, selections: {}, paper: "A4", withAnswer: true },
+    grammar3: { series: "rapid", selections: {}, withAnswer: true },
     reading1: { series: "high-cloze", selections: {}, paper: "A4", withAnswer: true, showTitle: true },
   };
   try {
@@ -84,6 +87,7 @@ function loadState() {
       word2: { ...defaults.word2, ...saved.word2 },
       grammar1: { ...defaults.grammar1, seed: saved.seed ?? defaults.grammar1.seed, ...saved.grammar1 },
       grammar2: { ...defaults.grammar2, ...saved.grammar2 },
+      grammar3: { ...defaults.grammar3, ...saved.grammar3 },
       reading1: { ...defaults.reading1, ...saved.reading1 },
     };
   } catch {
@@ -1339,6 +1343,70 @@ async function renderReading(isCurrent) {
   els.editSheetText.disabled = false;
 }
 
+// 文法Ⅲ: A4固定・教材は認証済みの教材管理から取得する。
+let currentGrammar3Choices = new Map();
+let currentGrammar3Series = null;
+
+function initGrammar3Form() {
+  const s = state.grammar3;
+  if (!GRAMMAR3_BOOKS.has(s.series)) s.series = "rapid";
+  els.grammar3Form.elements.series.replaceChildren(...[...GRAMMAR3_BOOKS].map(([id,[title]]) => new Option(title,id)));
+  writeForm(els.grammar3Form, s);
+}
+
+function refreshGrammar3Checklist() {
+  currentGrammar3Choices = new Map();
+  currentGrammar3Series = null;
+  renderFixedChecklist(els.grammar3Form, state.grammar3, state.grammar3.series, currentGrammar3Choices);
+}
+
+async function renderGrammar3(isCurrent) {
+  const s = state.grammar3;
+  const {series, withAnswer} = s;
+  const [title, name] = GRAMMAR3_BOOKS.get(series);
+  renderEmpty("教材を読み込んでいます…");
+  const endpoint = "/material-library";
+  const folders = await apiGet(endpoint + "/folders", {cache:false});
+  if (!isCurrent()) return;
+  const exact = folders.filter(f => f.parent_id == null && f.name === GRAMMAR3_FOLDER);
+  if (exact.length > 1) throw new Error("文法Ⅲの教材フォルダが重複しています。");
+  if (!exact.length) return renderEmpty("この教材は準備中です。");
+  const files = await apiGet(endpoint + "/files?folder_id=" + encodeURIComponent(exact[0].id), {cache:false});
+  if (!isCurrent()) return;
+  const matches = files.filter(f => f.name === name);
+  if (!matches.length) return renderEmpty("この教材は準備中です。");
+  if (matches.length > 1 || !(matches[0].size > 0 && matches[0].size <= GRAMMAR3_LIMIT))
+     throw new Error("文法Ⅲの教材ファイルを特定できません。");
+  const units = validateGrammar3(await apiGet(endpoint + "/files/" + encodeURIComponent(matches[0].id) + "/download", {cache:false}));
+  await document.fonts?.ready;
+  if (!isCurrent()) return;
+  currentGrammar3Choices = new Map(units.map(unit => [unit.id, unit.title]));
+  currentGrammar3Series = series;
+  renderFixedChecklist(els.grammar3Form, s, series, currentGrammar3Choices);
+  const picked = new Set(selectedFixedIds(s, series, currentGrammar3Choices));
+  if (!picked.size) return renderEmpty("印刷する単元を1つ以上選んでください。");
+  setPageOrientation("portrait", "A4");
+  els.preview.replaceChildren();
+  for (const isAnswer of withAnswer ? [false,true] : [false]) {
+    for (const unit of units.filter(unit => picked.has(unit.id))) {
+      const {sheet,body} = makeSheet("portrait", "A4");
+      sheet.classList.add("sheet-grammar3");
+      sheet.dataset.grammar3Unit = unit.id;
+      sheet.dataset.grammar3Answer = String(isAnswer);
+      body.append(grammar3Body(unit,isAnswer));
+      const sheetText = getSheetText(["grammar3",series,unit.id],title);
+      sheet.append(sheetHeader({title,subtitle:`Review Test　${unit.title}`,total:GRAMMAR3_TOTAL,isAnswer,sheetText}),body);
+      mountSheet(sheet);
+      if (body.scrollHeight > body.clientHeight + 1) sheet.classList.add("g3-dense");
+      if (body.scrollHeight > body.clientHeight + 1) throw new Error(`${unit.title}がA4に収まりません。`);
+    }
+  }
+  fitPreview();
+  els.previewMeta.textContent = `A4縦・${picked.size}単元（1単元50点・${withAnswer ? "問題＋解答" : "問題のみ"}）`;
+  els.printBtn.disabled = false;
+  els.editSheetText.disabled = false;
+}
+
 // --- フォームと状態の同期 ---
 
 function writeForm(form, s) {
@@ -1495,6 +1563,7 @@ async function render() {
     else if (state.mode === "word2") await renderWord2(isCurrent);
     else if (state.mode === "grammar1") await renderGrammar(isCurrent);
     else if (state.mode === "grammar2") await renderGrammar2(isCurrent);
+    else if (state.mode === "grammar3") await renderGrammar3(isCurrent);
     else if (state.mode === "reading1") await renderReading(isCurrent);
   } catch (err) {
     if (token === renderToken) {
@@ -1585,6 +1654,7 @@ els.grammarForm.querySelector("[data-units-toggle]").addEventListener("click", (
 for (const [form, settings, key, refresh] of [
   [els.word2Form, state.word2, "book", initWord2Form],
   [els.grammar2Form, state.grammar2, "series", refreshFixedTestPicker],
+  [els.grammar3Form, state.grammar3, "series", refreshGrammar3Checklist],
   [els.readingForm, state.reading1, "series", refreshReadingChecklist],
 ]) {
   form.addEventListener("input", (event) => {
@@ -1595,6 +1665,7 @@ for (const [form, settings, key, refresh] of [
     scheduleRender();
   });
   form.querySelector("[data-fixed-toggle]").addEventListener("click", () => {
+    if (form === els.grammar3Form && currentGrammar3Series !== settings.series) return;
     const boxes = [...form.querySelectorAll('input[name="fixedSelections"]')];
     const checked = !boxes.every(box => box.checked);
     boxes.forEach(box => { box.checked = checked; });
@@ -1686,7 +1757,8 @@ watchAuth({
       FIXED_GRAMMAR_SERIES.set(MEDICAL_GRAMMAR_1000_KEY, [MEDICAL_GRAMMAR_1000_TITLE]);
     initGrammar2Form();
     initReadingForm();
-    await setMode(["word2", "grammar1", "grammar2", "reading1"].includes(state.mode) ? state.mode : "word1");
+    initGrammar3Form();
+    await setMode(["word2", "grammar1", "grammar2", "grammar3", "reading1"].includes(state.mode) ? state.mode : "word1");
     document.body.dataset.serviceReady = "true";
   },
   onSignedOut: (message) => {
@@ -1709,3 +1781,4 @@ watchAuth({
         : "");
   },
 });
+
