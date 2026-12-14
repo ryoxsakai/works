@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {validateWord2Scope, word2ScopeLayout} from "../../print/word2-scope.mjs";
+
+function packet() {
+  return {schema:1, groups:["idioms","polysemy","medical"].map(id =>
+    ({id, entries:[
+      {term:"Reviewed example", meanings:["語義一", "語義二"], tested:true},
+      {term:"Another example", meanings:["語義三"], tested:false},
+    ]}))};
+}
+
+test("scope is grouped and all senses and tested markers are preserved", () => {
+  const data=packet();
+  const result=validateWord2Scope(data);
+  assert.deepEqual(result.map(g=>g.label),["イディオム","多義語","医系表現"]);
+  assert.deepEqual(result.map(g=>g.entries),data.groups.map(g=>g.entries));
+});
+
+test("scope rejects missing, reordered, duplicate and malformed input", () => {
+  for (const mutate of [
+    p=>p.groups.pop(),
+    p=>p.groups.reverse(),
+    p=>p.groups[0].entries.push({term:"  reviewed example  ", meanings:["意味"], tested:false}),
+    p=>p.groups[1].entries[0].tested="true",
+    p=>p.groups[2].entries[0].meanings=[],
+    p=>p.groups[1].entries[0].meanings=["invalid\u0001text"],
+    p=>p.groups[1].entries[0].meanings=["a".repeat(221)],
+  ]) {
+    const input=packet(); mutate(input);
+    assert.throws(()=>validateWord2Scope(input), /教材データ/);
+  }
+});
+
+test("scope uses A4 portrait two columns or A3 landscape four columns", () => {
+  assert.deepEqual(word2ScopeLayout("A4"),{paper:"A4",orientation:"portrait",columns:2});
+  assert.deepEqual(word2ScopeLayout("A3"),{paper:"A3",orientation:"landscape",columns:4});
+  assert.deepEqual(word2ScopeLayout(undefined),word2ScopeLayout("A4"));
+});

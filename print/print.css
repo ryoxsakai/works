@@ -956,3 +956,38 @@
 @media print {
   #word-range-dialog { display: none !important; }
 }
+
+/* Word II study scope: the same measured column breaks and rules on paper. */
+[data-mode-panel="word2"] [hidden] { display: none !important; }
+.w2-scope-columns {
+  display: grid;
+  grid-template-columns: repeat(var(--scope-cols), minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: 0;
+}
+.w2-scope-column { min-width: 0; min-height: 0; padding-inline: 3mm; overflow: hidden; }
+.w2-scope-column:first-child { padding-inline-start: 0; }
+.w2-scope-column:last-child { padding-inline-end: 0; }
+.w2-scope-column + .w2-scope-column { border-inline-start: .25mm solid #444; }
+.w2-scope-group {
+  margin: 2mm 0 1.25mm;
+  padding-block-end: .6mm;
+  border-block-end: .25mm solid #555;
+  font-size: 10pt;
+  line-height: 1.25;
+}
+.w2-scope-group:first-child { margin-block-start: 0; }
+.w2-scope-row {
+  display: grid;
+  grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
+  gap: 1.5mm;
+  margin: 0;
+  padding: .52mm 0;
+  border-block-end: .15mm solid #bbb;
+  line-height: 1.32;
+  font-size: 8.9pt;
+  overflow-wrap: anywhere;
+}
+.w2-scope-term { font-weight: 400; }
+strong.w2-scope-term { font-weight: 800; }
+.w2-scope-meanings { min-width: 0; }

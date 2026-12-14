@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&amp;display=swap" />
   <link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-9396673" />
   <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
-  <link rel="stylesheet" href="/print/print.css?v=word1-range-preview-1" />
+  <link rel="stylesheet" href="/print/print.css?v=medical-vocab-scope-1" />
   <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
   <style id="page-size-style">@page { size: A4 portrait; margin: 0; }</style>
   <link rel="stylesheet" href="/shared/works-dialogs.css?v=feedback-1" />
@@ -145,16 +145,21 @@
       <form class="print-form" data-mode-panel="word2" autocomplete="off" hidden>
         <div class="form-grid">
           <label class="field"><span>単語帳</span><select name="book"></select></label>
-          <label class="field"><span>用紙</span><select name="paper" disabled><option>A4</option></select></label>
-          <div class="field field-actions">
+          <label class="field" data-word2-test-paper><span>用紙</span><select name="paper" disabled><option>A4</option></select></label>
+          <label class="field" data-word2-scope-paper hidden><span>用紙</span><select name="scopePaper"><option value="A4">A4縦</option><option value="A3">A3横</option></select></label>
+          <div class="field field-actions" data-word2-test-answers>
             <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答・解説をつける</label>
           </div>
-          <fieldset class="field field-full">
+          <fieldset class="field field-full" data-word2-test-ranges>
             <legend>出題範囲 <button type="button" class="works-heading-action" data-fixed-toggle>すべて選択／解除</button></legend>
             <div class="unit-checklist fixed-test-checklist" data-fixed-choices></div>
           </fieldset>
         </div>
-        <p class="hint form-summary">範囲を1つ以上選ぶと、元の構成と順番のまままとめて印刷できます。</p>
+        <div class="word-range-actions">
+          <p class="hint form-summary" data-word2-test-hint>範囲を1つ以上選ぶと、元の構成と順番のまままとめて印刷できます。</p>
+          <p class="hint form-summary" data-word2-scope-hint hidden>全20回の一覧です。太字はテストに出た語句です。</p>
+          <button type="button" class="works-heading-action" data-word2-scope-toggle aria-controls="preview" hidden>出題範囲</button>
+        </div>
       </form>
 
       <form class="print-form" data-mode-panel="grammar2" autocomplete="off" hidden>
@@ -244,6 +249,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=feedback-1" data-service-app="/print/app.js?v=grammar1-chapter-ranges-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=feedback-1" data-service-app="/print/app.js?v=medical-vocab-scope-1"></script>
 </body>
 </html>

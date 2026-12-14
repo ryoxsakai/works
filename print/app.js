@@ -4,6 +4,7 @@ import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
 import { WORD2_BOOKS, WORD2_QUESTION_COUNT, expandWord2Spacing, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=word2-test-names-1";
+import { WORD2_SCOPE_BOOK, WORD2_SCOPE_FOLDER, WORD2_SCOPE_FILE, WORD2_SCOPE_MAX_BYTES, validateWord2Scope, word2ScopeLayout, mountWord2Scope } from "./word2-scope.mjs?v=1";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
 import { setUserAvatar } from "../shared/avatar.mjs";
 import {
@@ -66,7 +67,7 @@ function loadState() {
   const defaults = {
     mode: "word1",
     word1: { seed: newSeed(), book: "", scopes: {}, scope: "range", sections: null, from: "", to: "", count: 50, setLayout: "combined", direction: "spell", order: "seq", withAnswer: true },
-    word2: { book: "target-head", selections: {}, withAnswer: true },
+    word2: { book: "target-head", selections: {}, withAnswer: true, scopePaper: "A4" },
     grammar1: { seed: newSeed(), book: "", units: null, count: 20, setLayout: "combined", order: "seq", paper: "A4", withAnswer: true },
     grammar2: { series: DEFAULT_GRAMMAR_SERIES, selections: {}, paper: "A4", withAnswer: true },
     reading1: { series: "high-cloze", selections: {}, paper: "A4", withAnswer: true, showTitle: true },
@@ -1362,16 +1363,82 @@ function readForm(form, s) {
   }
 }
 
+let showingWord2Scope = false;
+const word2ScopeToggle = els.word2Form.querySelector("[data-word2-scope-toggle]");
+
+function updateWord2ScopeControls() {
+  const supported = state.word2.book === WORD2_SCOPE_BOOK;
+  if (!supported) showingWord2Scope = false;
+  word2ScopeToggle.hidden = !supported;
+  word2ScopeToggle.textContent = showingWord2Scope ? "テストに戻る" : "出題範囲";
+  for (const key of ["paper", "answers", "ranges", "hint"])
+    els.word2Form.querySelector(`[data-word2-test-${key}]`).hidden = showingWord2Scope;
+  for (const key of ["paper", "hint"])
+    els.word2Form.querySelector(`[data-word2-scope-${key}]`).hidden = !showingWord2Scope;
+}
+
+word2ScopeToggle.addEventListener("click", () => {
+  showingWord2Scope = !showingWord2Scope;
+  updateWord2ScopeControls();
+  void render();
+});
+
+async function loadWord2Scope() {
+  const library = "/material-library";
+  const folders = await apiGet(library + "/folders", {cache:false});
+  const matches = folders.filter(folder => folder.parent_id == null && folder.name === WORD2_SCOPE_FOLDER);
+  if (matches.length !== 1) throw new Error("出題範囲の教材フォルダを特定できません。");
+  const files = await apiGet(library + "/files?folder_id=" + encodeURIComponent(matches[0].id), {cache:false});
+  const found = files.filter(file => file.name === WORD2_SCOPE_FILE);
+  if (found.length !== 1 || !(found[0].size > 0 && found[0].size <= WORD2_SCOPE_MAX_BYTES))
+    throw new Error("出題範囲の教材ファイルがありません。");
+  return validateWord2Scope(await apiGet(library + "/files/" + encodeURIComponent(found[0].id) + "/download", {cache:false}));
+}
+
+async function renderWord2Scope(isCurrent) {
+  renderEmpty("出題範囲を読み込んでいます…");
+  const groups = await loadWord2Scope();
+  await document.fonts?.ready;
+  if (!isCurrent()) return;
+  const {orientation, paper, columns} = word2ScopeLayout(state.word2.scopePaper);
+  setPageOrientation(orientation, paper);
+  els.preview.replaceChildren();
+  const pages = mountWord2Scope(groups, {columns, createPage: number => {
+    const {sheet, body} = makeSheet(orientation, paper);
+    const header = h("header", "sheet-head is-continued");
+    const title = h("div", "sheet-title");
+    const name = h("h1");
+    name.textContent = WORD2_BOOKS[WORD2_SCOPE_BOOK].title;
+    const subtitle = h("p");
+    subtitle.textContent = "出題範囲　太字：全20回のテストで出題された語句";
+    title.append(name, subtitle);
+    header.append(title);
+    body.classList.add("w2-scope-columns");
+    body.style.setProperty("--scope-cols", columns);
+    for (let n = 0; n < columns; n++) body.append(h("div", "w2-scope-column"));
+    sheet.append(header, body);
+    mountSheet(sheet);
+    return body;
+  }});
+  fitPreview();
+  const count = groups.reduce((sum, group) => sum + group.entries.length, 0);
+  els.previewMeta.textContent = `${paper}${orientation === "landscape" ? "横" : "縦"}・${columns}列・${count}項目・${pages}ページ`;
+  els.printBtn.disabled = false;
+}
+
 function initWord2Form() {
   const s = state.word2;
   const form = els.word2Form;
   if (!Object.hasOwn(WORD2_BOOKS, s.book)) s.book = "target-head";
   form.elements.book.replaceChildren(...Object.entries(WORD2_BOOKS).map(([value, { title, edition }]) => new Option([title, edition].filter(Boolean).join(" "), value)));
   renderFixedChecklist(form, s, s.book, word2ChoiceMap(s.book), "range");
+  if (s.scopePaper !== "A3") s.scopePaper = "A4";
   writeForm(form, s);
+  updateWord2ScopeControls();
 }
 
 async function renderWord2(isCurrent) {
+  if (showingWord2Scope) return renderWord2Scope(isCurrent);
   const s = state.word2;
   const { book, withAnswer } = s;
   const choices = word2ChoiceMap(book);
