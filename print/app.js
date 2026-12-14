@@ -3,7 +3,7 @@ import { buildSampledSets, grammarUnitBatches, grammarUnitLabel } from "./sample
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
-import { WORD2_BOOKS, WORD2_QUESTION_COUNT, expandWord2Spacing, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=target1900-order-2";
+import { WORD2_BOOKS, WORD2_QUESTION_COUNT, expandWord2Spacing, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=word2-test-names-1";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
 import { setUserAvatar } from "../shared/avatar.mjs";
 import {

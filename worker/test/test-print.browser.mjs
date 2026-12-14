@@ -486,7 +486,7 @@ try {
       };
       await word2Form.locator('[name="book"]').selectOption('teppeki');
       await chooseRange('10');
-      await expect(frames.first().locator('.sheet-title h1')).toHaveText('鉄壁');
+      await expect(frames.first().locator('.sheet-title h1')).toHaveText('鉄壁 確認テスト');
       await expect(frames.first().locator('.sheet-title p')).toHaveText('#46-50');
       await expect(frames.locator('.word2-sheet .sf-score b')).toHaveText('/ 95');
       await expect(print).toBeEnabled();
@@ -528,7 +528,7 @@ try {
       await page.evaluate(({title,name})=>localStorage.setItem('works_print_sheet_text:teacher@example.invalid',
         JSON.stringify({[JSON.stringify(['word2','teppeki','10'])]:{title,name}})),{title:savedSampleTitle,name:savedSampleName});
       await page.reload();
-      await expect(frames.locator('.sheet-edit-title')).toHaveText(['鉄壁',savedSampleTitle]);
+      await expect(frames.locator('.sheet-edit-title')).toHaveText(['鉄壁 確認テスト',savedSampleTitle]);
       await expect(frames.locator('.sf-name > b')).toHaveText(['',savedSampleName]);
       const editDialog=page.getByRole('dialog',{name:'印刷文字を編集'});
       await frames.nth(0).locator('.sheet-edit-title').dblclick();
@@ -555,7 +555,7 @@ try {
       assert.match(await page.evaluate(()=>window.printedPreview),/氏名：一括記入の生徒/);
       await frames.nth(1).locator('.sheet-edit-title').dblclick();
       await editDialog.getByRole('button',{name:'既定に戻す',exact:true}).click();
-      await expect(frames.locator('.sheet-edit-title')).toHaveText(Array(4).fill('鉄壁'));
+      await expect(frames.locator('.sheet-edit-title')).toHaveText(Array(4).fill('鉄壁 確認テスト'));
       await expect(frames.locator('.sf-name > b')).toHaveText(['','']);
       await expect(frames.locator('.sheet-compact-name')).toHaveCount(0);
       const checkboxMetrics=await page.locator('.print-answer-toggle').evaluateAll(es=>es.map(e=>{
@@ -565,7 +565,7 @@ try {
       assert.equal(checkboxMetrics.length,6);
       assert.ok(checkboxMetrics.every(x=>JSON.stringify(x)===JSON.stringify(checkboxMetrics[0])));
       await page.reload();
-      await expect(frames.locator('.sheet-edit-title')).toHaveText(Array(4).fill('鉄壁'));
+      await expect(frames.locator('.sheet-edit-title')).toHaveText(Array(4).fill('鉄壁 確認テスト'));
       await expect(frames.locator('.sf-name > b')).toHaveText(['','']);
       await expect(frames.locator('.sheet-compact-name')).toHaveCount(0);
       await page.getByRole('button',{name:'単語Ⅰ',exact:true}).click();
