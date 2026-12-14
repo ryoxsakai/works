@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
   <link rel="stylesheet" href="/print/print.css?v=medical-vocab-scope-3" />
   <link rel="stylesheet" href="/print/grammar3.css?v=3" />
+  <link rel="stylesheet" href="/print/qr/qr.css?v=1" />
   <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
   <style id="page-size-style">@page { size: A4 portrait; margin: 0; }</style>
   <link rel="stylesheet" href="/shared/works-dialogs.css?v=feedback-1" />
@@ -22,8 +23,8 @@
 </head>
 <body class="test-print-page">
   <header class="page-header works-header">
-    <h1><a class="works-home" href="/" aria-label="Works ホーム"><span class="page-header-icon" aria-hidden="true">W</span><span>Works</span></a><span class="works-page-title">テスト印刷</span></h1>
-    <div class="works-header-actions"><div class="user-bar" hidden>
+    <h1><a class="works-home" href="/" aria-label="Works ホーム"><span class="page-header-icon" aria-hidden="true">W</span><span>Works</span></a><span id="print-page-title" class="works-page-title">テスト印刷</span></h1>
+    <div class="works-header-actions"><a id="works-qr-link" target="_top" class="works-heading-action" href="/print/?qr=1">印刷QR</a><div class="user-bar" hidden>
       <button id="sign-out" type="button" class="user-icon-btn" aria-label="ログアウト">
         <img id="user-avatar" alt="" hidden />
         <svg id="user-avatar-fallback" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6 18a6 6 0 0 1 12 0"/></svg>
@@ -40,6 +41,20 @@
 
     <section id="signed-in" hidden>
       <p id="action-error" class="error" role="status"></p>
+      <section class="works-qr-controls" id="qr-controls" aria-labelledby="qr-heading" hidden>
+        <header><h2 id="qr-heading" class="works-service-heading-label">テスト印刷QR</h2><a href="/print/">通常の印刷へ</a></header>
+        <p id="qr-note" class="hint">白黒・1部。単元を1つ選んでください。解答を含める場合は別の用紙に出します。</p>
+        <div class="qr-controls-row">
+          <label>片面・両面
+            <select id="qr-sides" aria-label="片面・両面"><option value="S">片面</option><option value="DL">両面・長辺とじ</option><option value="DS">両面・短辺とじ</option></select>
+          </label>
+          <label id="qr-answer-paper-field" hidden>解答・解説の用紙
+            <select id="qr-answer-paper" aria-label="解答・解説の用紙"><option value="same">問題と同じ</option><option value="A4">A4縦</option><option value="A3">A3横</option></select>
+          </label>
+          <button id="qr-show" class="works-heading-action works-heading-action--accent" type="button" disabled>QRを表示</button>
+        </div>
+        <p id="qr-state" role="status"></p>
+      </section>
 
       <div class="page-tabs print-mode-tabs" role="group" aria-label="テストの種類">
         <button type="button" class="page-tab-btn" data-mode="word1" aria-pressed="true">単語Ⅰ</button>
@@ -269,6 +284,16 @@
     </form>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=feedback-1" data-service-app="/print/app.js?v=grammar3-review-4"></script>
+  <dialog id="works-qr-dialog" class="sheet-text-dialog" aria-labelledby="qr-dialog-title" aria-describedby="qr-dialog-info">
+    <div class="qr-dialog-header"><div><h2 id="qr-dialog-title">テスト印刷QR</h2><p id="qr-dialog-info"></p></div>
+      <form method="dialog"><button id="qr-close" type="submit" class="works-heading-action" autofocus>閉じる</button></form>
+    </div>
+    <div id="qr-matrix"></div>
+    <p class="qr-dialog-note">QRは印刷条件だけを渡します。このページからプリンターには送信しません。</p>
+    <a id="qr-open-preview" href="/print/?qr=1" target="_blank" rel="noopener">問題プレビュー</a>
+    <a id="qr-open-answer" href="/print/?qr=1" target="_blank" rel="noopener" hidden>解答・解説プレビュー</a>
+  </dialog>
+
+  <script type="module" src="/shared/service-entry.mjs?v=print-qr-1" data-service-app="/print/app.js?v=print-qr-1"></script>
 </body>
 </html>

@@ -6,6 +6,26 @@ const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 const embedded = window.frameElement?.classList.contains('works-service-frame');
 const app = document.querySelector('script[data-service-app]').dataset.serviceApp;
 const address = new URL(location.href);
+// Reuse the registered Tutor OAuth callback; return to the private QR view
+// once per tab without accepting an arbitrary redirect destination.
+if (address.pathname === '/print/' && !embedded &&
+    !address.searchParams.has('code') && !address.searchParams.has('error')) {
+  try {
+    const pending = sessionStorage.getItem('works_print_qr_after_login_v1');
+    if (pending !== null) {
+      sessionStorage.removeItem('works_print_qr_after_login_v1');
+      if (!address.searchParams.has('qr')) {
+        address.searchParams.set('qr','1');
+        const [job,part] = pending.split('|');
+        if (job && job.length <= 112 && /^WTEST1:[A-Z0-9:-]+$/.test(job)) {
+          address.hash = 'job=' + encodeURIComponent(job) + (['Q','A'].includes(part) ? '&part=' + part : '');
+        }
+        history.replaceState(history.state,'',address);
+      }
+    }
+  } catch {}
+}
+const printQr = address.pathname === '/print/' && address.searchParams.get('qr') === '1';
 const hasSession = () => {
   try { return !!localStorage.getItem('works_session_token'); } catch { return false; }
 };
@@ -15,7 +35,7 @@ const canonical = url => {
   return copy.pathname + copy.search + copy.hash;
 };
 
-if (destinations.has(location.pathname) && !embedded && window === top && mobile && hasSession() &&
+if (!printQr && destinations.has(location.pathname) && !embedded && window === top && mobile && hasSession() &&
     !address.searchParams.has('code') && !address.searchParams.has('error')) {
   startHost();
 } else {
