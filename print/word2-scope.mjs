@@ -18,7 +18,7 @@ export function validateWord2Scope(packet) {
     if (group?.id !== id || !Array.isArray(group.entries) || !group.entries.length ||
         (total += group.entries.length) > 1200) fail();
     const seen = new Set();
-    return {label, entries:group.entries.map(item => {
+    return {id, label, entries:group.entries.map(item => {
       if (!string(item?.term, 110) || typeof item.tested !== "boolean" ||
           !Array.isArray(item.meanings) || !item.meanings.length ||
           item.meanings.length > 24 || item.meanings.some(m => !string(m, 220))) fail();
@@ -42,9 +42,17 @@ function element(tag, className, text) {
   return node;
 }
 
+export function formatWord2ScopeMeanings(group, meanings) {
+  return meanings.map((meaning, index) => {
+    if (group !== "polysemy") return meaning;
+    const ordinal = index < 20 ? 0x2460 + index : 0x3251 + (index - 20);
+    return String.fromCodePoint(ordinal) + "\u00a0" + meaning;
+  }).join(" ／ ");
+}
+
 // Rows are atomic and measured at actual paper width. Do not depend on the
 // browser's varying multi-column print fragmentation or split a word's senses.
-export function mountWord2Scope(groups, {columns, createPage}) {
+export function mountWord2Scope(groups, {columns, boldTested = true, createPage}) {
   let page, column, lastLabel;
   let columnIndex = columns;
   let pages = 0;
@@ -57,15 +65,18 @@ export function mountWord2Scope(groups, {columns, createPage}) {
     lastLabel = null;
   };
   nextColumn();
-  for (const {label, entries} of groups) {
-    let continued = false;
+  for (const {id, label, entries} of groups) {
     for (const {term, meanings, tested} of entries) {
       const row = element("p", "w2-scope-row");
-      const word = element(tested ? "strong" : "span", "w2-scope-term", term);
-      row.append(word, element("span", "w2-scope-meanings", meanings.join(" ／ ")));
+      const headword = element("span", "w2-scope-headword");
+      const box = element("span", "w2-scope-check");
+      box.setAttribute("aria-hidden", "true");
+      const word = element(tested && boldTested ? "strong" : "span", "w2-scope-term", term);
+      headword.append(box, word);
+      row.append(headword, element("span", "w2-scope-meanings", formatWord2ScopeMeanings(id, meanings)));
       const put = () => {
         const heading = lastLabel === label ? null :
-          element("h2", "w2-scope-group", label + (continued ? "（続き）" : ""));
+          element("h2", "w2-scope-group", label);
         if (heading) column.append(heading);
         column.append(row);
         // Real unscaled column height is identical in preview and print.
@@ -81,7 +92,6 @@ export function mountWord2Scope(groups, {columns, createPage}) {
           throw new Error("用紙に収まらない語彙項目があります。");
       }
       lastLabel = label;
-      continued = true;
     }
   }
   return pages;
