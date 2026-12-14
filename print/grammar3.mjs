@@ -20,6 +20,9 @@ export function validateGrammar3(packet) {
     ids.add(unit.id);
     for (const row of unit.items) {
       if (!row || !string(row.ja, 400) || !string(row.en, 500) || !string(row.key, 100)) invalid();
+      if (row.options != null && (!Array.isArray(row.options) || row.options.length < 2 || row.options.length > 6 ||
+          row.options.some(value => !string(value, 100)) || !row.options.includes(row.key))) invalid();
+      if (row.source != null && (typeof row.source !== "string" || row.source.length > 40)) invalid();
       const blanks = [...row.en.matchAll(/\{\{([A-Za-z])\}\}/g)];
       const keys = row.key.split(",").map(x => x.trim());
       if (!blanks.length || blanks.length !== keys.length ||
@@ -51,11 +54,22 @@ function english(row, isAnswer) {
 
 export function grammar3Body(unit, isAnswer) {
   const section = node("div", "g3-content");
-  section.append(node("h2", null, isAnswer ? "1　語句挿入（各4点、計40点）" : "1　日本語に合うように、最初の文字を手がかりに空所に英語を書きなさい。（各4点）"));
+  const hasOptions = unit.items.some(row => row.options);
+  section.append(node("h2", null, isAnswer ? "1　語句挿入（各4点、計40点）" : hasOptions ? "1　空所に入る語句を選び、空所に書きなさい。（各4点）" : "1　日本語に合うように、最初の文字を手がかりに空所に英語を書きなさい。（各4点）"));
   const list = node("ol", "g3-items");
   for (const row of unit.items) {
     const li = node("li");
-    li.append(node("p", "g3-ja", row.ja), english(row, isAnswer));
+    if (!row.options || isAnswer) li.append(node("p", "g3-ja", row.ja));
+    li.append(english(row, isAnswer));
+    if (row.options && !isAnswer) {
+      const opts = node("div", "g3-options");
+      opts.lang = "en";
+      for (const [index, option] of row.options.entries()) {
+        opts.append(node("span", null, `(${String.fromCharCode(97 + index)}) ${option}`));
+      }
+      li.append(opts);
+    }
+    if (row.source) li.lastElementChild.append(node("small", "g3-source", `〈${row.source}〉`));
     list.append(li);
   }
   section.append(list);

@@ -9,3 +9,7 @@
 .sheet-grammar3 .g3-rule { height:8mm; border-bottom:.28mm solid #333; }
 .sheet-grammar3.g3-dense .g3-items li { margin-block-end:1.1mm; }
 .sheet-grammar3.g3-dense .g3-content { line-height:1.26; }
+
+.sheet-grammar3 .g3-options { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 3mm; font-size:9pt; }
+.sheet-grammar3 .g3-options span { white-space:nowrap; }
+.sheet-grammar3 .g3-source { font-size:7pt; color:#444; margin-inline-start:1.3mm; }
