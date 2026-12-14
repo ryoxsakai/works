@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-9396673" />
   <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
   <link rel="stylesheet" href="/print/print.css?v=medical-vocab-scope-3" />
+  <link rel="stylesheet" href="/print/grammar3.css?v=1" />
   <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
   <style id="page-size-style">@page { size: A4 portrait; margin: 0; }</style>
   <link rel="stylesheet" href="/shared/works-dialogs.css?v=feedback-1" />
@@ -45,6 +46,7 @@
         <button type="button" class="page-tab-btn" data-mode="word2" aria-pressed="false">単語Ⅱ</button>
         <button type="button" class="page-tab-btn" data-mode="grammar1" aria-pressed="false">文法Ⅰ</button>
         <button type="button" class="page-tab-btn" data-mode="grammar2" aria-pressed="false">文法Ⅱ</button>
+        <button type="button" class="page-tab-btn" data-mode="grammar3" aria-pressed="false">文法Ⅲ</button>
         <button type="button" class="page-tab-btn" data-mode="reading1" aria-pressed="false">長文Ⅰ</button>
       </div>
 
@@ -189,6 +191,21 @@
         <p id="grammar2-series-hint" class="hint form-summary">テスト・単元を1つ以上選ぶと、元の大問構成と順番のまままとめて印刷できます。</p>
       </form>
 
+      <form class="print-form" data-mode-panel="grammar3" autocomplete="off" hidden>
+        <div class="form-grid">
+          <label class="field field-wide"><span>教材</span><select name="series"></select></label>
+          <div class="field"><span>用紙</span><span>A4縦</span></div>
+          <div class="field field-actions">
+            <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答も印刷</label>
+          </div>
+          <fieldset class="field field-full">
+            <legend>単元 <button type="button" class="works-heading-action" data-fixed-toggle>すべて選択／解除</button></legend>
+            <div class="unit-checklist fixed-test-checklist" data-fixed-choices></div>
+          </fieldset>
+        </div>
+        <p class="hint form-summary">1単元につきA4縦1枚・50点満点。</p>
+      </form>
+
       <form class="print-form" data-mode-panel="reading1" autocomplete="off" hidden>
         <div class="form-grid">
           <label class="field field-wide"><span>教材</span><select name="series"></select></label>
@@ -252,6 +269,7 @@
     </form>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=feedback-1" data-service-app="/print/app.js?v=medical-vocab-scope-4"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=feedback-1" data-service-app="/print/app.js?v=grammar3-review-1"></script>
 </body>
 </html>
+
