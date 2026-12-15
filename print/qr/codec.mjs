@@ -38,21 +38,23 @@ function modeFields(mode, book, unit, paper, option) {
 export function decodeWorksPrintQR(input) {
   if (typeof input !== "string" || input.length > 112) return null;
   // Some keyboard-wedge readers deliver apostrophes instead of colons on Japanese Macs.
-  if (!/^WTEST1[:'’‘]/.test(input)) return null;
+  if (!/^WTEST[12][:'’‘]/.test(input)) return null;
   const raw = input.replace(/['’‘]/g,":");
   if (!/^[A-Z0-9:-]+$/.test(raw)) return null;
   const fields = raw.split(":");
   if (fields.length !== 10) return null;
-  const [,code,book,unit,paper,sides,answers,answerPaper,color,option] = fields;
+  const [version,code,book,unit,paper,sides,answers,answerPaper,color,option] = fields;
+  const answerOnly=version==="WTEST2";
+  if (answerOnly ? (answers!=="2" || paper!==answerPaper) : !/^[01]$/.test(answers)) return null;
   const mode = MODES[code];
-  if (!mode || !["S","DL","DS"].includes(sides) || !/^[01]$/.test(answers) || color !== "BW") return null;
+  if (!mode || !["S","DL","DS"].includes(sides) || color !== "BW") return null;
   const extra = modeFields(mode,book,unit,paper,option);
   if (!extra) return null;
   if (mode === "word1" && paper === "A3L" && (sides !== "S" || (answers === "1" && answerPaper !== "A3L"))) return null;
   if (answers === "0" ? answerPaper !== "N" : (answerPaper !== "A4P" &&
       !(answerPaper === "A3L" && ["word1","grammar1","grammar2","reading1"].includes(mode)))) return null;
   if (mode === "word1" && answers === "1" && paper !== answerPaper) return null;
-  return Object.freeze({raw,mode,book:book.toLowerCase(),unit,paper,sides,withAnswer:answers==="1",answerPaper:answers==="1"?answerPaper:null,color,...extra});
+  return Object.freeze({raw,mode,book:book.toLowerCase(),unit,paper,sides,withAnswer:answers!=="0",answerOnly,answerPaper:answers!=="0"?answerPaper:null,color,...extra});
 }
 
 export function encodeWorksPrintQR(config) {
@@ -68,8 +70,8 @@ export function encodeWorksPrintQR(config) {
   } else if (mode === "reading1") {
     option = showTitle ? "T" : "H";
   }
-  return decodeWorksPrintQR(["WTEST1",MODE_CODES[mode],book,unit,config.paper,config.sides,
-    config.withAnswer ? "1":"0",config.withAnswer ? config.answerPaper : "N","BW",option].join(":"))?.raw ?? null;
+  return decodeWorksPrintQR([config.answerOnly ? "WTEST2":"WTEST1",MODE_CODES[mode],book,unit,config.paper,config.sides,
+    config.answerOnly ? "2" : config.withAnswer ? "1":"0",(config.answerOnly||config.withAnswer) ? config.answerPaper : "N","BW",option].join(":"))?.raw ?? null;
 }
 
 export const sideLabels = Object.freeze({S:"片面",DL:"両面・長辺とじ",DS:"両面・短辺とじ"});
