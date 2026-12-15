@@ -460,6 +460,13 @@ function renderEmpty(message) {
 // --- 単語Ⅰ ---
 
 let wordBooks = [];
+const GRAMMAR_POINTS_BOOK = "文法ポイント集";
+const GRAMMAR_POINTS_LESSONS = new Map([[20, "第20講 イディオム1"], [21, "第21講 イディオム2"]]);
+const isGrammarPointsBook = book => book?.name === GRAMMAR_POINTS_BOOK;
+function wordUnitName(book, number) {
+  return (isGrammarPointsBook(book) && GRAMMAR_POINTS_LESSONS.get(number))
+    || `${book.units?.length ? "Unit" : "Section"} ${formatSection(number)}`;
+}
 
 function wordLayout(n) {
   const cols = Math.max(1, Math.ceil(n / ROWS_PER_COLUMN));
@@ -478,7 +485,7 @@ function buildWordSheet({ book, questions, s, isAnswer, rangeLabel, orientation,
     sheetHeader({
       title: book.name,
       sheetText,
-      subtitle: `${rangeLabel}　${directionLabel}　${questions.length}問`,
+      subtitle: `${rangeLabel}　${isGrammarPointsBook(book) ? "意味を1つ書きなさい" : directionLabel}　${questions.length}問`,
       total: questions.length,
       isAnswer,
     })
@@ -548,7 +555,7 @@ function showWordScope(book) {
     el.hidden = el.dataset.wordScope !== state.word1.scope;
   });
   els.wordForm.querySelector('[value="sections"]').disabled = wordSections(book).length === 0;
-  const label = book?.units?.length ? "Unit" : "セクション";
+  const label = isGrammarPointsBook(book) ? "講" : book?.units?.length ? "Unit" : "セクション";
   els.wordForm.querySelector("[data-section-scope-label]").textContent = `${label}選択`;
   els.wordForm.querySelector("[data-section-legend-label]").textContent = label;
   els.wordForm.querySelector("[data-section-split-label]").textContent = `${label}ごとに1セット`;
@@ -558,10 +565,10 @@ function applyWordScope(book, { reset = false } = {}) {
   const s = state.word1;
   if (reset) {
     const saved = s.scopes?.[s.book];
-    s.scope = saved?.scope ?? s.scope;
+    s.scope = saved?.scope ?? (isGrammarPointsBook(book) ? "sections" : s.scope);
     s.from = saved?.from ?? book?.min_no ?? "";
     s.to = saved?.to ?? book?.max_no ?? "";
-    s.sections = saved?.sections ?? null;
+    s.sections = saved?.sections ?? (isGrammarPointsBook(book) ? wordSections(book).slice(0, 1) : null);
   }
   if (s.from === "") s.from = book?.min_no ?? "";
   if (s.to === "") s.to = book?.max_no ?? "";
@@ -575,9 +582,14 @@ function applyWordScope(book, { reset = false } = {}) {
     const from = unit?.first_no ?? Math.max(book.min_no, (no - 1) * 100 + 1);
     const to = unit?.last_no ?? Math.min(book.max_no, no * 100);
     return `<label><input type="checkbox" name="sections" value="${no}" ${s.sections.includes(no) ? "checked" : ""} />
-      ${unit ? "Unit" : "Section"} ${formatSection(no)} <small>No.${from}–${to}</small></label>`;
+      ${escapeHtml(wordUnitName(book, no))} <small>No.${from}–${to}</small></label>`;
   }).join("");
-  writeForm(els.wordForm, s);
+  const points = isGrammarPointsBook(book);
+  els.wordForm.elements.count.max = points ? "50" : "100";
+  if (points && reset) s.count = 50;
+  els.wordForm.querySelector("[data-word-direction]").hidden = points;
+  if (points && Number(s.count) > 50) s.count = 50;
+  writeForm(els.wordForm, points ? { ...s, direction: "meaning" } : s);
   showWordScope(book);
 }
 
@@ -588,6 +600,7 @@ function saveWordScope() {
 }
 
 function sectionLabel(sections, book) {
+  if (isGrammarPointsBook(book)) return sections.map(no => wordUnitName(book, no)).join(" / ");
   const groups = [];
   for (const no of sections) {
     const group = groups.at(-1);
@@ -640,8 +653,8 @@ wordRange.dialog.addEventListener("close", () => {
 });
 
 async function renderWord(isCurrent) {
-  const s = state.word1;
-  const book = wordBooks.find((b) => String(b.id) === String(s.book));
+  const book = wordBooks.find((b) => String(b.id) === String(state.word1.book));
+  const s = isGrammarPointsBook(book) ? { ...state.word1, direction: "meaning" } : state.word1;
   if (!book) return renderEmpty("単語帳が登録されていません。");
 
   const from = clampInt(s.from, 1, 999999, book.min_no ?? 1);
@@ -1641,7 +1654,7 @@ function getQrConfig() {
   if (!qLayout || (answers.length && !aLayout)) return null;
   const output=(layout,paper)=>layout==="A3L" && paper==="A4L" ? "A4L" : layout;
   return {mode,book:s.series ?? s.book,unit,paper:output(qLayout,state.qrOutputPaper),answerPaper:output(aLayout,state.qrOutputAnswerPaper),sides:qrUI.sides.value,
-    withAnswer:s.withAnswer,answerOnly:state.qrAnswerOnly===true,count:Number(s.count),order:s.order,direction:s.direction,
+    withAnswer:s.withAnswer,answerOnly:state.qrAnswerOnly===true,count:Number(s.count),order:s.order,direction:mode==="word1" && isGrammarPointsBook(wordBooks.find(b=>String(b.id)===String(s.book))) ? "meaning" : s.direction,
     seed:s.seed,showTitle:s.showTitle,problems:problems.length,answers:answers.length};
 }
 function syncQr() {
@@ -1701,7 +1714,7 @@ function adoptQrJob(job) {
   const {mode,book,unit}=job, s=state[mode];
   if (mode==="word1") {
     const b=wordBooks.find(b=>String(b.id)===book);
-    if (!b || (landscapePaper(job.paper) && !targetWord1Book(b.name))) return false;
+    if (!b || (landscapePaper(job.paper) && !targetWord1Book(b.name)) || (isGrammarPointsBook(b) && job.direction!=="meaning")) return false;
     if (unit.startsWith("U")) {
       const section=Number(unit.slice(1));
       if (!wordSections(b).includes(section)) return false;
@@ -1836,7 +1849,12 @@ els.wordForm.addEventListener("input", (e) => {
     s.book = e.target.value;
     applyWordScope(wordBooks.find((b) => String(b.id) === s.book), { reset: true });
   } else {
+    const previousDirection = s.direction;
     readForm(els.wordForm, s);
+    if (isGrammarPointsBook(wordBooks.find(b => String(b.id) === s.book))) {
+      s.direction = previousDirection;
+      if (Number(s.count) > 50) s.count = els.wordForm.elements.count.value = 50;
+    }
     if (e.target.name === "sections") {
       s.sections = [...els.wordForm.querySelectorAll('input[name="sections"]:checked')].map((el) => Number(el.value));
     }
@@ -1974,7 +1992,7 @@ if (qrEngine) {
       return {
         word1: wordBooks.map(b => {
           const numbers=wordSections(b);
-          const units=numbers.map(n=>({id:"U"+n,label:(b.units?.length ? "Unit " : "Section ")+formatSection(n)}));
+          const units=numbers.map(n=>({id:"U"+n,label:wordUnitName(b,n)}));
           return make(b.id,b.name,units);
         }),
         word2: Object.entries(WORD2_BOOKS).map(([id,b])=>make(id,[b.title,b.edition].filter(Boolean).join(" "),toUnits(word2ChoiceMap(id)))),

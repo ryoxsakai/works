@@ -40,6 +40,7 @@ function setStatus(value){
 }
 function bookKey(testMode,id){return testMode+":"+id;}
 const isTarget = (m,b) => m==="word1" && targetWord1Book(b.name);
+const isGrammarPoints = (m,b) => m==="word1" && b.name==="文法ポイント集";
 function defaults(testMode,testBook){
   const saved=prefs[bookKey(testMode,testBook.id)]??{};
   const f=flexPaper.has(testMode);
@@ -50,7 +51,7 @@ function defaults(testMode,testBook){
     targetPaper:choose(saved.targetPaper,["A3L","A4L"],"A3L"),
     sides:!isTarget(testMode,testBook) && ["D","DL","DS"].includes(saved.sides) ? "D" : "S",
     order:choose(saved.order,["seq","random"],"seq"),
-    direction:choose(saved.direction,["spell","meaning"],"spell"),
+    direction:isGrammarPoints(testMode,testBook)?"meaning":choose(saved.direction,["spell","meaning"],"spell"),
     count:choose(saved.count,isTarget(testMode,testBook)?[50,100]:testMode==="word1"?[20,30,40,50]:[5,10,15,20,30,40],testMode==="word1"?50:20),
     showTitle:saved.showTitle!==false,
   };
@@ -189,7 +190,7 @@ function renderSettings(restoreFocus){
   if(!target)row("片面・両面","sides",[["S","片面"],["D","両面"]]);
   if(sampleMode.has(m)){
     row("出題順","order",[["seq","掲載順"],["random","ランダム"]]);
-    if(m==="word1")row("出題形式","direction",[["spell","意味→英語"],["meaning","英語→意味"]]);
+    if(m==="word1" && !isGrammarPoints(m,b))row("出題形式","direction",[["spell","意味→英語"],["meaning","英語→意味"]]);
     const counts=target?[50,100]:m==="word1"?[20,30,40,50]:[5,10,15,20,30,40];
     if(target){
       row("問題数","count",[[50,"50問・A4縦"],[100,"100問・横"]]);
@@ -280,7 +281,7 @@ async function start(){
     frame.setAttribute("aria-hidden","true");
     frame.tabIndex=-1;
     const loaded=new Promise(resolve=>frame.addEventListener("load",resolve,{once:true}));
-    frame.src="/print/?qr=engine&v=a4l-1";
+    frame.src="/print/?qr=engine&v=grammar-points-1";
     $("engine-mount").append(frame);
     await deadline(loaded);
     const view=frame.contentWindow;
