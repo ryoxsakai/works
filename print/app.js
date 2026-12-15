@@ -1,4 +1,4 @@
-import { decodeWorksPrintQR, encodeWorksPrintQR, paperLabels, previewLink, sideLabels } from "./qr/codec.mjs?v=1";
+import { decodeWorksPrintQR, encodeWorksPrintQR, paperLabels, paperSides, previewLink, sideLabels, targetWord1Book } from "./qr/codec.mjs?v=2";
 import { worksQRImage } from "./qr/qrcode-view.mjs?v=1";
 import { GRAMMAR3_BOOKS, GRAMMAR3_FOLDER, GRAMMAR3_LIMIT, GRAMMAR3_TOTAL, validateGrammar3, grammar3Body } from "./grammar3.mjs?v=4";
 import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES } from "./reading1.mjs?v=7";
@@ -470,9 +470,9 @@ function entryLabel(e) {
   return e.sub_no > 0 ? `${e.no}-${e.sub_no}` : String(e.no);
 }
 
-function buildWordSheet({ book, questions, s, isAnswer, rangeLabel, orientation, sheetText }) {
+function buildWordSheet({ book, questions, s, isAnswer, rangeLabel, orientation, paper = "A4", sheetText }) {
   const { cols } = wordLayout(questions.length);
-  const { sheet, body } = makeSheet(orientation);
+  const { sheet, body } = makeSheet(orientation, paper);
   const directionLabel = s.direction === "spell" ? "スペル出題" : "意味出題";
   sheet.append(
     sheetHeader({
@@ -689,8 +689,9 @@ async function renderWord(isCurrent) {
 
   // The print path has a single @page rule. Use one orientation even when a
   // short section has fewer questions than the others.
-  const { orientation } = wordLayout(Math.max(...nonempty.map(set => set.questions.length)));
-  setPageOrientation(orientation);
+  const paper = qrMode && n === 100 && targetWord1Book(book.name) ? "A3" : "A4";
+  const { orientation } = paper === "A3" ? {orientation:"landscape"} : wordLayout(Math.max(...nonempty.map(set => set.questions.length)));
+  setPageOrientation(orientation, paper);
   els.preview.replaceChildren();
   const setsWithText = nonempty.map(set => {
     const scope = split ? [Number(set.groupId)] : bySections ? [...s.sections].sort((a,b) => a-b) : [from, to];
@@ -698,7 +699,7 @@ async function renderWord(isCurrent) {
   });
   for (const isAnswer of s.withAnswer ? [false, true] : [false]) {
     for (const { questions, label, sheetText } of setsWithText) {
-      mountSheet(buildWordSheet({ book, questions, s, isAnswer, rangeLabel: label, orientation, sheetText }));
+      mountSheet(buildWordSheet({ book, questions, s, isAnswer, rangeLabel: label, orientation, paper, sheetText }));
     }
   }
   fitWordSheets();
@@ -709,7 +710,7 @@ async function renderWord(isCurrent) {
   }
   fitSheetText();
   fitPreview();
-  els.previewMeta.textContent = `A4${orientation === "portrait" ? "縦" : "横"}・${setCountLabel(nonempty, split, "問")}（${s.withAnswer ? "問題＋解答" : "問題のみ"}）`;
+  els.previewMeta.textContent = `${paper}${orientation === "portrait" ? "縦" : "横"}・${setCountLabel(nonempty, split, "問")}（${s.withAnswer ? "問題＋解答" : "問題のみ"}）`;
   els.printBtn.disabled = false;
   els.editSheetText.disabled = false;
 }
@@ -1609,6 +1610,8 @@ function clearQr() {
   delete document.body.dataset.worksQrProblemPages;
   delete document.body.dataset.worksQrAnswerPages;
   delete document.body.dataset.worksQrPart;
+  delete document.body.dataset.worksQrProblemSides;
+  delete document.body.dataset.worksQrAnswerSides;
 }
 function getQrConfig() {
   const mode=state.mode, s=state[mode];
@@ -1647,8 +1650,9 @@ function syncQr() {
     qrUI.state.textContent="テスト印刷QRの形式が正しくありません。";
     return;
   }
-  if (state.mode==="word1" && Number(state.word1.count)>50) {
-    qrUI.state.textContent="単語ⅠのQRはA4縦・50問までです。";
+  if (state.mode==="word1" && Number(state.word1.count)>50 &&
+      !(Number(state.word1.count)===100 && targetWord1Book(wordBooks.find(b=>String(b.id)===String(state.word1.book))?.name))) {
+    qrUI.state.textContent="この教材の単語ⅠQRはA4縦・50問までです。";
     return;
   }
   const config=getQrConfig();
@@ -1667,7 +1671,10 @@ function syncQr() {
     return;
   }
   const paperText = config.withAnswer ? `問題 ${paperLabels[config.paper]} ／ 解答 ${paperLabels[config.answerPaper]}（別紙）` : `問題のみ ${paperLabels[config.paper]}`;
-  const details=`${paperText} ／ ${sideLabels[config.sides]} ／ 白黒`;
+  const qSides=paperSides(config.paper,config.sides);
+  const aSides=config.withAnswer ? paperSides(config.answerPaper,config.sides) : null;
+  const binding=aSides && aSides!==qSides ? `問題 ${sideLabels[qSides]}・解答 ${sideLabels[aSides]}` : sideLabels[qSides];
+  const details=`${paperText} ／ ${binding} ／ 白黒`;
   if (qrImport && (requestedPart==="Q" || requestedPart==="A")) {
     const actualPaper=requestedPart==="Q" ? config.paper : config.answerPaper;
     if (!actualPaper) return;
@@ -1678,6 +1685,8 @@ function syncQr() {
   document.body.dataset.worksQrJob=payload;
   document.body.dataset.worksQrProblemPages=String(config.problems);
   document.body.dataset.worksQrAnswerPages=String(config.answers);
+  document.body.dataset.worksQrProblemSides=qSides;
+  if (aSides) document.body.dataset.worksQrAnswerSides=aSides;
   readyQr={payload,details,title:els.preview.querySelector(".sheet-title h1")?.textContent ?? ""};
   qrUI.state.textContent=details;
   qrUI.show.disabled=qrImport;
@@ -1687,7 +1696,7 @@ function adoptQrJob(job) {
   const {mode,book,unit}=job, s=state[mode];
   if (mode==="word1") {
     const b=wordBooks.find(b=>String(b.id)===book);
-    if (!b) return false;
+    if (!b || (job.paper==="A3L" && !targetWord1Book(b.name))) return false;
     if (unit.startsWith("U")) {
       const section=Number(unit.slice(1));
       if (!wordSections(b).includes(section)) return false;
