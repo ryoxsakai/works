@@ -463,8 +463,15 @@ let wordBooks = [];
 const GRAMMAR_POINTS_BOOK = "文法ポイント集";
 const GRAMMAR_POINTS_LESSONS = new Map([[20, "第20講 イディオム1"], [21, "第21講 イディオム2"]]);
 const isGrammarPointsBook = book => book?.name === GRAMMAR_POINTS_BOOK;
+const isBootCampBook = book => book?.name === "Vocabulary Boot Camp";
+const BOOT_CAMP_UNITS = ["第壱訓練", "第弐訓練", "第参訓練", "第四訓練", "第五訓練", "第六訓練", "特殊訓練1", "特殊訓練2", "特殊訓練3"];
+function bootCampUnitName(section) {
+  if (!Number.isInteger(section) || section < 1 || section > BOOT_CAMP_UNITS.length * 2) return "";
+  return `${BOOT_CAMP_UNITS[Math.floor((section - 1) / 2)]} ${section % 2 ? "見出し語" : "派生語"}`;
+}
 function wordUnitName(book, number) {
   return (isGrammarPointsBook(book) && GRAMMAR_POINTS_LESSONS.get(number))
+    || (isBootCampBook(book) && bootCampUnitName(number))
     || `${book.units?.length ? "Unit" : "Section"} ${formatSection(number)}`;
 }
 
@@ -555,7 +562,7 @@ function showWordScope(book) {
     el.hidden = el.dataset.wordScope !== state.word1.scope;
   });
   els.wordForm.querySelector('[value="sections"]').disabled = wordSections(book).length === 0;
-  const label = isGrammarPointsBook(book) ? "講" : book?.units?.length ? "Unit" : "セクション";
+  const label = isBootCampBook(book) ? "訓練・出題区分" : isGrammarPointsBook(book) ? "講" : book?.units?.length ? "Unit" : "セクション";
   els.wordForm.querySelector("[data-section-scope-label]").textContent = `${label}選択`;
   els.wordForm.querySelector("[data-section-legend-label]").textContent = label;
   els.wordForm.querySelector("[data-section-split-label]").textContent = `${label}ごとに1セット`;
@@ -565,10 +572,12 @@ function applyWordScope(book, { reset = false } = {}) {
   const s = state.word1;
   if (reset) {
     const saved = s.scopes?.[s.book];
-    s.scope = saved?.scope ?? (isGrammarPointsBook(book) ? "sections" : s.scope);
+    const namedSections = isGrammarPointsBook(book) || isBootCampBook(book);
+    s.scope = saved?.scope ?? (namedSections ? "sections" : s.scope);
+    if (isBootCampBook(book) && !saved) s.setLayout = "split";
     s.from = saved?.from ?? book?.min_no ?? "";
     s.to = saved?.to ?? book?.max_no ?? "";
-    s.sections = saved?.sections ?? (isGrammarPointsBook(book) ? wordSections(book).slice(0, 1) : null);
+    s.sections = saved?.sections ?? (namedSections ? wordSections(book).slice(0, 1) : null);
   }
   if (s.from === "") s.from = book?.min_no ?? "";
   if (s.to === "") s.to = book?.max_no ?? "";
@@ -600,7 +609,7 @@ function saveWordScope() {
 }
 
 function sectionLabel(sections, book) {
-  if (isGrammarPointsBook(book)) return sections.map(no => wordUnitName(book, no)).join(" / ");
+  if (isGrammarPointsBook(book) || isBootCampBook(book)) return sections.map(no => wordUnitName(book, no)).join(" / ");
   const groups = [];
   for (const no of sections) {
     const group = groups.at(-1);
