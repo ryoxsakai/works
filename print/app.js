@@ -79,7 +79,7 @@ function loadState() {
   const defaults = {
     mode: "word1",
     qrAnswerPaper: "same",
-    word1: { seed: newSeed(), book: "", scopes: {}, scope: "range", sections: null, from: "", to: "", count: 50, setLayout: "combined", direction: "spell", order: "seq", withAnswer: true },
+    word1: { seed: newSeed(), book: "", scopes: {}, scopePaper: "A4", scopeHead: true, scopeDerived: true, scope: "range", sections: null, from: "", to: "", count: 50, setLayout: "combined", direction: "spell", order: "seq", withAnswer: true },
     word2: { book: "target-head", selections: {}, withAnswer: true, scopePaper: "A4", scopeBold: true },
     grammar1: { seed: newSeed(), book: "", units: null, count: 20, setLayout: "combined", order: "seq", paper: "A4", withAnswer: true },
     grammar2: { series: DEFAULT_GRAMMAR_SERIES, selections: {}, paper: "A4", withAnswer: true },
@@ -463,7 +463,29 @@ let wordBooks = [];
 const GRAMMAR_POINTS_BOOK = "文法ポイント集";
 const GRAMMAR_POINTS_LESSONS = new Map([[20, "第20講 イディオム1"], [21, "第21講 イディオム2"]]);
 const isGrammarPointsBook = book => book?.name === GRAMMAR_POINTS_BOOK;
-const isBootCampBook = book => book?.name === "Vocabulary Boot Camp";
+const BOOT_CAMP_BOOK = "Vocabulary Boot Camp";
+const isBootCampBook = book => book?.name === BOOT_CAMP_BOOK;
+let showingBootCampScope = false;
+const bootCampScopeToggle = els.wordForm.querySelector("[data-boot-camp-scope-toggle]");
+
+function updateBootCampScopeControls(book) {
+  const available = !qrMode && isBootCampBook(book);
+  if (!available) showingBootCampScope = false;
+  bootCampScopeToggle.hidden = !available;
+  bootCampScopeToggle.textContent = showingBootCampScope ? "テストに戻る" : "出題範囲表";
+  bootCampScopeToggle.setAttribute("aria-pressed", String(showingBootCampScope));
+  els.wordForm.querySelector("[data-boot-camp-scope-controls]").hidden = !showingBootCampScope;
+  els.wordForm.querySelector("[data-word1-test-controls]").hidden = showingBootCampScope;
+  els.wordForm.querySelector(".form-summary").hidden = showingBootCampScope;
+  wordRange.button.hidden = showingBootCampScope;
+}
+
+bootCampScopeToggle.addEventListener("click", () => {
+  clearTimeout(renderTimer);
+  showingBootCampScope = !showingBootCampScope;
+  updateBootCampScopeControls(wordBooks.find(b => String(b.id) === String(state.word1.book)));
+  void render();
+});
 const BOOT_CAMP_UNITS = ["第壱訓練", "第弐訓練", "第参訓練", "第四訓練", "第五訓練", "第六訓練", "特殊訓練1", "特殊訓練2", "特殊訓練3"];
 function bootCampUnitName(section) {
   if (!Number.isInteger(section) || section < 1 || section > BOOT_CAMP_UNITS.length * 2) return "";
@@ -600,6 +622,7 @@ function applyWordScope(book, { reset = false } = {}) {
   if (points && Number(s.count) > 50) s.count = 50;
   writeForm(els.wordForm, points ? { ...s, direction: "meaning" } : s);
   showWordScope(book);
+  updateBootCampScopeControls(book);
 }
 
 function saveWordScope() {
@@ -665,6 +688,7 @@ async function renderWord(isCurrent) {
   const book = wordBooks.find((b) => String(b.id) === String(state.word1.book));
   const s = isGrammarPointsBook(book) ? { ...state.word1, direction: "meaning" } : state.word1;
   if (!book) return renderEmpty("単語帳が登録されていません。");
+  if (showingBootCampScope && isBootCampBook(book)) return renderBootCampScope(book, isCurrent);
 
   const from = clampInt(s.from, 1, 999999, book.min_no ?? 1);
   const to = clampInt(s.to, 1, 999999, book.max_no ?? from);
@@ -885,7 +909,8 @@ function paginate(items, headerOptions, { paper, orientation, compactAnswers = f
 }
 
 async function initGrammarForm() {
-  grammarBooks = await apiGet("/print/grammar-books");
+  grammarBooks = (await apiGet("/print/grammar-books")).map(book =>
+    book.name === BOOT_CAMP_BOOK + " 実地演習" ? { ...book, name: BOOT_CAMP_BOOK } : book);
   const select = els.grammarForm.elements.book;
   select.innerHTML = grammarBooks.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join("");
   const s = state.grammar1;
@@ -1521,20 +1546,46 @@ async function loadWord2Scope() {
   return validateWord2Scope(await apiGet(library + "/files/" + encodeURIComponent(found[0].id) + "/download", {cache:false}));
 }
 
+async function renderBootCampScope(book, isCurrent) {
+  const {scopeHead, scopeDerived, scopePaper} = state.word1;
+  const units = [...(book.units ?? [])].filter(unit => bootCampUnitName(unit.section_no) &&
+    (unit.section_no % 2 ? scopeHead : scopeDerived))
+    .sort((a, b) => a.section_no - b.section_no);
+  if (!scopeHead && !scopeDerived) return renderEmpty("見出し語・派生語のいずれかを選んでください。");
+  if (!units.length) return renderEmpty("指定の範囲に該当する単語がありません。");
+  renderEmpty("出題範囲表を読み込んでいます…");
+  const sections = units.map(unit => unit.section_no).join(",");
+  const pool = await apiGet(`/print/word-books/${book.id}/entries?` + new URLSearchParams({target:"head", sections}));
+  await document.fonts?.ready;
+  if (!isCurrent()) return;
+  const groups = units.map(({section_no, first_no, last_no}) => ({
+    id:"boot-camp-" + section_no,
+    label:bootCampUnitName(section_no),
+    entries:pool.filter(entry => entry.no >= first_no && entry.no <= last_no)
+      .map(entry => ({term:entry.headword, meanings:[entry.meaning], tested:false})),
+  })).filter(group => group.entries.length);
+  if (!groups.length) return renderEmpty("指定の範囲に該当する単語がありません。");
+  renderScopeSheets(book.name, scopePaper, groups, false);
+}
+
 async function renderWord2Scope(isCurrent) {
   renderEmpty("出題範囲表を読み込んでいます…");
   const groups = await loadWord2Scope();
   await document.fonts?.ready;
   if (!isCurrent()) return;
-  const {orientation, paper, columns} = word2ScopeLayout(state.word2.scopePaper);
+  renderScopeSheets(WORD2_BOOKS[WORD2_SCOPE_BOOK].title, state.word2.scopePaper, groups, state.word2.scopeBold !== false);
+}
+
+function renderScopeSheets(bookName, selectedPaper, groups, boldTested) {
+  const {orientation, paper, columns} = word2ScopeLayout(selectedPaper);
   setPageOrientation(orientation, paper);
   els.preview.replaceChildren();
-  const pages = mountWord2Scope(groups, {columns, boldTested: state.word2.scopeBold !== false, createPage: () => {
+  const pages = mountWord2Scope(groups, {columns, boldTested, createPage: () => {
     const {sheet, body} = makeSheet(orientation, paper);
     const header = h("header", "sheet-head is-continued");
     const title = h("div", "sheet-title");
     const name = h("h1");
-    name.textContent = WORD2_BOOKS[WORD2_SCOPE_BOOK].title;
+    name.textContent = bookName;
     const subtitle = h("p");
     subtitle.textContent = "出題範囲表";
     title.append(name, subtitle);
@@ -1652,7 +1703,7 @@ function getQrConfig() {
     const picked=Array.isArray(set) ? set.filter(k=>choices.has(k)) : [...choices.keys()].slice(0,1);
     unit=picked.length===1 ? picked[0] : null;
   }
-  if (!unit || (mode==="word2" && showingWord2Scope)) return null;
+  if (!unit || (mode==="word2" && showingWord2Scope) || (mode==="word1" && showingBootCampScope)) return null;
   const frames=[...els.preview.querySelectorAll(":scope > .sheet-frame > .sheet")];
   const problems=frames.filter(f=>!f.querySelector(".answer-badge"));
   const answers=frames.filter(f=>f.querySelector(".answer-badge"));
@@ -1689,16 +1740,14 @@ function syncQr() {
     qrUI.state.textContent="指定の教材または用紙設定を確認できません。";
     return;
   }
-  const cap=config.sides==="S" ? 1 : 2;
-  if ((config.answerOnly ? config.answers : Math.max(config.problems,config.answers))>cap) {
-    qrUI.state.textContent=`${config.answerOnly ? `解答 ${config.answers}ページ` : `問題 ${config.problems}ページ・解答 ${config.answers}ページ`}。1枚に収まりません。両面・A3、または問題数を減らしてお試しください。`;
-    return;
-  }
   const paperText = config.answerOnly ? `解答のみ ${paperLabels[config.answerPaper]}` : config.withAnswer ? `問題 ${paperLabels[config.paper]} ／ 解答 ${paperLabels[config.answerPaper]}（別紙）` : `問題のみ ${paperLabels[config.paper]}`;
   const qSides=paperSides(config.paper,config.sides);
   const aSides=config.withAnswer ? paperSides(config.answerPaper,config.sides) : null;
   const binding=aSides && aSides!==qSides ? `問題 ${sideLabels[qSides]}・解答 ${sideLabels[aSides]}` : sideLabels[qSides];
-  const details=`${paperText} ／ ${binding} ／ 白黒`;
+  const sheets = (pages, sides) => `${pages}ページ（用紙${Math.ceil(pages / (sides === "S" ? 1 : 2))}枚）`;
+  const pageText=config.answerOnly ? `解答 ${sheets(config.answers,aSides)}` :
+    `問題 ${sheets(config.problems,qSides)}` + (config.withAnswer ? ` ／ 解答 ${sheets(config.answers,aSides)}` : "");
+  const details=`${paperText} ／ ${binding} ／ 白黒 ／ ${pageText}`;
   if (qrImport && (requestedPart==="Q" || requestedPart==="A")) {
     const actualPaper=requestedPart==="Q" ? config.paper : config.answerPaper;
     if (!actualPaper) return;

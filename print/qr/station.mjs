@@ -210,9 +210,8 @@ function renderSettings(restoreFocus){
   const duplexHint=p.sides==="D"
     ? (p.output==="A" ? binding(answer) : p.output==="QA" && p.paper!==answer ? `問題：${binding(p.paper)}／解答：${binding(answer)}` : binding(p.paper))
     : "";
-  const sheets=p.output==="QA"?"各1枚":"1枚";
   const shrink=(target?p.count===100&&p.targetPaper==="A4L":(p.output!=="A"&&p.paper==="A4L")||(p.output!=="Q"&&answer==="A4L"))?"A4横はA3横を約71%に縮小　":"";
-  const info=shrink+(target ? `片面・白黒・${sheets}` : flexPaper.has(m)?`白黒・${sheets}`:`A4縦・白黒・${sheets}`);
+  const info=shrink+(target ? "片面・白黒" : flexPaper.has(m)?"白黒":"A4縦・白黒");
   options.append(node("p","fixed-info",[duplexHint,info].filter(Boolean).join("　")));
   if(restoreFocus)dialog.querySelector(`[data-setting="${restoreFocus}"][aria-pressed=true]`)?.focus({preventScroll:true});
 }
@@ -247,7 +246,8 @@ function queueQR(){
         preview.href=previewLink(raw,"A");
         preview.hidden=false;
       }
-      $("job-status").textContent=answerOnly?"解答のみ対応の印刷ステーションで読み取れます。":"スキャナで読み取ってください。";
+      const scanHint=answerOnly?"解答のみ対応の印刷ステーションで読み取れます。":"スキャナで読み取ってください。";
+      $("job-status").textContent=[report.details,scanHint].filter(Boolean).join("。 ");
     }catch{
       if(request===generation&&dialog.open)$("job-status").textContent="読み込めませんでした。条件を変更するか、ページを開き直してください。";
     }
@@ -281,7 +281,7 @@ async function start(){
     frame.setAttribute("aria-hidden","true");
     frame.tabIndex=-1;
     const loaded=new Promise(resolve=>frame.addEventListener("load",resolve,{once:true}));
-    frame.src="/print/?qr=engine&v=vbc-word1-1";
+    frame.src="/print/?qr=engine&v=vbc-scope-multipage-1";
     $("engine-mount").append(frame);
     await deadline(loaded);
     const view=frame.contentWindow;
