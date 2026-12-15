@@ -1,4 +1,4 @@
-import {encodeWorksPrintQR, paperSides, targetWord1Book} from "./codec.mjs?v=2";
+import {encodeWorksPrintQR, paperSides, previewLink, targetWord1Book} from "./codec.mjs?v=3";
 import {worksQRImage} from "./qrcode-view.mjs?v=1";
 
 const $=id=>document.getElementById(id);
@@ -42,7 +42,7 @@ function defaults(testMode,testBook){
   const saved=prefs[bookKey(testMode,testBook.id)]??{};
   const f=flexPaper.has(testMode);
   return {
-    withAnswer:saved.withAnswer===true,
+    output:choose(saved.output,["Q","QA","A"],saved.withAnswer===true?"QA":"Q"),
     paper:f?choose(saved.paper,["A3L","A4P"],"A4P"):"A4P",
     answerPaper:f?choose(saved.answerPaper,["A3L","A4P","same"],"same"):"A4P",
     sides:!isTarget(testMode,testBook) && ["D","DL","DS"].includes(saved.sides) ? "D" : "S",
@@ -139,13 +139,13 @@ function renderUnits(units){
   window.onscroll();
 }
 
-function segments(label,field,options){
+function segments(label,field,options,selected=active.settings[field]){
   const toggle=node("div","segments");
   toggle.setAttribute("role","group");
   toggle.setAttribute("aria-label",label);
   for(const [value,text] of options){
     const x=button(text,()=>{
-      if(active.settings[field]===value)return;
+      if(selected===value)return;
       active.settings[field]=value;
       prefs[bookKey(active.mode,active.book.id)]={...active.settings};
       storage.set(prefsKey,prefs);
@@ -154,7 +154,7 @@ function segments(label,field,options){
     });
     x.dataset.setting=field;
     x.dataset.value=String(value);
-    x.setAttribute("aria-pressed",String(active.settings[field]===value));
+    x.setAttribute("aria-pressed",String(selected===value));
     toggle.append(x);
   }
   return toggle;
@@ -171,16 +171,17 @@ function openJob(unit){
 function renderSettings(restoreFocus){
   const {mode:m,book:b,settings:p}=active;
   const target=isTarget(m,b);
-  $("answer-toggle").replaceChildren(segments("印刷内容","withAnswer",[[false,"問題のみ"],[true,"解答つき"]]));
+  $("answer-toggle").replaceChildren(segments("印刷内容","output",[["Q","問題のみ"],["QA","解答つき"],["A","解答のみ"]]));
   const options=$("job-options");options.replaceChildren();
-  const row=(label,field,choices)=>{
+  const row=(label,field,choices,selected)=>{
     const x=node("div","option-row");
-    x.append(node("span","option-label",label),segments(label,field,choices));
+    x.append(node("span","option-label",label),segments(label,field,choices,selected));
     options.append(x);
   };
   if(flexPaper.has(m)){
-    row("問題サイズ","paper",[["A4P","A4縦"],["A3L","A3横"]]);
-    if(p.withAnswer)row("解答サイズ","answerPaper",[["same","同じ"],["A4P","A4縦"],["A3L","A3横"]]);
+    if(p.output!=="A")row("問題サイズ","paper",[["A4P","A4縦"],["A3L","A3横"]]);
+    if(p.output==="QA")row("解答サイズ","answerPaper",[["same","同じ"],["A4P","A4縦"],["A3L","A3横"]]);
+    if(p.output==="A")row("解答サイズ","answerPaper",[["A4P","A4縦"],["A3L","A3横"]],p.answerPaper==="same"?p.paper:p.answerPaper);
   }
   if(!target)row("片面・両面","sides",[["S","片面"],["D","両面"]]);
   if(sampleMode.has(m)){
@@ -200,9 +201,10 @@ function renderSettings(restoreFocus){
   const binding = paper => paper==="A3L" ? "短辺とじ" : "長辺とじ";
   const answer=p.answerPaper==="same"?p.paper:p.answerPaper;
   const duplexHint=p.sides==="D"
-    ? (p.withAnswer && p.paper!==answer ? `問題：${binding(p.paper)}／解答：${binding(answer)}` : binding(p.paper))
+    ? (p.output==="A" ? binding(answer) : p.output==="QA" && p.paper!==answer ? `問題：${binding(p.paper)}／解答：${binding(answer)}` : binding(p.paper))
     : "";
-  const info=target ? "片面・白黒・各1枚" : flexPaper.has(m)?"白黒・各1枚":"A4縦・白黒・各1枚";
+  const sheets=p.output==="QA"?"各1枚":"1枚";
+  const info=target ? `片面・白黒・${sheets}` : flexPaper.has(m)?`白黒・${sheets}`:`A4縦・白黒・${sheets}`;
   options.append(node("p","fixed-info",[duplexHint,info].filter(Boolean).join("　")));
   if(restoreFocus)dialog.querySelector(`[data-setting="${restoreFocus}"][aria-pressed=true]`)?.focus({preventScroll:true});
 }
@@ -211,15 +213,18 @@ function queueQR(){
   const request=++generation;
   clearTimeout(renderTimer);
   $("job-qr").replaceChildren();
+  $("answer-only-preview").hidden=true;
   $("job-status").textContent="印刷条件を確認しています…";
   renderTimer=setTimeout(async()=>{
     try{
       const {mode:m,book:b,unit,settings:p,seed}=active;
       const target=isTarget(m,b);
-      const paper=target ? (p.count===100?"A3L":"A4P") : p.paper;
-      const answerPaper=target || p.answerPaper==="same" ? paper : p.answerPaper;
+      const problemPaper=target ? (p.count===100?"A3L":"A4P") : p.paper;
+      const answerPaper=target || p.answerPaper==="same" ? problemPaper : p.answerPaper;
+      const answerOnly=p.output==="A";
+      const paper=answerOnly?answerPaper:problemPaper;
       const sides=target?"S":paperSides(paper,p.sides);
-      const raw=encodeWorksPrintQR({...p,mode:m,book:b.id,unit:unit.id,seed,paper,answerPaper,sides});
+      const raw=encodeWorksPrintQR({...p,mode:m,book:b.id,unit:unit.id,seed,paper,answerPaper,sides,withAnswer:p.output!=="Q",answerOnly});
       const report=raw?await deadline(engine.check(raw)):null;
       if(request!==generation||!dialog.open)return;
       if(report?.raw!==raw||!raw){
@@ -229,7 +234,12 @@ function queueQR(){
       const svg=await worksQRImage(raw);
       if(request!==generation||!dialog.open)return;
       $("job-qr").replaceChildren(svg);
-      $("job-status").textContent="スキャナで読み取ってください。";
+      if(answerOnly){
+        const preview=$("answer-only-preview");
+        preview.href=previewLink(raw,"A");
+        preview.hidden=false;
+      }
+      $("job-status").textContent=answerOnly?"解答のみ対応の印刷ステーションで読み取れます。":"スキャナで読み取ってください。";
     }catch{
       if(request===generation&&dialog.open)$("job-status").textContent="読み込めませんでした。条件を変更するか、ページを開き直してください。";
     }
