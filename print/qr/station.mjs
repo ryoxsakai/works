@@ -1,4 +1,4 @@
-import {encodeWorksPrintQR} from "./codec.mjs?v=1";
+import {encodeWorksPrintQR, paperSides, targetWord1Book} from "./codec.mjs?v=2";
 import {worksQRImage} from "./qrcode-view.mjs?v=1";
 
 const $=id=>document.getElementById(id);
@@ -37,6 +37,7 @@ function setStatus(value){
   $("station-state").hidden=!value;
 }
 function bookKey(testMode,id){return testMode+":"+id;}
+const isTarget = (m,b) => m==="word1" && targetWord1Book(b.name);
 function defaults(testMode,testBook){
   const saved=prefs[bookKey(testMode,testBook.id)]??{};
   const f=flexPaper.has(testMode);
@@ -44,10 +45,10 @@ function defaults(testMode,testBook){
     withAnswer:saved.withAnswer===true,
     paper:f?choose(saved.paper,["A3L","A4P"],"A4P"):"A4P",
     answerPaper:f?choose(saved.answerPaper,["A3L","A4P","same"],"same"):"A4P",
-    sides:choose(saved.sides,["S","DL","DS"],"S"),
+    sides:!isTarget(testMode,testBook) && ["D","DL","DS"].includes(saved.sides) ? "D" : "S",
     order:choose(saved.order,["seq","random"],"seq"),
     direction:choose(saved.direction,["spell","meaning"],"spell"),
-    count:choose(saved.count,testMode==="word1"?[20,30,40,50]:[5,10,15,20,30,40],testMode==="word1"?50:20),
+    count:choose(saved.count,isTarget(testMode,testBook)?[50,100]:testMode==="word1"?[20,30,40,50]:[5,10,15,20,30,40],testMode==="word1"?50:20),
     showTitle:saved.showTitle!==false,
   };
 }
@@ -168,7 +169,8 @@ function openJob(unit){
   queueQR();
 }
 function renderSettings(restoreFocus){
-  const {mode:m,settings:p}=active;
+  const {mode:m,book:b,settings:p}=active;
+  const target=isTarget(m,b);
   $("answer-toggle").replaceChildren(segments("印刷内容","withAnswer",[[false,"問題のみ"],[true,"解答つき"]]));
   const options=$("job-options");options.replaceChildren();
   const row=(label,field,choices)=>{
@@ -180,12 +182,13 @@ function renderSettings(restoreFocus){
     row("問題サイズ","paper",[["A4P","A4縦"],["A3L","A3横"]]);
     if(p.withAnswer)row("解答サイズ","answerPaper",[["same","同じ"],["A4P","A4縦"],["A3L","A3横"]]);
   }
-  row("片面・両面","sides",[["S","片面"],["DL","両面・長辺"],["DS","両面・短辺"]]);
+  if(!target)row("片面・両面","sides",[["S","片面"],["D","両面"]]);
   if(sampleMode.has(m)){
     row("出題順","order",[["seq","掲載順"],["random","ランダム"]]);
     if(m==="word1")row("出題形式","direction",[["spell","意味→英語"],["meaning","英語→意味"]]);
-    const counts=m==="word1"?[20,30,40,50]:[5,10,15,20,30,40];
-    if(active.maxCount){
+    const counts=target?[50,100]:m==="word1"?[20,30,40,50]:[5,10,15,20,30,40];
+    if(target)row("問題数","count",[[50,"50問・A4縦"],[100,"100問・A3横"]]);
+    else if(active.maxCount){
       const limited=counts.filter(n=>n<active.maxCount);
       const cap=counts.find(n=>n>=active.maxCount);
       if(cap)limited.push(cap);
@@ -194,7 +197,13 @@ function renderSettings(restoreFocus){
     }else row("問題数","count",counts.map(n=>[n,n+"問"]));
   }
   if(m==="reading1")row("英文タイトル","showTitle",[[true,"あり"],[false,"なし"]]);
-  options.append(node("p","fixed-info",flexPaper.has(m)?"白黒・各1枚":"A4縦・白黒・各1枚"));
+  const binding = paper => paper==="A3L" ? "短辺とじ" : "長辺とじ";
+  const answer=p.answerPaper==="same"?p.paper:p.answerPaper;
+  const duplexHint=p.sides==="D"
+    ? (p.withAnswer && p.paper!==answer ? `問題：${binding(p.paper)}／解答：${binding(answer)}` : binding(p.paper))
+    : "";
+  const info=target ? "片面・白黒・各1枚" : flexPaper.has(m)?"白黒・各1枚":"A4縦・白黒・各1枚";
+  options.append(node("p","fixed-info",[duplexHint,info].filter(Boolean).join("　")));
   if(restoreFocus)dialog.querySelector(`[data-setting="${restoreFocus}"][aria-pressed=true]`)?.focus({preventScroll:true});
 }
 
@@ -206,8 +215,11 @@ function queueQR(){
   renderTimer=setTimeout(async()=>{
     try{
       const {mode:m,book:b,unit,settings:p,seed}=active;
-      const raw=encodeWorksPrintQR({...p,mode:m,book:b.id,unit:unit.id,seed,
-        answerPaper:p.answerPaper==="same"?p.paper:p.answerPaper});
+      const target=isTarget(m,b);
+      const paper=target ? (p.count===100?"A3L":"A4P") : p.paper;
+      const answerPaper=target || p.answerPaper==="same" ? paper : p.answerPaper;
+      const sides=target?"S":paperSides(paper,p.sides);
+      const raw=encodeWorksPrintQR({...p,mode:m,book:b.id,unit:unit.id,seed,paper,answerPaper,sides});
       const report=raw?await deadline(engine.check(raw)):null;
       if(request!==generation||!dialog.open)return;
       if(report?.raw!==raw||!raw){
