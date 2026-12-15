@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&amp;display=swap" />
   <link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-9396673" />
   <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
-  <link rel="stylesheet" href="/print/print.css?v=medical-vocab-scope-3" />
+  <link rel="stylesheet" href="/print/print.css?v=vbc-scope-1" />
   <link rel="stylesheet" href="/print/grammar3.css?v=3" />
   <link rel="stylesheet" href="/print/qr/qr.css?v=a4l-1" />
   <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
@@ -72,48 +72,59 @@
             <span>単語帳</span>
             <select name="book"></select>
           </label>
-          <fieldset class="field">
-            <legend>出題範囲</legend>
-            <label><input type="radio" name="scope" value="sections" /> <span data-section-scope-label>セクション選択</span></label>
-            <label><input type="radio" name="scope" value="range" checked /> 番号で範囲指定</label>
-          </fieldset>
-          <fieldset class="field field-full" data-word-scope="sections" hidden>
-            <legend><span data-section-legend-label>セクション</span> <button type="button" class="works-heading-action" data-sections-toggle>すべて選択／解除</button></legend>
-            <div class="unit-checklist section-checklist"></div>
-          </fieldset>
-          <div class="field" data-word-scope="range">
-            <span>範囲（No）</span>
-            <div class="range-inputs">
-              <input type="number" name="from" min="1" inputmode="numeric" aria-label="開始No" />
-              <span>〜</span>
-              <input type="number" name="to" min="1" inputmode="numeric" aria-label="終了No" />
-            </div>
+          <div data-boot-camp-scope-controls hidden>
+            <label class="field"><span>用紙</span><select name="scopePaper" aria-label="出題範囲表の用紙"><option value="A4">A4縦</option><option value="A3">A3横</option></select></label>
+            <fieldset class="field">
+              <legend>掲載する語句</legend>
+              <label><input type="checkbox" name="scopeHead" checked /> 見出し語</label>
+              <label><input type="checkbox" name="scopeDerived" checked /> 派生語</label>
+            </fieldset>
           </div>
-          <label class="field">
-            <span>出題数（最大100）</span>
-            <input type="number" name="count" min="1" max="100" value="50" inputmode="numeric" />
-          </label>
-          <fieldset class="field" data-word-direction>
-            <legend>出題形式</legend>
-            <label><input type="radio" name="direction" value="spell" checked /> スペル出題（意味→英語）</label>
-            <label><input type="radio" name="direction" value="meaning" /> 意味出題（英語→意味）</label>
-          </fieldset>
-          <fieldset class="field" data-word-scope="sections" hidden>
-            <legend>出題のまとめ方</legend>
-            <label><input type="radio" name="setLayout" value="combined" checked /> まとめて1セット</label>
-            <label><input type="radio" name="setLayout" value="split" /> <span data-section-split-label>セクションごとに1セット</span></label>
-          </fieldset>
-          <fieldset class="field">
-            <legend>順番</legend>
-            <label><input type="radio" name="order" value="seq" checked /> 出題順</label>
-            <label><input type="radio" name="order" value="random" /> ランダム</label>
-          </fieldset>
-          <div class="field field-actions">
-            <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答も印刷</label>
-            <button type="button" class="works-heading-action reshuffle-btn">選び直す</button>
+          <div data-word1-test-controls>
+            <fieldset class="field">
+              <legend>出題範囲</legend>
+              <label><input type="radio" name="scope" value="sections" /> <span data-section-scope-label>セクション選択</span></label>
+              <label><input type="radio" name="scope" value="range" checked /> 番号で範囲指定</label>
+            </fieldset>
+            <fieldset class="field field-full" data-word-scope="sections" hidden>
+              <legend><span data-section-legend-label>セクション</span> <button type="button" class="works-heading-action" data-sections-toggle>すべて選択／解除</button></legend>
+              <div class="unit-checklist section-checklist"></div>
+            </fieldset>
+            <div class="field" data-word-scope="range">
+              <span>範囲（No）</span>
+              <div class="range-inputs">
+                <input type="number" name="from" min="1" inputmode="numeric" aria-label="開始No" />
+                <span>〜</span>
+                <input type="number" name="to" min="1" inputmode="numeric" aria-label="終了No" />
+              </div>
+            </div>
+            <label class="field">
+              <span>出題数（最大100）</span>
+              <input type="number" name="count" min="1" max="100" value="50" inputmode="numeric" />
+            </label>
+            <fieldset class="field" data-word-direction>
+              <legend>出題形式</legend>
+              <label><input type="radio" name="direction" value="spell" checked /> スペル出題（意味→英語）</label>
+              <label><input type="radio" name="direction" value="meaning" /> 意味出題（英語→意味）</label>
+            </fieldset>
+            <fieldset class="field" data-word-scope="sections" hidden>
+              <legend>出題のまとめ方</legend>
+              <label><input type="radio" name="setLayout" value="combined" checked /> まとめて1セット</label>
+              <label><input type="radio" name="setLayout" value="split" /> <span data-section-split-label>セクションごとに1セット</span></label>
+            </fieldset>
+            <fieldset class="field">
+              <legend>順番</legend>
+              <label><input type="radio" name="order" value="seq" checked /> 出題順</label>
+              <label><input type="radio" name="order" value="random" /> ランダム</label>
+            </fieldset>
+            <div class="field field-actions">
+              <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答も印刷</label>
+              <button type="button" class="works-heading-action reshuffle-btn">選び直す</button>
+            </div>
           </div>
         </div>
         <div class="word-range-actions">
+          <button type="button" class="works-heading-action" data-boot-camp-scope-toggle aria-controls="preview" aria-pressed="false" hidden>出題範囲表</button>
           <p class="hint form-summary"></p>
           <button type="button" id="word-range-open" class="works-heading-action" aria-haspopup="dialog" disabled>範囲の単語を見る</button>
         </div>
@@ -294,6 +305,6 @@
     <a id="qr-open-answer" href="/print/?qr=1" target="_blank" rel="noopener" hidden>解答・解説プレビュー</a>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=print-qr-2" data-service-app="/print/app.js?v=print-vbc-word1-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=print-qr-2" data-service-app="/print/app.js?v=print-vbc-scope-multipage-1"></script>
 </body>
 </html>

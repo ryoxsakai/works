@@ -137,6 +137,9 @@
   display: none;
 }
 
+[data-boot-camp-scope-controls]:not([hidden]),
+[data-word1-test-controls]:not([hidden]) { display: contents; }
+
 .section-checklist label {
   flex-wrap: wrap;
 }
