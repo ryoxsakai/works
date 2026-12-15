@@ -5,10 +5,9 @@
   "start_url": "/print/qr/",
   "scope": "/print/qr/",
   "display": "standalone",
-  "background_color": "#eef6f4",
-  "theme_color": "#116862",
+  "background_color": "#f4f5f7",
+  "theme_color": "#ffffff",
   "icons": [
-    {"src": "station-icon-180.png", "sizes": "180x180", "type": "image/png"},
-    {"src": "station-icon.svg", "sizes": "any", "type": "image/svg+xml"}
+    {"src": "works-qr-icon.png", "sizes": "180x180", "type": "image/png"}
   ]
 }
