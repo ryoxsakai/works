@@ -1,4 +1,4 @@
-import { decodeWorksPrintQR, encodeWorksPrintQR, paperLabels, paperSides, previewLink, sideLabels, targetWord1Book } from "./qr/codec.mjs?v=3";
+import { decodeWorksPrintQR, encodeWorksPrintQR, landscapePaper, layoutPaper, paperLabels, paperSides, previewLink, sideLabels, targetWord1Book } from "./qr/codec.mjs?v=4";
 import { worksQRImage } from "./qr/qrcode-view.mjs?v=1";
 import { GRAMMAR3_BOOKS, GRAMMAR3_FOLDER, GRAMMAR3_LIMIT, GRAMMAR3_TOTAL, validateGrammar3, grammar3Body } from "./grammar3.mjs?v=4";
 import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES } from "./reading1.mjs?v=7";
@@ -414,7 +414,7 @@ function fitPreview() {
   const available = Math.max(1, els.preview.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
   frames.forEach((frame) => {
     const sheet = frame.firstElementChild;
-    const scale = Math.min(1, available / sheet.offsetWidth);
+    const scale = Math.min(document.body.dataset.worksQrOutputPaper==="A4L" ? 210/297 : 1, available / sheet.offsetWidth);
     sheet.style.transform = `scale(${scale})`;
     frame.style.width = `${sheet.offsetWidth * scale}px`;
     frame.style.height = `${sheet.offsetHeight * scale}px`;
@@ -1610,6 +1610,7 @@ function clearQr() {
   delete document.body.dataset.worksQrProblemPages;
   delete document.body.dataset.worksQrAnswerPages;
   delete document.body.dataset.worksQrPart;
+  delete document.body.dataset.worksQrOutputPaper;
   delete document.body.dataset.worksQrProblemSides;
   delete document.body.dataset.worksQrAnswerSides;
 }
@@ -1636,9 +1637,10 @@ function getQrConfig() {
   if (!problems.length || Boolean(answers.length)!==Boolean(s.withAnswer)) return null;
   const sizeOf = sheets => sheets.every(f=>f.classList.contains("sheet-a3") && f.classList.contains("sheet-landscape")) ? "A3L" :
     sheets.every(f=>!f.classList.contains("sheet-a3") && f.classList.contains("sheet-portrait")) ? "A4P" : null;
-  const qrPaper=sizeOf(problems),answerPaper=answers.length ? sizeOf(answers) : null;
-  if (!qrPaper || (answers.length && !answerPaper)) return null;
-  return {mode,book:s.series ?? s.book,unit,paper:qrPaper,answerPaper,sides:qrUI.sides.value,
+  const qLayout=sizeOf(problems),aLayout=answers.length ? sizeOf(answers) : null;
+  if (!qLayout || (answers.length && !aLayout)) return null;
+  const output=(layout,paper)=>layout==="A3L" && paper==="A4L" ? "A4L" : layout;
+  return {mode,book:s.series ?? s.book,unit,paper:output(qLayout,state.qrOutputPaper),answerPaper:output(aLayout,state.qrOutputAnswerPaper),sides:qrUI.sides.value,
     withAnswer:s.withAnswer,answerOnly:state.qrAnswerOnly===true,count:Number(s.count),order:s.order,direction:s.direction,
     seed:s.seed,showTitle:s.showTitle,problems:problems.length,answers:answers.length};
 }
@@ -1678,9 +1680,11 @@ function syncQr() {
   if (qrImport && (requestedPart==="Q" || requestedPart==="A")) {
     const actualPaper=requestedPart==="Q" ? config.paper : config.answerPaper;
     if (!actualPaper) return;
-    setPageOrientation(actualPaper==="A3L"?"landscape":"portrait",actualPaper.slice(0,2));
+    setPageOrientation(landscapePaper(actualPaper)?"landscape":"portrait",actualPaper.slice(0,2));
     document.body.dataset.worksQrPart=requestedPart;
+    document.body.dataset.worksQrOutputPaper=actualPaper;
     if(config.answerOnly) for(const frame of els.preview.querySelectorAll(':scope > .sheet-frame[data-qr-part="Q"]')) frame.remove();
+    if(actualPaper==="A4L") fitPreview();
   }
   document.body.dataset.worksQrReady="true";
   document.body.dataset.worksQrJob=payload;
@@ -1697,7 +1701,7 @@ function adoptQrJob(job) {
   const {mode,book,unit}=job, s=state[mode];
   if (mode==="word1") {
     const b=wordBooks.find(b=>String(b.id)===book);
-    if (!b || (job.paper==="A3L" && !targetWord1Book(b.name))) return false;
+    if (!b || (landscapePaper(job.paper) && !targetWord1Book(b.name))) return false;
     if (unit.startsWith("U")) {
       const section=Number(unit.slice(1));
       if (!wordSections(b).includes(section)) return false;
@@ -1712,7 +1716,7 @@ function adoptQrJob(job) {
   } else if (mode==="grammar1") {
     const b=grammarBooks.find(b=>String(b.id)===book);
     if (!b?.units.some(u=>String(u.id)===unit)) return false;
-    Object.assign(s,{book,units:[unit],count:job.count,order:job.order,seed:job.seed,withAnswer:job.withAnswer,paper:job.paper.slice(0,2),setLayout:"combined"});
+    Object.assign(s,{book,units:[unit],count:job.count,order:job.order,seed:job.seed,withAnswer:job.withAnswer,paper:layoutPaper(job.paper),setLayout:"combined"});
     writeForm(els.grammarForm,s);renderUnitChecklist();
   } else {
     const choices=mode==="word2" ? word2ChoiceMap(book) :
@@ -1720,7 +1724,7 @@ function adoptQrJob(job) {
       mode==="grammar3" && GRAMMAR3_BOOKS.has(book) ? new Map([[unit,true]]) :
       mode==="reading1" && READING_SERIES.has(book) ? READING_ROUNDS : new Map();
     if (!choices.has(unit)) return false;
-    Object.assign(s,{[mode==="word2"?"book":"series"]:book,selections:{[book]:[unit]},paper:job.paper.slice(0,2),withAnswer:job.withAnswer});
+    Object.assign(s,{[mode==="word2"?"book":"series"]:book,selections:{[book]:[unit]},paper:layoutPaper(job.paper),withAnswer:job.withAnswer});
     if (mode==="reading1") s.showTitle=job.showTitle;
     if (mode==="word2") initWord2Form();
     if (mode==="grammar2") initGrammar2Form();
@@ -1729,7 +1733,9 @@ function adoptQrJob(job) {
   }
   state.qrAnswerOnly=job.answerOnly;
   qrUI.sides.value=job.sides;
-  state.qrAnswerPaper=job.answerPaper ? job.answerPaper.slice(0,2) : "same";
+  state.qrAnswerPaper=job.answerPaper ? layoutPaper(job.answerPaper) : "same";
+  state.qrOutputPaper=job.paper;
+  state.qrOutputAnswerPaper=job.answerPaper;
   state.mode=mode;
   return true;
 }
