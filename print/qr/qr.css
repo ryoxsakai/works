@@ -33,3 +33,8 @@
   .works-qr-page:not([data-works-qr-part]) #preview,
   .works-qr-page[data-works-qr-ready="false"] #preview { display:none !important; }
 }
+
+/* Keep the measured A3 pagination and scale to the A4 landscape sheet only at print time. */
+@media print {
+  .works-qr-page[data-works-qr-output-paper="A4L"] #preview .sheet-a3.sheet-landscape { zoom: .7070707; }
+}
