@@ -1,9 +1,11 @@
-import {encodeWorksPrintQR, paperSides, previewLink, targetWord1Book} from "./codec.mjs?v=3";
+import {encodeWorksPrintQR, paperSides, previewLink, targetWord1Book} from "./codec.mjs?v=4";
 import {worksQRImage} from "./qrcode-view.mjs?v=1";
 
 const $=id=>document.getElementById(id);
 const modes=[["word1","単語Ⅰ"],["word2","単語Ⅱ"],["grammar1","文法Ⅰ"],["grammar2","文法Ⅱ"],["grammar3","文法Ⅲ"],["reading1","長文Ⅰ"]];
 const flexPaper=new Set(["grammar1","grammar2","reading1"]);
+const papers=[["A4P","A4縦"],["A3L","A3横"],["A4L","A4横"]];
+const paperCodes=papers.map(([code])=>code);
 const sampleMode=new Set(["word1","grammar1"]);
 const prefsKey="works_qr_station_prefs_v1";
 const viewKey="works_qr_station_view_v1";
@@ -43,8 +45,9 @@ function defaults(testMode,testBook){
   const f=flexPaper.has(testMode);
   return {
     output:choose(saved.output,["Q","QA","A"],saved.withAnswer===true?"QA":"Q"),
-    paper:f?choose(saved.paper,["A3L","A4P"],"A4P"):"A4P",
-    answerPaper:f?choose(saved.answerPaper,["A3L","A4P","same"],"same"):"A4P",
+    paper:f?choose(saved.paper,paperCodes,"A4P"):"A4P",
+    answerPaper:f?choose(saved.answerPaper,[...paperCodes,"same"],"same"):"A4P",
+    targetPaper:choose(saved.targetPaper,["A3L","A4L"],"A3L"),
     sides:!isTarget(testMode,testBook) && ["D","DL","DS"].includes(saved.sides) ? "D" : "S",
     order:choose(saved.order,["seq","random"],"seq"),
     direction:choose(saved.direction,["spell","meaning"],"spell"),
@@ -179,16 +182,19 @@ function renderSettings(restoreFocus){
     options.append(x);
   };
   if(flexPaper.has(m)){
-    if(p.output!=="A")row("問題サイズ","paper",[["A4P","A4縦"],["A3L","A3横"]]);
-    if(p.output==="QA")row("解答サイズ","answerPaper",[["same","同じ"],["A4P","A4縦"],["A3L","A3横"]]);
-    if(p.output==="A")row("解答サイズ","answerPaper",[["A4P","A4縦"],["A3L","A3横"]],p.answerPaper==="same"?p.paper:p.answerPaper);
+    if(p.output!=="A")row("問題サイズ","paper",papers);
+    if(p.output==="QA")row("解答サイズ","answerPaper",[["same","同じ"],...papers]);
+    if(p.output==="A")row("解答サイズ","answerPaper",papers,p.answerPaper==="same"?p.paper:p.answerPaper);
   }
   if(!target)row("片面・両面","sides",[["S","片面"],["D","両面"]]);
   if(sampleMode.has(m)){
     row("出題順","order",[["seq","掲載順"],["random","ランダム"]]);
     if(m==="word1")row("出題形式","direction",[["spell","意味→英語"],["meaning","英語→意味"]]);
     const counts=target?[50,100]:m==="word1"?[20,30,40,50]:[5,10,15,20,30,40];
-    if(target)row("問題数","count",[[50,"50問・A4縦"],[100,"100問・A3横"]]);
+    if(target){
+      row("問題数","count",[[50,"50問・A4縦"],[100,"100問・横"]]);
+      if(p.count===100)row("用紙サイズ","targetPaper",[["A3L","A3横"],["A4L","A4横"]]);
+    }
     else if(active.maxCount){
       const limited=counts.filter(n=>n<active.maxCount);
       const cap=counts.find(n=>n>=active.maxCount);
@@ -198,13 +204,14 @@ function renderSettings(restoreFocus){
     }else row("問題数","count",counts.map(n=>[n,n+"問"]));
   }
   if(m==="reading1")row("英文タイトル","showTitle",[[true,"あり"],[false,"なし"]]);
-  const binding = paper => paper==="A3L" ? "短辺とじ" : "長辺とじ";
+  const binding = paper => paperSides(paper,"D")==="DS" ? "短辺とじ" : "長辺とじ";
   const answer=p.answerPaper==="same"?p.paper:p.answerPaper;
   const duplexHint=p.sides==="D"
     ? (p.output==="A" ? binding(answer) : p.output==="QA" && p.paper!==answer ? `問題：${binding(p.paper)}／解答：${binding(answer)}` : binding(p.paper))
     : "";
   const sheets=p.output==="QA"?"各1枚":"1枚";
-  const info=target ? `片面・白黒・${sheets}` : flexPaper.has(m)?`白黒・${sheets}`:`A4縦・白黒・${sheets}`;
+  const shrink=(target?p.count===100&&p.targetPaper==="A4L":(p.output!=="A"&&p.paper==="A4L")||(p.output!=="Q"&&answer==="A4L"))?"A4横はA3横を約71%に縮小　":"";
+  const info=shrink+(target ? `片面・白黒・${sheets}` : flexPaper.has(m)?`白黒・${sheets}`:`A4縦・白黒・${sheets}`);
   options.append(node("p","fixed-info",[duplexHint,info].filter(Boolean).join("　")));
   if(restoreFocus)dialog.querySelector(`[data-setting="${restoreFocus}"][aria-pressed=true]`)?.focus({preventScroll:true});
 }
@@ -219,7 +226,7 @@ function queueQR(){
     try{
       const {mode:m,book:b,unit,settings:p,seed}=active;
       const target=isTarget(m,b);
-      const problemPaper=target ? (p.count===100?"A3L":"A4P") : p.paper;
+      const problemPaper=target ? (p.count===100?p.targetPaper:"A4P") : p.paper;
       const answerPaper=target || p.answerPaper==="same" ? problemPaper : p.answerPaper;
       const answerOnly=p.output==="A";
       const paper=answerOnly?answerPaper:problemPaper;
@@ -273,7 +280,7 @@ async function start(){
     frame.setAttribute("aria-hidden","true");
     frame.tabIndex=-1;
     const loaded=new Promise(resolve=>frame.addEventListener("load",resolve,{once:true}));
-    frame.src="/print/?qr=engine&v=answer-only-2";
+    frame.src="/print/?qr=engine&v=a4l-1";
     $("engine-mount").append(frame);
     await deadline(loaded);
     const view=frame.contentWindow;
