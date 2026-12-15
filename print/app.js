@@ -1,4 +1,4 @@
-import { decodeWorksPrintQR, encodeWorksPrintQR, paperLabels, paperSides, previewLink, sideLabels, targetWord1Book } from "./qr/codec.mjs?v=2";
+import { decodeWorksPrintQR, encodeWorksPrintQR, paperLabels, paperSides, previewLink, sideLabels, targetWord1Book } from "./qr/codec.mjs?v=3";
 import { worksQRImage } from "./qr/qrcode-view.mjs?v=1";
 import { GRAMMAR3_BOOKS, GRAMMAR3_FOLDER, GRAMMAR3_LIMIT, GRAMMAR3_TOTAL, validateGrammar3, grammar3Body } from "./grammar3.mjs?v=4";
 import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES } from "./reading1.mjs?v=7";
@@ -25,7 +25,7 @@ const qrMode = qrEngine || url.searchParams.get("qr") === "1";
 const qrFragment = qrMode ? new URLSearchParams(url.hash.slice(1)) : new URLSearchParams();
 const qrImport = qrFragment.has("job");
 const requestedJob = qrImport ? decodeWorksPrintQR(qrFragment.get("job")) : null;
-const requestedPart = qrImport ? qrFragment.get("part") : null;
+const requestedPart = qrImport ? (qrFragment.get("part") ?? (requestedJob?.answerOnly ? "A" : null)) : null;
 if (qrMode && !qrEngine && !qrImport) location.replace("/print/qr/");
 const STATE_KEY = qrMode ? "works_print_qr_state_v1" : "works_print_state";
 const SHEET_TEXT_KEY = "works_print_sheet_text";
@@ -1639,7 +1639,7 @@ function getQrConfig() {
   const qrPaper=sizeOf(problems),answerPaper=answers.length ? sizeOf(answers) : null;
   if (!qrPaper || (answers.length && !answerPaper)) return null;
   return {mode,book:s.series ?? s.book,unit,paper:qrPaper,answerPaper,sides:qrUI.sides.value,
-    withAnswer:s.withAnswer,count:Number(s.count),order:s.order,direction:s.direction,
+    withAnswer:s.withAnswer,answerOnly:state.qrAnswerOnly===true,count:Number(s.count),order:s.order,direction:s.direction,
     seed:s.seed,showTitle:s.showTitle,problems:problems.length,answers:answers.length};
 }
 function syncQr() {
@@ -1666,11 +1666,11 @@ function syncQr() {
     return;
   }
   const cap=config.sides==="S" ? 1 : 2;
-  if (Math.max(config.problems,config.answers)>cap) {
-    qrUI.state.textContent=`問題 ${config.problems}ページ・解答 ${config.answers}ページ。1枚に収まりません。両面・A3、または問題数を減らしてお試しください。`;
+  if ((config.answerOnly ? config.answers : Math.max(config.problems,config.answers))>cap) {
+    qrUI.state.textContent=`${config.answerOnly ? `解答 ${config.answers}ページ` : `問題 ${config.problems}ページ・解答 ${config.answers}ページ`}。1枚に収まりません。両面・A3、または問題数を減らしてお試しください。`;
     return;
   }
-  const paperText = config.withAnswer ? `問題 ${paperLabels[config.paper]} ／ 解答 ${paperLabels[config.answerPaper]}（別紙）` : `問題のみ ${paperLabels[config.paper]}`;
+  const paperText = config.answerOnly ? `解答のみ ${paperLabels[config.answerPaper]}` : config.withAnswer ? `問題 ${paperLabels[config.paper]} ／ 解答 ${paperLabels[config.answerPaper]}（別紙）` : `問題のみ ${paperLabels[config.paper]}`;
   const qSides=paperSides(config.paper,config.sides);
   const aSides=config.withAnswer ? paperSides(config.answerPaper,config.sides) : null;
   const binding=aSides && aSides!==qSides ? `問題 ${sideLabels[qSides]}・解答 ${sideLabels[aSides]}` : sideLabels[qSides];
@@ -1680,10 +1680,11 @@ function syncQr() {
     if (!actualPaper) return;
     setPageOrientation(actualPaper==="A3L"?"landscape":"portrait",actualPaper.slice(0,2));
     document.body.dataset.worksQrPart=requestedPart;
+    if(config.answerOnly) for(const frame of els.preview.querySelectorAll(':scope > .sheet-frame[data-qr-part="Q"]')) frame.remove();
   }
   document.body.dataset.worksQrReady="true";
   document.body.dataset.worksQrJob=payload;
-  document.body.dataset.worksQrProblemPages=String(config.problems);
+  document.body.dataset.worksQrProblemPages=String(config.answerOnly ? 0 : config.problems);
   document.body.dataset.worksQrAnswerPages=String(config.answers);
   document.body.dataset.worksQrProblemSides=qSides;
   if (aSides) document.body.dataset.worksQrAnswerSides=aSides;
@@ -1726,6 +1727,7 @@ function adoptQrJob(job) {
     if (mode==="grammar3") initGrammar3Form();
     if (mode==="reading1") initReadingForm();
   }
+  state.qrAnswerOnly=job.answerOnly;
   qrUI.sides.value=job.sides;
   state.qrAnswerPaper=job.answerPaper ? job.answerPaper.slice(0,2) : "same";
   state.mode=mode;
@@ -2025,7 +2027,7 @@ watchAuth({
     initGrammar2Form();
     initReadingForm();
     initGrammar3Form();
-    if (qrImport && ((!requestedJob || (requestedPart!==null && !["Q","A"].includes(requestedPart)) || (requestedPart==="A" && !requestedJob?.withAnswer)) || !adoptQrJob(requestedJob))) {
+    if (qrImport && ((!requestedJob || (requestedPart!==null && !["Q","A"].includes(requestedPart)) || (requestedPart==="A" && !requestedJob?.withAnswer) || (requestedPart==="Q" && requestedJob?.answerOnly)) || !adoptQrJob(requestedJob))) {
       clearQr();
       renderEmpty("QRに対応する教材・単元を確認できませんでした。");
       qrUI.state.textContent="元のページでQRを作り直してください。";
