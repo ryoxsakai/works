@@ -273,7 +273,7 @@ async function start(){
     frame.setAttribute("aria-hidden","true");
     frame.tabIndex=-1;
     const loaded=new Promise(resolve=>frame.addEventListener("load",resolve,{once:true}));
-    frame.src="/print/?qr=engine";
+    frame.src="/print/?qr=engine&v=answer-only-2";
     $("engine-mount").append(frame);
     await deadline(loaded);
     const view=frame.contentWindow;
