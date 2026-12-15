@@ -1,0 +1,14 @@
+{
+  "id": "/print/qr/",
+  "name": "Works テスト印刷QR",
+  "short_name": "テスト印刷QR",
+  "start_url": "/print/qr/",
+  "scope": "/print/qr/",
+  "display": "standalone",
+  "background_color": "#eef6f4",
+  "theme_color": "#116862",
+  "icons": [
+    {"src": "station-icon-180.png", "sizes": "180x180", "type": "image/png"},
+    {"src": "station-icon.svg", "sizes": "any", "type": "image/svg+xml"}
+  ]
+}

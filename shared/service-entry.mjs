@@ -14,7 +14,10 @@ if (address.pathname === '/print/' && !embedded &&
     const pending = sessionStorage.getItem('works_print_qr_after_login_v1');
     if (pending !== null) {
       sessionStorage.removeItem('works_print_qr_after_login_v1');
-      if (!address.searchParams.has('qr')) {
+      if (pending === 'station') {
+        location.replace('/print/qr/');
+        // The signed-in station handles its own initialization.
+      } else if (!address.searchParams.has('qr')) {
         address.searchParams.set('qr','1');
         const [job,part] = pending.split('|');
         if (job && job.length <= 112 && /^WTEST1:[A-Z0-9:-]+$/.test(job)) {
@@ -25,7 +28,7 @@ if (address.pathname === '/print/' && !embedded &&
     }
   } catch {}
 }
-const printQr = address.pathname === '/print/' && address.searchParams.get('qr') === '1';
+const printQr = address.pathname === '/print/' && ['1','engine'].includes(address.searchParams.get('qr'));
 const hasSession = () => {
   try { return !!localStorage.getItem('works_session_token'); } catch { return false; }
 };

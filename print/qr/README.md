@@ -28,3 +28,9 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## iPhoneの専用画面
+
+QRを作成する画面は `/print/qr/`。旧 `/print/?qr=1`（ジョブのない入口）からも転送しますが、通常のテスト印刷に導線は置きません。ホーム画面アイコンはWorks QR専用の青緑です。`/print/?qr=1#job=…&part=Q/A` は従来通り印刷機器が利用する認証済みプレビューです。
+
+専用画面から同一オリジンの印刷フレームを使い、既存の教材一覧・ページ割りを検証した後にQRを出します。設定は種別と教材IDをキーに端末のlocalStorageへ保存します。問題のみ／解答つきはQR上、紙・両面・出題順などはQR下です。用紙が変えられない教材には用紙の選択は出しません。用紙などを切り替えても同じQR画面内では抽出シードが維持されます。

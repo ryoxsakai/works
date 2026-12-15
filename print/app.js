@@ -20,11 +20,13 @@ import {
 
 const API_BASE = "/api";
 const url = new URL(location.href);
-const qrMode = url.searchParams.get("qr") === "1";
+const qrEngine = url.searchParams.get("qr") === "engine" && window !== window.top;
+const qrMode = qrEngine || url.searchParams.get("qr") === "1";
 const qrFragment = qrMode ? new URLSearchParams(url.hash.slice(1)) : new URLSearchParams();
 const qrImport = qrFragment.has("job");
 const requestedJob = qrImport ? decodeWorksPrintQR(qrFragment.get("job")) : null;
 const requestedPart = qrImport ? qrFragment.get("part") : null;
+if (qrMode && !qrEngine && !qrImport) location.replace("/print/qr/");
 const STATE_KEY = qrMode ? "works_print_qr_state_v1" : "works_print_state";
 const SHEET_TEXT_KEY = "works_print_sheet_text";
 const ROWS_PER_COLUMN = 25;
@@ -86,7 +88,7 @@ function loadState() {
   };
   if (qrMode) for (const key of ["word1","word2","grammar1","grammar2","grammar3","reading1"]) defaults[key].withAnswer=false;
   try {
-    const saved = qrImport ? null : JSON.parse(localStorage.getItem(STATE_KEY) || "null");
+    const saved = (qrImport || qrEngine) ? null : JSON.parse(localStorage.getItem(STATE_KEY) || "null");
     if (!saved) return defaults;
     const word1 = { ...defaults.word1, seed: saved.seed ?? defaults.word1.seed, ...saved.word1 };
     delete word1.target; // 旧バージョンで保存された派生語の選択は引き継がない。
@@ -107,7 +109,7 @@ function loadState() {
 }
 
 function saveState() {
-  if (qrImport) return;
+  if (qrImport || qrEngine) return;
   try {
     localStorage.setItem(STATE_KEY, JSON.stringify(state));
   } catch {
@@ -1388,24 +1390,29 @@ function refreshGrammar3Checklist() {
   renderFixedChecklist(els.grammar3Form, state.grammar3, state.grammar3.series, currentGrammar3Choices);
 }
 
+async function loadGrammar3Units(series, {cache = false} = {}) {
+  const [, filename] = GRAMMAR3_BOOKS.get(series);
+  const base = "/material-library";
+  const folders = await apiGet(base + "/folders", {cache});
+  const exact = folders.filter(f => f.parent_id == null && f.name === GRAMMAR3_FOLDER);
+  if (exact.length > 1) throw new Error("文法Ⅲの教材フォルダが重複しています。");
+  if (!exact.length) return [];
+  const files = await apiGet(base + "/files?folder_id=" + encodeURIComponent(exact[0].id), {cache});
+  const matches = files.filter(f => f.name === filename);
+  if (!matches.length) return [];
+  if (matches.length !== 1 || !(matches[0].size > 0 && matches[0].size <= GRAMMAR3_LIMIT))
+    throw new Error("文法Ⅲの教材ファイルを特定できません。");
+  return validateGrammar3(await apiGet(base + "/files/" + encodeURIComponent(matches[0].id) + "/download", {cache}));
+}
+
 async function renderGrammar3(isCurrent) {
   const s = state.grammar3;
   const {series, withAnswer} = s;
-  const [title, name] = GRAMMAR3_BOOKS.get(series);
+  const [title] = GRAMMAR3_BOOKS.get(series);
   renderEmpty("教材を読み込んでいます…");
-  const endpoint = "/material-library";
-  const folders = await apiGet(endpoint + "/folders", {cache:false});
+  const units = await loadGrammar3Units(series);
   if (!isCurrent()) return;
-  const exact = folders.filter(f => f.parent_id == null && f.name === GRAMMAR3_FOLDER);
-  if (exact.length > 1) throw new Error("文法Ⅲの教材フォルダが重複しています。");
-  if (!exact.length) return renderEmpty("この教材は準備中です。");
-  const files = await apiGet(endpoint + "/files?folder_id=" + encodeURIComponent(exact[0].id), {cache:false});
-  if (!isCurrent()) return;
-  const matches = files.filter(f => f.name === name);
-  if (!matches.length) return renderEmpty("この教材は準備中です。");
-  if (matches.length > 1 || !(matches[0].size > 0 && matches[0].size <= GRAMMAR3_LIMIT))
-     throw new Error("文法Ⅲの教材ファイルを特定できません。");
-  const units = validateGrammar3(await apiGet(endpoint + "/files/" + encodeURIComponent(matches[0].id) + "/download", {cache:false}));
+  if (!units.length) return renderEmpty("この教材は準備中です。");
   await document.fonts?.ready;
   if (!isCurrent()) return;
   currentGrammar3Choices = new Map(units.map(unit => [unit.id, unit.title]));
@@ -1721,7 +1728,6 @@ if (qrMode) {
   if (qrImport) document.body.classList.add("works-qr-import");
   document.title="テスト印刷QR | Works";
   document.querySelector("#print-page-title").textContent="テスト印刷QR";
-  document.querySelector("#works-qr-link").hidden=true;
   qrUI.controls.hidden=false;
   if (qrImport) qrUI.note.textContent="QR指定の印刷プレビューです。プリンターには送信しません。";
   qrUI.sides.addEventListener("change",syncQr);
@@ -1937,6 +1943,48 @@ els.signOutBtn.addEventListener("click", async () => {
   window.location.reload();
 });
 
+// Same-origin dedicated QR station: use the live catalog and the normal Works
+// paginator. The frame never prints and never writes the regular print settings.
+let engineAuthDone;
+let engineRequest = 0;
+if (qrEngine) {
+  const authenticated = new Promise(resolve => { engineAuthDone = resolve; });
+  const toUnits = choices => [...choices].map(([id,label]) => ({id:String(id),label:String(label)}));
+  const make = (id,name,units=null) => ({id:String(id),name:String(name),units});
+  window.worksQrEngine = Object.freeze({
+    async catalog() {
+      if (!await authenticated) return null;
+      return {
+        word1: wordBooks.map(b => {
+          const numbers=wordSections(b);
+          const units=numbers.map(n=>({id:"U"+n,label:(b.units?.length ? "Unit " : "Section ")+formatSection(n)}));
+          return make(b.id,b.name,units);
+        }),
+        word2: Object.entries(WORD2_BOOKS).map(([id,b])=>make(id,[b.title,b.edition].filter(Boolean).join(" "),toUnits(word2ChoiceMap(id)))),
+        grammar1: grammarBooks.map(b=>make(b.id,b.name,b.units.map(u=>({id:String(u.id),label:String(u.name),count:Number(u.question_count)||null})))),
+        grammar2: [...FIXED_GRAMMAR_SERIES].map(([id,parts])=>make(id,parts.join(" "),toUnits(fixedGrammarChoices(id)))),
+        grammar3: [...GRAMMAR3_BOOKS].map(([id,[title]])=>make(id,title)),
+        reading1: [...READING_SERIES].map(([id,v])=>make(id,v.label,toUnits(READING_ROUNDS))),
+      };
+    },
+    async reviewUnits(series) {
+      if (!await authenticated || !GRAMMAR3_BOOKS.has(series)) return [];
+      return (await loadGrammar3Units(series,{cache:true})).map(u=>({id:u.id,label:u.title}));
+    },
+    async check(raw) {
+      const request=++engineRequest;
+      if (!await authenticated || request!==engineRequest) return null;
+      const job=decodeWorksPrintQR(raw);
+      if (!job || !adoptQrJob(job)) return {error:"指定した教材・単元を確認できません。"};
+      await setMode(job.mode);
+      if (request!==engineRequest) return null;
+      if (readyQr?.payload===job.raw) return {raw:job.raw, details:readyQr.details};
+      return {error:els.actionError.textContent || qrUI.state.textContent || "プレビューを作れませんでした。"};
+    },
+  });
+  window.dispatchEvent(new Event("works-qr-engine-ready"));
+}
+
 watchAuth({
   onSignedIn: async (user) => {
     const account = user.email?.trim().toLowerCase();
@@ -1972,10 +2020,12 @@ watchAuth({
       clearQr();
       renderEmpty("QRに対応する教材・単元を確認できませんでした。");
       qrUI.state.textContent="元のページでQRを作り直してください。";
-    } else await setMode(["word2", "grammar1", "grammar2", "grammar3", "reading1"].includes(state.mode) ? state.mode : "word1");
+    } else if (!qrEngine) await setMode(["word2", "grammar1", "grammar2", "grammar3", "reading1"].includes(state.mode) ? state.mode : "word1");
+    engineAuthDone?.(true);
     document.body.dataset.serviceReady = "true";
   },
   onSignedOut: (message) => {
+    engineAuthDone?.(false);
     clearQr();
     resetWordRange();
     apiCache.clear();
