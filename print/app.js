@@ -1327,31 +1327,38 @@ function refreshReadingChecklist() {
 }
 
 async function loadReadingPacket(series, needsAnswerTitle) {
-  const primary = await apiGet("/print/private-packets/reading1/" + encodeURIComponent(series), { cache: false, missing: true });
+  const endpoint = "/material-library";
+  const filesInFolder = async ({optional = false} = {}) => {
+    const folders = await apiGet(endpoint + "/folders", {cache:false});
+    const matches = folders.filter(folder => folder.parent_id == null && folder.name === READING_FOLDER);
+    if (matches.length > 1 && !optional) throw new Error("長文Ⅰデータのフォルダが重複しています。");
+    return matches.length === 1 ? apiGet(endpoint + "/files?folder_id=" + encodeURIComponent(matches[0].id), {cache:false}) : [];
+  };
+  const loadLegacyTitles = async files => {
+    const titleFiles = files.filter(entry => entry.name === READING_TITLES_FILE);
+    if (titleFiles.length !== 1 || !(titleFiles[0].size > 0 && titleFiles[0].size <= READING_TITLES_MAX_BYTES)) return null;
+    return apiGet(endpoint + "/files/" + encodeURIComponent(titleFiles[0].id) + "/download", {cache:false}).catch(() => null);
+  };
+
+  const primary = await apiGet("/print/private-packets/reading1/" + encodeURIComponent(series), {cache:false, missing:true});
   if (primary) {
     const packet = validateReadingPacket(series, primary.packet, {requireEdition:primary.edition});
     if (primary.edition || !needsAnswerTitle) return packet;
     const titles = await apiGet("/print/private-packets/reading1-titles", {cache:false, missing:true});
     if (titles) return attachReadingTitles(packet, titles.packet);
-    // A legacy primary packet may still rely on the legacy title file.
+    // Only the optional title needs a legacy lookup. Never replace the validated private packet.
+    const files = await filesInFolder({optional:true}).catch(() => []);
+    return attachReadingTitles(packet, await loadLegacyTitles(files));
   }
-  const endpoint = "/material-library";
-  const folders = await apiGet(endpoint + "/folders", { cache: false });
-  const matches = folders.filter(folder => folder.parent_id == null && folder.name === READING_FOLDER);
-  if (matches.length > 1) throw new Error("長文Ⅰデータのフォルダが重複しています。");
-  if (!matches.length) return null;
-  const files = await apiGet(endpoint + "/files?folder_id=" + encodeURIComponent(matches[0].id), { cache: false });
+
+  const files = await filesInFolder();
   const {file, edition} = selectReadingFile(files, series);
   if (!file) return null;
   if (file.size < 1 || file.size > READING_MAX_BYTES) throw new Error("教材データのサイズが不正です。");
-  const packet = await apiGet(endpoint + "/files/" + encodeURIComponent(file.id) + "/download", { cache: false });
+  const packet = await apiGet(endpoint + "/files/" + encodeURIComponent(file.id) + "/download", {cache:false});
   const validated = validateReadingPacket(series, packet, {requireEdition:edition});
   if (edition || !needsAnswerTitle) return validated;
-  const titleFiles = files.filter(entry => entry.name === READING_TITLES_FILE);
-  // Keep the worksheet usable if the optional, independently versioned title file is missing.
-  if (titleFiles.length !== 1 || !(titleFiles[0].size > 0 && titleFiles[0].size <= READING_TITLES_MAX_BYTES)) return validated;
-  const titles = await apiGet(endpoint + "/files/" + encodeURIComponent(titleFiles[0].id) + "/download", { cache: false }).catch(() => null);
-  return attachReadingTitles(validated, titles);
+  return attachReadingTitles(validated, await loadLegacyTitles(files));
 }
 
 function paginateReading(round, { series, paper, orientation, showTitle }, isAnswer) {
