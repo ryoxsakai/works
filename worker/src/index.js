@@ -6862,13 +6862,22 @@ export default {
         const raw=await request.text();if(new TextEncoder().encode(raw).length>1000000)throw httpError(413,"material input too large");
         let body;try{body=JSON.parse(raw);}catch{throw httpError(400,"invalid JSON");}
         const {mutateMaterialLibrary}=await import("./material-library-guarded.js");
-        try{await ensureMaterialSchema(env);return json(await mutateMaterialLibrary(env,body),{...headers,"Cache-Control":"no-store"});}
+        try{
+          await ensureMaterialSchema(env);
+          const result = await mutateMaterialLibrary(env, body);
+          if (body?.op === "folder_update") {
+            const { adaptPrintArchiveFolderAck } = await import("./print-archive-folders.js");
+            return json(adaptPrintArchiveFolderAck(body, result), {...headers,"Cache-Control":"no-store"});
+          }
+          return json(result,{...headers,"Cache-Control":"no-store"});
+        }
         catch(error){if(error.material_guard_error!==true)error.status=500;throw error;}
       }
 
       if (url.pathname === "/api/material-library/folders" && request.method === "GET") {
         const folders = await readMaterialFolders(env);
-        if (env.WORKS_PRIVATE_PRINT_PACKETS !== "1") return json(folders, headers);
+        if (env.WORKS_PRIVATE_PRINT_PACKETS !== "1" || url.searchParams.get("view") !== "print-archive-v1")
+          return json(folders, headers);
         const { markPrintArchiveFolders } = await import("./print-archive-folders.js");
         return json(await markPrintArchiveFolders(folders, getMaterialDb(env)), headers);
       }
