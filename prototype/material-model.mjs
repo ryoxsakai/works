@@ -8,7 +8,7 @@ export function assertMaterialAck(body,value){
  if(!target||affected.length!==ids.length||new Set(affected.map(r=>r.id)).size!==ids.length||affected.some(r=>!ids.includes(r.id)))return bad();
  const parent=kind==='folders'?'parent_id':'folder_id';
  for(const row of affected){const old=rows.find(r=>r.id===row.id);if(!old)return bad();if(body.op.endsWith('_delete')){if(JSON.stringify(materialSnapshot({folders:[],files:[],[kind]:[row]})[kind])!==JSON.stringify(materialSnapshot({folders:[],files:[],[kind]:[old]})[kind]))return bad();continue;}
- for(const [key,previous]of Object.entries(old)){if(['folder_count','file_count'].includes(key))continue;let expected=previous;
+ for(const [key,previous]of Object.entries(old)){if(['folder_count','file_count','print_internal_archive'].includes(key))continue;let expected=previous;
  if(row.id===body.id){if(key==='name'&&body.name!==undefined)expected=body.name.trim();if(key===parent&&Object.hasOwn(body,parent))expected=body[parent]||null;if(key==='material_code'&&body.material_code!==undefined)expected=body.material_code.trim();}
  if(key==='sort_order'){if(body.order)expected=body.order.indexOf(row.id);else if(row.id===body.id&&Object.hasOwn(body,parent)&&(old[parent]||null)!==(body[parent]||null))continue;}
  if(row[key]!==expected)return bad();}
