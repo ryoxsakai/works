@@ -125,7 +125,7 @@ function newSeed() {
 
 const apiCache = new Map();
 
-async function apiGet(path, { cache = true } = {}) {
+async function apiGet(path, { cache = true, missing = false } = {}) {
   if (cache && apiCache.has(path)) return apiCache.get(path);
   const token = getSessionToken();
   if (!token) throw new Error("not signed in");
@@ -135,6 +135,7 @@ async function apiGet(path, { cache = true } = {}) {
     window.location.reload();
     throw new Error("セッションが切れました。再度ログインしてください。");
   }
+  if (missing && res.status === 404) return null;
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || "テストのデータを取得できませんでした。");
@@ -1326,6 +1327,14 @@ function refreshReadingChecklist() {
 }
 
 async function loadReadingPacket(series, needsAnswerTitle) {
+  const primary = await apiGet("/print/private-packets/reading1/" + encodeURIComponent(series), { cache: false, missing: true });
+  if (primary) {
+    const packet = validateReadingPacket(series, primary.packet, {requireEdition:primary.edition});
+    if (primary.edition || !needsAnswerTitle) return packet;
+    const titles = await apiGet("/print/private-packets/reading1-titles", {cache:false, missing:true});
+    if (titles) return attachReadingTitles(packet, titles.packet);
+    // A legacy primary packet may still rely on the legacy title file.
+  }
   const endpoint = "/material-library";
   const folders = await apiGet(endpoint + "/folders", { cache: false });
   const matches = folders.filter(folder => folder.parent_id == null && folder.name === READING_FOLDER);
@@ -1441,6 +1450,8 @@ function refreshGrammar3Checklist() {
 }
 
 async function loadGrammar3Units(series, {cache = false} = {}) {
+  const primary = await apiGet("/print/private-packets/grammar3/" + encodeURIComponent(series), {cache, missing:true});
+  if (primary) return validateGrammar3(primary.packet);
   const [, filename] = GRAMMAR3_BOOKS.get(series);
   const base = "/material-library";
   const folders = await apiGet(base + "/folders", {cache});
@@ -1537,6 +1548,8 @@ word2ScopeToggle.addEventListener("click", () => {
 });
 
 async function loadWord2Scope() {
+  const primary = await apiGet("/print/private-packets/medical-vocab-scope", {cache:false, missing:true});
+  if (primary) return validateWord2Scope(primary.packet);
   const library = "/material-library";
   const folders = await apiGet(library + "/folders", {cache:false});
   const matches = folders.filter(folder => folder.parent_id == null && folder.name === WORD2_SCOPE_FOLDER);

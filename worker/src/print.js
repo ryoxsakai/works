@@ -158,6 +158,10 @@ async function readGrammarQuestions(env, params) {
 // 該当するルートならResponseを、そうでなければnullを返す。
 export async function handlePrintRoutes(url, request, env, json, headers) {
   if (request.method !== "GET" || !url.pathname.startsWith("/api/print/")) return null;
+  if (url.pathname.startsWith("/api/print/private-packets/")) {
+    const { readPrivatePrintPacket } = await import("./print-private-packets.js");
+    return readPrivatePrintPacket(url, env, json, headers);
+  }
 
   if (url.pathname === "/api/print/word-books") {
     return json(await readWordBooks(env), headers);
