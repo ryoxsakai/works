@@ -20,6 +20,8 @@ ALLOWED_ORIGIN = "https://works.lrnr.jp"
 KDP_MCP_WRITE_ENABLED = "true"
 # Separate explicit OAuth consent; existing Works grants do not gain editing rights.
 PRINT_MCP_WRITE_ENABLED = "true"
+# Separately consented, append-only access to the Grammar I example collection.
+PRINT_GRAMMAR1_IMPORT_ENABLED = "true"
 
 # 以下はここに書かず、Cloudflareダッシュボード(Workers & Pages → works →
 # 設定 → 変数とシークレット)でSecretとして追加すること:
