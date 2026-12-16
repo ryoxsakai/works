@@ -363,3 +363,30 @@ test('Grammar II 1000 offers only Unit 01–20 and preserves original continuous
   assert.equal(x.sections[0].context,'Context [999] and [1000].');
   db.close();
 });
+
+test('private packets inherit login, route allowlist, and no-store; unavailable and invalid data fail differently', async () => {
+  const accesses = [];
+  const expected = { version: 1, rounds: [{ synthetic: true }] };
+  const bucket = { async get(key) {
+    accesses.push(key);
+    if (key.endsWith('works-reading1-high-cloze-lexical.json')) return { size: 42, json: async () => expected };
+    if (key.endsWith('medical-vocab-scope-v3.json')) return { size: 150001, json: async () => { throw new Error('must not read oversized data'); } };
+    return null;
+  } };
+  const target = 'private-packets/reading1/high-cloze';
+  const off = fixture({ MATERIALS_BUCKET: bucket });
+  assert.equal((await off.request(target)).status, 404);
+  const on = fixture({ MATERIALS_BUCKET: bucket, WORKS_PRIVATE_PRINT_PACKETS: '1' });
+  assert.equal((await on.request(target, { auth: null })).status, 401);
+  assert.equal((await on.request(target, { method: 'POST' })).status, 405);
+  assert.equal((await on.request(target + '?key=arbitrary')).status, 404);
+  assert.equal((await on.request('private-packets/reading1/invented')).status, 404);
+  assert.deepEqual(accesses, []);
+  const ok = await on.request(target);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(await ok.json(), { packet: expected, edition: 'lexical' });
+  assert.deepEqual(accesses, ['print-private-v1/works-reading1-high-cloze-lexical.json']);
+  assert.equal((await on.request('private-packets/grammar3/rapid')).status, 404);
+  assert.equal((await on.request('private-packets/medical-vocab-scope')).status, 503);
+});

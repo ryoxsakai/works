@@ -120,6 +120,17 @@ try {
         export const isStandaloneHomeScreenApp=()=>false;
         export const watchAuth=({onSignedIn})=>onSignedIn({email:'teacher@example.invalid',picture:''});
       `});
+      if(url.pathname.startsWith('/api/print/private-packets/')) {
+        assert.equal(route.request().headers().authorization,'Bearer qa');
+        if(!process.env.WORKS_PRIVATE_PACKET_FIXTURE) return route.fulfill({status:404,json:{error:'Not found'}});
+        const series=url.pathname.split('/').at(-1);
+        if(series==='reading1-titles') { downloaded.add('titles'); return route.fulfill({json:{packet:titles,edition:null}}); }
+        const data=lexical.get(series)??editions.get(series)??packets.get(series);
+        if(!data) return route.fulfill({status:404,json:{error:'Not found'}});
+        const id=data.edition==='lexical'?'lex-'+series:data.edition==='expository'?'ex-'+series:series;
+        downloaded.add(id);
+        return route.fulfill({json:{packet:data,edition:data.edition??null}});
+      }
       if(url.pathname==='/api/material-library/folders') return route.fulfill({json:[{id:'reading-store',parent_id:null,name:READING_FOLDER}]});
       if(url.pathname==='/api/material-library/files') {
         if(url.searchParams.get('folder_id')!=='reading-store') return route.fulfill({json:[]});
