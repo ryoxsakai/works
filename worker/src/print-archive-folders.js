@@ -36,3 +36,16 @@ export async function markPrintArchiveFolders(folders, db) {
     }
   }));
 }
+
+// Old loaded clients compare all expected row fields, including presentation-only metadata.
+// Use only DB-acknowledged rows; request data never changes the durable mutation result.
+export function adaptPrintArchiveFolderAck(body, result) {
+  if (body?.op !== "folder_update" || !Array.isArray(result?.affected) ||
+      !Array.isArray(body.expected?.folders)) return result;
+  const decoratedIds = new Set(body.expected.folders
+    .filter(row => row?.print_internal_archive === true)
+    .map(row => row.id));
+  if (!decoratedIds.size) return result;
+  return {...result, affected:result.affected.map(row => decoratedIds.has(row.id)
+    ? {...row, print_internal_archive:true} : row)};
+}

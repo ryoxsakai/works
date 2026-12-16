@@ -87,7 +87,9 @@ async function api(path, options = {}) {
   if (options.body && !(options.body instanceof Blob) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const res = await fetch(API_BASE + path, { ...options, headers });
+  const requestPath = path === "/folders" && (!options.method || options.method === "GET")
+    ? "/folders?view=print-archive-v1" : path;
+  const res = await fetch(API_BASE + requestPath, { ...options, headers });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data.error || "通信に失敗しました (" + res.status + ")");
