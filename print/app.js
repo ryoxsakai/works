@@ -1,4 +1,4 @@
-import { decodeWorksPrintQR, encodeWorksPrintQR, landscapePaper, layoutPaper, paperLabels, paperSides, previewLink, sideLabels, targetWord1Book } from "./qr/codec.mjs?v=4";
+import { decodeWorksPrintQR, encodeWorksPrintQR, landscapePaper, layoutPaper, paperLabels, paperSides, previewLink, sideLabels, targetWord1Book } from "./qr/codec.mjs?v=5";
 import { worksQRImage } from "./qr/qrcode-view.mjs?v=1";
 import { GRAMMAR3_BOOKS, GRAMMAR3_FOLDER, GRAMMAR3_LIMIT, GRAMMAR3_TOTAL, validateGrammar3, grammar3Body } from "./grammar3.mjs?v=4";
 import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES } from "./reading1.mjs?v=7";
@@ -414,7 +414,9 @@ function fitPreview() {
   const available = Math.max(1, els.preview.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
   frames.forEach((frame) => {
     const sheet = frame.firstElementChild;
-    const scale = Math.min(document.body.dataset.worksQrOutputPaper==="A4L" ? 210/297 : 1, available / sheet.offsetWidth);
+    const output = document.body.dataset.worksQrOutputPaper;
+    const printScale = !output ? 1 : .96 * (output==="A4L" ? 210/297 : output==="B5P" ? 257/297 : 1);
+    const scale = Math.min(printScale, available / sheet.offsetWidth);
     sheet.style.transform = `scale(${scale})`;
     frame.style.width = `${sheet.offsetWidth * scale}px`;
     frame.style.height = `${sheet.offsetHeight * scale}px`;
@@ -1712,7 +1714,8 @@ function getQrConfig() {
     sheets.every(f=>!f.classList.contains("sheet-a3") && f.classList.contains("sheet-portrait")) ? "A4P" : null;
   const qLayout=sizeOf(problems),aLayout=answers.length ? sizeOf(answers) : null;
   if (!qLayout || (answers.length && !aLayout)) return null;
-  const output=(layout,paper)=>layout==="A3L" && paper==="A4L" ? "A4L" : layout;
+  const output=(layout,paper)=>layout==="A3L" && paper==="A4L" ? "A4L" :
+    layout==="A4P" && paper==="B5P" ? "B5P" : layout;
   return {mode,book:s.series ?? s.book,unit,paper:output(qLayout,state.qrOutputPaper),answerPaper:output(aLayout,state.qrOutputAnswerPaper),sides:qrUI.sides.value,
     withAnswer:s.withAnswer,answerOnly:state.qrAnswerOnly===true,count:Number(s.count),order:s.order,direction:mode==="word1" && isGrammarPointsBook(wordBooks.find(b=>String(b.id)===String(s.book))) ? "meaning" : s.direction,
     seed:s.seed,showTitle:s.showTitle,problems:problems.length,answers:answers.length};
@@ -1751,11 +1754,13 @@ function syncQr() {
   if (qrImport && (requestedPart==="Q" || requestedPart==="A")) {
     const actualPaper=requestedPart==="Q" ? config.paper : config.answerPaper;
     if (!actualPaper) return;
-    setPageOrientation(landscapePaper(actualPaper)?"landscape":"portrait",actualPaper.slice(0,2));
+    // CSS B5 is ISO; the RICOH queue uses JIS B5 (182 × 257 mm).
+    if(actualPaper==="B5P") els.pageSizeStyle.textContent="@page { size: 182mm 257mm; margin: 0; }";
+    else setPageOrientation(landscapePaper(actualPaper)?"landscape":"portrait",actualPaper.slice(0,2));
     document.body.dataset.worksQrPart=requestedPart;
     document.body.dataset.worksQrOutputPaper=actualPaper;
     if(config.answerOnly) for(const frame of els.preview.querySelectorAll(':scope > .sheet-frame[data-qr-part="Q"]')) frame.remove();
-    if(actualPaper==="A4L") fitPreview();
+    fitPreview();
   }
   document.body.dataset.worksQrReady="true";
   document.body.dataset.worksQrJob=payload;
