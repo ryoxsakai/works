@@ -281,7 +281,7 @@ async function start(){
     frame.setAttribute("aria-hidden","true");
     frame.tabIndex=-1;
     const loaded=new Promise(resolve=>frame.addEventListener("load",resolve,{once:true}));
-    frame.src="/print/?qr=engine&v=vbc-scope-multipage-1";
+    frame.src="/print/?qr=engine&v=print-auth-retry-1";
     $("engine-mount").append(frame);
     await deadline(loaded);
     const view=frame.contentWindow;
@@ -298,7 +298,10 @@ async function start(){
     if(!engine)throw Error("Could not load print engine");
     catalog=await deadline(engine.catalog());
     if(!catalog){
-      setStatus("WorksのGoogleログインが必要です。");
+      const authState = typeof engine.authStatus === "function" ? await deadline(engine.authStatus()) : "reauth";
+      setStatus(authState === "retry"
+        ? "ログイン状態を確認できませんでした。通信を確認して再読み込みしてください。"
+        : "WorksのGoogleログインが必要です。");
       $("auth-panel").hidden=false;
       $("ios-auth-note").hidden=!window.navigator.standalone;
       return;

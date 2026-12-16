@@ -16,7 +16,7 @@ import {
   signOutUser,
   getSessionToken,
   isStandaloneHomeScreenApp,
-} from "../shared/auth.js?v=15";
+} from "../shared/auth.js?v=print-auth-retry-1";
 
 const API_BASE = "/api";
 const url = new URL(location.href);
@@ -2039,12 +2039,14 @@ els.signOutBtn.addEventListener("click", async () => {
 // Same-origin dedicated QR station: use the live catalog and the normal Works
 // paginator. The frame never prints and never writes the regular print settings.
 let engineAuthDone;
+let engineAuthStatus = "pending";
 let engineRequest = 0;
 if (qrEngine) {
   const authenticated = new Promise(resolve => { engineAuthDone = resolve; });
   const toUnits = choices => [...choices].map(([id,label]) => ({id:String(id),label:String(label)}));
   const make = (id,name,units=null) => ({id:String(id),name:String(name),units});
   window.worksQrEngine = Object.freeze({
+    async authStatus() { await authenticated; return engineAuthStatus; },
     async catalog() {
       if (!await authenticated) return null;
       return {
@@ -2079,6 +2081,7 @@ if (qrEngine) {
 }
 
 watchAuth({
+  preserveOnTransient: true,
   onSignedIn: async (user) => {
     const account = user.email?.trim().toLowerCase();
     const key = account ? `${SHEET_TEXT_KEY}:${account}` : "";
@@ -2114,10 +2117,12 @@ watchAuth({
       renderEmpty("QRに対応する教材・単元を確認できませんでした。");
       qrUI.state.textContent="元のページでQRを作り直してください。";
     } else if (!qrEngine) await setMode(["word2", "grammar1", "grammar2", "grammar3", "reading1"].includes(state.mode) ? state.mode : "word1");
+    engineAuthStatus = "ready";
     engineAuthDone?.(true);
     document.body.dataset.serviceReady = "true";
   },
-  onSignedOut: (message) => {
+  onSignedOut: (message, status = "reauth") => {
+    engineAuthStatus = status;
     engineAuthDone?.(false);
     clearQr();
     resetWordRange();

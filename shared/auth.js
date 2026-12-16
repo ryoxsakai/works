@@ -75,7 +75,12 @@ export async function getGoogleAccessToken({signal=AbortSignal.timeout(15000)}={
       headers: { Authorization: `Bearer ${sessionToken}` },signal,
     })
       .then(async (res) => {
-        if (!res.ok) throw new Error(`Googleトークンの取得に失敗しました (${res.status})`);
+        if (!res.ok) {
+          const data = res.status === 400 ? await res.json().catch(() => null) : null;
+          const reauth = res.status === 401 || res.status === 403 ||
+            data?.error === "Googleカレンダーへの認可がありません。再度ログインしてください。";
+          throw Object.assign(new Error(`Googleトークンの取得に失敗しました (${res.status})`), { reauth });
+        }
         const data = await res.json();
         // A late response from an aborted attempt cannot replace a newer token.
         if(signal.aborted)throw signal.reason||new DOMException('Read aborted','AbortError');
@@ -102,7 +107,7 @@ function announceUser(user) {
   window.dispatchEvent(new CustomEvent("works-user", { detail: user }));
 }
 
-export async function watchAuth({ onSignedIn, onSignedOut: pageSignedOut }) {
+export async function watchAuth({ onSignedIn, onSignedOut: pageSignedOut, preserveOnTransient = false }) {
   const onSignedOut = (...args) => { announceUser(null); return pageSignedOut(...args); };
   const params = new URLSearchParams(window.location.search);
   const code = params.get("code");
@@ -152,8 +157,14 @@ export async function watchAuth({ onSignedIn, onSignedOut: pageSignedOut }) {
     }
     sessionToken = null;
     cachedGoogleToken = null;
+    if (preserveOnTransient && !err?.reauth) {
+      // Never grant access without verification. Keep the local credential so
+      // an offline, timeout, or upstream failure can be retried after recovery.
+      onSignedOut("ログイン状態を確認できませんでした。通信を確認して再読み込みしてください。", "retry");
+      return;
+    }
     clearStoredSession();
-    onSignedOut(null);
+    onSignedOut(null, "reauth");
   }
 }
 
