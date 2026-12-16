@@ -34,7 +34,18 @@
   .works-qr-page[data-works-qr-ready="false"] #preview { display:none !important; }
 }
 
-/* Keep the measured A3 pagination and scale to the A4 landscape sheet only at print time. */
+/* Preserve pagination, then center the page with a 2% safety margin on each side. */
 @media print {
-  .works-qr-page[data-works-qr-output-paper="A4L"] #preview .sheet-a3.sheet-landscape { zoom: .7070707; }
+  .works-qr-page[data-works-qr-output-paper] #preview .sheet-frame {
+    break-inside: avoid;
+    padding-top: var(--qr-safe-top);
+  }
+  .works-qr-page[data-works-qr-output-paper] #preview .sheet {
+    zoom: var(--qr-print-zoom);
+    margin-inline: auto;
+  }
+  .works-qr-page[data-works-qr-output-paper="A4P"] { --qr-print-zoom: .96; --qr-safe-top: 5.94mm; }
+  .works-qr-page[data-works-qr-output-paper="A3L"] { --qr-print-zoom: .96; --qr-safe-top: 5.94mm; }
+  .works-qr-page[data-works-qr-output-paper="A4L"] { --qr-print-zoom: .6787879; --qr-safe-top: 4.2mm; }
+  .works-qr-page[data-works-qr-output-paper="B5P"] { --qr-print-zoom: .8307071; --qr-safe-top: 5.14mm; }
 }

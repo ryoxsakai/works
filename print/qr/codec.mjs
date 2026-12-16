@@ -14,11 +14,16 @@ export const landscapePaper = paper => paper === "A3L" || paper === "A4L";
 export const layoutPaper = paper => landscapePaper(paper) ? "A3" : "A4";
 export const paperSides = (paper, sides) => sides === "S" ? "S" : landscapePaper(paper) ? "DS" : "DL";
 
+function supportedPaper(mode, paper) {
+  return paper === "A4P" || paper === "B5P" ||
+    (landscapePaper(paper) && ["word1","grammar1","grammar2","reading1"].includes(mode));
+}
+
 function modeFields(mode, book, unit, paper, option) {
   if (book.length > 28 || !BOOK.test(book)) return null;
   const sampling = mode === "word1" || mode === "grammar1";
   if (sampling && !NUM.test(book)) return null;
-  if (paper !== "A4P" && (!landscapePaper(paper) || !["word1","grammar1","grammar2","reading1"].includes(mode))) return null;
+  if (!supportedPaper(mode,paper)) return null;
   if (mode === "word1") {
     const range = RANGE.exec(unit);
     if (!WORD_UNIT.test(unit) && !(range && Number(range[1]) <= Number(range[2]))) return null;
@@ -53,8 +58,7 @@ export function decodeWorksPrintQR(input) {
   const extra = modeFields(mode,book,unit,paper,option);
   if (!extra) return null;
   if (mode === "word1" && landscapePaper(paper) && sides !== "S") return null;
-  if (answers === "0" ? answerPaper !== "N" : (answerPaper !== "A4P" &&
-      !(landscapePaper(answerPaper) && ["word1","grammar1","grammar2","reading1"].includes(mode)))) return null;
+  if (answers === "0" ? answerPaper !== "N" : !supportedPaper(mode,answerPaper)) return null;
   if (mode === "word1" && answers === "1" && paper !== answerPaper) return null;
   return Object.freeze({raw,mode,book:book.toLowerCase(),unit,paper,sides,withAnswer:answers!=="0",answerOnly,answerPaper:answers!=="0"?answerPaper:null,color,...extra});
 }
@@ -77,6 +81,6 @@ export function encodeWorksPrintQR(config) {
 }
 
 export const sideLabels = Object.freeze({S:"片面",DL:"両面・長辺とじ",DS:"両面・短辺とじ"});
-export const paperLabels = Object.freeze({A4P:"A4縦",A4L:"A4横（縮小）",A3L:"A3横"});
+export const paperLabels = Object.freeze({A4P:"A4縦",B5P:"B5縦",A4L:"A4横（縮小）",A3L:"A3横"});
 export const qrPreviewPath = "/print/?qr=1";
 export const previewLink = (raw, part) => qrPreviewPath + "#job=" + encodeURIComponent(raw) + (["Q","A"].includes(part) ? "&part=" + part : "");
