@@ -371,12 +371,17 @@ function renderBreadcrumb() {
   }
 }
 
+function archiveVisible(folder) {
+  return folder?.print_internal_archive !== true ||
+    new URLSearchParams(location.search).get("show_print_archive") === "1";
+}
+
 function renderFolders() {
   els.folderGrid.replaceChildren();
   const query = els.search.value.trim().toLocaleLowerCase("ja");
   const children = folders.filter((folder) => {
     const sameParent = (folder.parent_id || null) === currentFolderId;
-    return sameParent && (!query || folder.name.toLocaleLowerCase("ja").includes(query));
+    return archiveVisible(folder) && sameParent && (!query || folder.name.toLocaleLowerCase("ja").includes(query));
   });
 
   for (const folder of children) {
@@ -595,7 +600,7 @@ function renderTree() {
   const rootChildren = document.createElement("div");
   rootChildren.className = "material-tree-children";
   const topFolders = folders.filter(
-    (folder) => !folder.parent_id && treeNodeMatches(folder, query)
+    (folder) => !folder.parent_id && archiveVisible(folder) && treeNodeMatches(folder, query)
   );
   const rootFiles = filesInFolder(null).filter(
     (file) => matchesMaterialFile(file, query)
@@ -623,7 +628,9 @@ function groupMaterialTags(allFiles, query = "") {
 }
 
 function renderTags() {
-  const groups = groupMaterialTags(treeFiles, els.tagSearch.value);
+  const groups = groupMaterialTags(
+    treeFiles.filter(file => archiveVisible(folderById(file.folder_id))), els.tagSearch.value
+  );
   els.tags.replaceChildren();
   els.tagCount.textContent = groups.length + "タグ";
   els.tagsEmpty.hidden = groups.length > 0;

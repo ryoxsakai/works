@@ -6867,7 +6867,10 @@ export default {
       }
 
       if (url.pathname === "/api/material-library/folders" && request.method === "GET") {
-        return json(await readMaterialFolders(env), headers);
+        const folders = await readMaterialFolders(env);
+        if (env.WORKS_PRIVATE_PRINT_PACKETS !== "1") return json(folders, headers);
+        const { markPrintArchiveFolders } = await import("./print-archive-folders.js");
+        return json(await markPrintArchiveFolders(folders, getMaterialDb(env)), headers);
       }
 
       if (url.pathname === "/api/material-library/folders" && request.method === "POST") {
