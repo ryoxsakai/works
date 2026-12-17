@@ -464,7 +464,13 @@ function renderEmpty(message) {
 
 let wordBooks = [];
 const GRAMMAR_POINTS_BOOK = "文法ポイント集";
-const GRAMMAR_POINTS_LESSONS = new Map([[20, "第20講 イディオム1"], [21, "第21講 イディオム2"]]);
+const GRAMMAR_POINTS_LESSONS = new Map([
+  [2, "第2講 決まった前置詞を伴う他動詞"],
+  [15, "第15講 使い分けに注意すべき名詞"],
+  [16, "第16講 派生語が紛らわしい形容詞"],
+  [20, "第20講 イディオム1"],
+  [21, "第21講 イディオム2"],
+]);
 const isGrammarPointsBook = book => book?.name === GRAMMAR_POINTS_BOOK;
 const BOOT_CAMP_BOOK = "Vocabulary Boot Camp";
 const isBootCampBook = book => book?.name === BOOT_CAMP_BOOK;
@@ -2077,7 +2083,10 @@ if (qrEngine) {
       return {
         word1: wordBooks.map(b => {
           const numbers=wordSections(b);
-          const units=numbers.map(n=>({id:"U"+n,label:wordUnitName(b,n)}));
+          const limits = isGrammarPointsBook(b) ? new Map((b.units || []).map(unit =>
+            [unit.section_no, unit.last_no - unit.first_no + 1])) : null;
+          const units=numbers.map(n=>({id:"U"+n,label:wordUnitName(b,n),
+            ...(limits?.has(n) ? {count:limits.get(n)} : {})}));
           return make(b.id,b.name,units);
         }),
         word2: Object.entries(WORD2_BOOKS).map(([id,b])=>make(id,[b.title,b.edition].filter(Boolean).join(" "),toUnits(word2ChoiceMap(id)))),
