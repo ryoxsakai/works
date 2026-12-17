@@ -69,7 +69,32 @@ try {
   const print=panel.getByRole("button",{name:"印刷",exact:true});
   const paper=panel.getByRole("combobox",{name:"用紙"});
   const edit=panel.getByRole("button",{name:"見出しを編集"});
+  if (width < 720) {
+    await expect(ui.getByRole("textbox", {name:"授業方針",exact:true})).toHaveValue("既存の生徒メモ");
+    await expect(panel).toBeHidden();
+    await panel.locator("#print-curriculum").evaluate(button => button.click());
+    await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+    await expect(page.locator("#works-student-chart-output")).toHaveCount(0);
+    assert.equal(await page.evaluate(() => window.chartPrintCalls || 0), 0);
+    assert.deepEqual(writes,[]);
+    console.log(`PASS ${width}px: student tab loads without print controls or a printable student chart.`);
+  } else {
   await expect(print).toBeEnabled({timeout:15000});
+  if (!resident) {
+    await edit.click();
+    await expect(panel.locator("dialog")).toBeVisible();
+    await page.setViewportSize({width:719,height:848});
+    await expect(panel).toBeHidden();
+    await expect(panel.locator("dialog")).not.toHaveAttribute("open","");
+    await panel.locator("#print-curriculum").evaluate(button => button.click());
+    await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+    await expect(page.locator("#works-student-chart-output")).toHaveCount(0);
+    assert.equal(await page.evaluate(() => window.chartPrintCalls || 0), 0);
+    await page.setViewportSize({width:720,height:848});
+    await expect(panel).toBeVisible();
+    await expect(print).toBeEnabled();
+    await page.setViewportSize({width,height:848});
+  }
   await expect(title).toHaveText("生徒カルテ");
   await expect(name).toHaveText("印刷サンプル");
   await expect(ui.locator('[data-section-toggle="memo"]')).toHaveText("授業方針");
@@ -284,6 +309,7 @@ try {
   assert.deepEqual(writes,[]);
   assert.deepEqual(errors,[]);
   console.log(`PASS ${width}px: live chart preview and isolated heading edits; A4/A3 pagination and actual PDF; no stale student or writes.`);
+  }
 } finally {
   releaseSecond?.();
   await browser?.close();

@@ -1,0 +1,20 @@
+/* Preview mirrors the letterhead of the student chart without exposing other tab content. */
+#schedule-print-panel { display:none; scrollbar-gutter:stable; scroll-margin-block:1rem; }
+#schedule-print-panel[hidden],#print-schedule[hidden] { display:none!important; }
+#print-schedule {display:none}
+@media (min-width:720px) {
+  #schedule-print-panel { display:block; margin-top:1rem; }
+  #print-schedule { display:inline-flex; }
+}
+.schedule-print-preview { background:var(--works-surface-sunken);border-radius:8px;padding:12px; }
+.schedule-print-paper {box-sizing:border-box; width:min(100%,210mm); min-height: min(82vh,297mm); margin:auto; padding:clamp(1rem,4vw,12mm); color:#162436; background:#fff; box-shadow:0 3px 14px rgb(20 33 58 / .15);font-size:11pt;line-height:1.5;overflow-wrap:anywhere;color-scheme:light}
+.schedule-print-paper header {border-top:1.2mm solid #1e4c93;border-bottom:1px solid #8ca5c6;padding:2mm 0;margin:0 0 5mm}
+.schedule-print-paper h4 {font-size:17pt;margin:0;color:#1e4c93}
+.schedule-print-paper p {margin:0}
+.schedule-print-paper table {width:100%;table-layout:fixed;border-collapse:collapse}
+.schedule-print-paper th,.schedule-print-paper td {text-align:left;vertical-align:top;border-bottom:1px solid #c6d6eb;padding:2.2mm 1.5mm;overflow-wrap:anywhere;white-space:pre-wrap}
+.schedule-print-paper th {color:#1e4c93}
+.schedule-print-paper th:first-child {width:20%}
+.schedule-print-paper th:nth-child(2) {width:28%}
+.schedule-print-frame {position:fixed;left:-1000px;top:0;width:1px;height:1px;border:0}
+@media print {#schedule-print-panel{display:none!important}}
