@@ -1,4 +1,4 @@
-import {worksQRImage} from "./qrcode-view.mjs?v=1";
+import {worksQRImage} from "./qrcode-view.mjs?v=material-byte-1";
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(label,onClick,cls)=>{const b=el("button",label,cls);b.type="button";b.onclick=onClick;return b;};
 const byId=id=>document.getElementById(id);
@@ -80,7 +80,7 @@ export function mountMaterialStation({list,encode}) {
       ]:[el("p","両面・短辺とじ。仕上がりは"+(paper==="B4"?"B5":"A4")+"です。","notice")]));
     qr.replaceChildren();qrStatus.textContent="QRを作成しています…";
     try{
-      const img=await worksQRImage(await encode(item,settings));
+      const img=await worksQRImage(await encode(item,settings),{mode:"Byte",label:"教材印刷用QRコード"});
       if(request!==renderGeneration||!dialog.open)return;
       qr.replaceChildren(img);
       qrStatus.textContent="白黒・1部。印刷ステーションで読み取ってください。";
