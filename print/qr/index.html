@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<title>テスト印刷QR | Works</title>
+<title>印刷QR | Works</title>
 <script src="/shared/theme-init.js?v=1"></script>
 <link rel="icon" type="image/png" href="./works-qr-icon.png">
 <link rel="apple-touch-icon" href="./works-qr-icon.png">
@@ -14,13 +14,14 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&amp;display=swap">
 <link rel="stylesheet" href="/shared/header.css?v=feedback-1">
 <link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-9396673">
-<link rel="stylesheet" href="./station.css?v=works-2">
+<link rel="stylesheet" href="./station.css?v=works-materials-1">
+<script type="module" src="./material-entry.mjs?v=1"></script>
 <script type="module" src="./station.mjs?v=grammar-points-units-20261217"></script>
 </head>
 <body>
 <header class="station-header">
   <div class="page-header works-header station-masthead">
-    <h1 class="station-width"><span class="works-home"><span class="page-header-icon" aria-hidden="true">W</span><span>Works</span></span><span class="works-page-title">テスト印刷QR</span></h1>
+    <h1 class="station-width"><span class="works-home"><span class="page-header-icon" aria-hidden="true">W</span><span>Works</span></span><span id="print-kind" class="works-page-title tabs" role="group" aria-label="印刷の種類"></span></h1>
   </div>
   <div class="station-width" id="station-tabs" hidden>
     <nav class="tabs category-tabs" id="categories" aria-label="テストの種類"></nav>
@@ -37,6 +38,11 @@
     <nav id="jump-rail" class="jump-rail" aria-label="単元の目次"></nav>
     <div id="unit-groups"></div>
   </div>
+<section id="material-panel" hidden aria-label="教材印刷">
+    <nav id="material-folders" class="tabs material-folders" aria-label="フォルダ階層"></nav>
+    <p id="material-state" class="notice" role="status"></p>
+    <div id="material-rows" class="material-rows"></div>
+  </section>
 </main>
 <dialog id="job-dialog" aria-labelledby="job-heading">
   <div class="dialog-top"><div><p id="job-book"></p><h2 id="job-heading"></h2></div><button type="button" id="close-job" aria-label="閉じる">×</button></div>
@@ -45,6 +51,12 @@
   <p id="job-status" role="status"></p>
   <p><a id="answer-only-preview" href="/print/" hidden>解答プレビューを開く</a></p>
   <div id="job-options"></div>
+</dialog>
+<dialog id="material-dialog" aria-labelledby="material-name">
+  <div class="dialog-top"><div><p>教材印刷QR</p><h2 id="material-name"></h2></div><button type="button" id="material-close" aria-label="閉じる">×</button></div>
+  <div id="material-qr" class="job-qr" aria-label="QRコード表示欄"></div>
+  <p id="material-qr-status" role="status"></p>
+  <div id="material-options"></div>
 </dialog>
 <div id="engine-mount"></div>
 </body>
