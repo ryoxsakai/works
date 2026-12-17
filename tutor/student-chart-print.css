@@ -90,3 +90,8 @@
   }
   #works-student-chart-output .student-chart-sheet:last-child { break-after: auto; }
 }
+
+/* Match Tutor’s desktop student layout without affecting actual print media. */
+@media screen and (width < 720px) {
+  #student-chart-panel { display: none !important; }
+}

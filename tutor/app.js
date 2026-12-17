@@ -1,6 +1,7 @@
+import { connectSchedulePrint, renderSchedulePrint } from "./schedule-print.mjs?v=1";
 import { essayLessonName } from "../shared/student-profile-key.js?v=essay-record-split-1";
 import { bindOccurrenceFields, occurrenceMarkup } from './occurrence-fields.mjs?v=2';
-import { connectStudentChart } from "./student-chart-print.mjs?v=student-chart-saved-1";
+import { connectStudentChart } from "./student-chart-print.mjs?v=student-chart-desktop-1";
 import { placeServiceTabs } from "../shared/service-heading-tabs.mjs?v=1";
 import {termLessonPositions,termPosition,termUsesNumberedPlans,termFieldSlot} from '../shared/term-lesson-plan.mjs?v=numbered-default-1';
 import {createTermPlanEditors} from './term-lesson-editors.mjs?v=numbered-default-1';
@@ -4074,27 +4075,7 @@ els.rankSelects.forEach((select) => {
 // 印刷時はCSS(@media print)でフォーム・タブ・設定ボタン等の操作UIを非表示にする。
 // 授業進行の入力欄は、印刷時のみ内容を通常のテキストへ写し、改行や折り返しを保つ。
 
-// iOS Safari等では、ユーザー操作(クリック)から非同期に切り離すと
-// window.print()が無反応になることがあるため、必ずクリックハンドラ内で
-// 同期的に呼び出す(requestAnimationFrame等での遅延は行わない)。
-function triggerPrint() {
-  // 一部のモバイル環境ではwindow.print()が無反応(エラーも出さず何も起きない)
-  // ことがあるため、まずボタンのクリック自体は届いていることを画面上で確認できる
-  // ようにする。
-  els.actionError.textContent = "印刷を呼び出しました…反応がない場合はブラウザの共有/印刷メニューをお試しください";
-  els.actionError.classList.add("info");
-  if (typeof window.print !== "function") {
-    showActionError(new Error("この環境では印刷機能(window.print)がサポートされていません"));
-    return;
-  }
-  try {
-    window.print();
-  } catch (err) {
-    showActionError(err);
-  }
-}
-
-els.printScheduleBtn.addEventListener("click", () => triggerPrint());
+connectSchedulePrint();
 
 studentChart = connectStudentChart({
   panel: document.querySelector("#student-chart-panel"),
@@ -4182,6 +4163,8 @@ async function loadCalendarEvents() {
 }
 
 function showEventPlaceholder(message) {
+  document.getElementById("schedule-print-panel").hidden = true;
+  els.printScheduleBtn.hidden = true;
   els.calendarView.hidden = true;
   els.eventList.hidden = false;
   els.listWeekNav.hidden = true;
@@ -4310,6 +4293,8 @@ function renderListView(events) {
   els.calendarView.hidden = true;
   els.eventList.hidden = false;
   els.listWeekNav.hidden = false;
+  document.getElementById("schedule-print-panel").hidden = false;
+  els.printScheduleBtn.hidden = false;
 
   const weekStart = listWeekCursor;
   renderScheduleWeekDays(weekStart, events);
@@ -4322,6 +4307,7 @@ function renderListView(events) {
 
   if (dayEvents.length === 0) {
     els.eventList.innerHTML = `<li class="schedule-empty">${formatWeekLabel(new Date(`${selectedScheduleDate}T00:00:00`))}の授業予定はありません</li>`;
+    renderSchedulePrint(selectedScheduleDate, els.eventList);
     return;
   }
 
@@ -4356,9 +4342,12 @@ function renderListView(events) {
       <button type="button" class="event-filter-menu" data-token="${escapeHtml(summary)}" aria-label="${escapeHtml(summary)}で絞り込む"><i class="bx bx-filter"></i></button>
     </li>`;
   }).join("");
+  renderSchedulePrint(selectedScheduleDate, els.eventList);
 }
 
 function renderCalendarView(events) {
+  document.getElementById("schedule-print-panel").hidden = true;
+  els.printScheduleBtn.hidden = true;
   // 空き枠は一覧専用。月間カレンダーには通常の授業だけを表示する。
   events = events.filter((ev) => !isExcludedScheduleEvent(ev));
   els.eventList.hidden = true;

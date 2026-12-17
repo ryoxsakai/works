@@ -26,7 +26,8 @@
   <link rel="stylesheet" href="/tutor/dialogs.css?v=quick-winter-link-1">
     <link rel="stylesheet" href="/shared/works-dialogs.css?v=feedback-1" />
   <link rel="stylesheet" href="/tutor/refresh.css?v=ordinal-fields-1" />
-  <link rel="stylesheet" href="/tutor/student-chart-print.css?v=student-chart-half-1" />
+  <link rel="stylesheet" href="/tutor/schedule-print.css?v=1" />
+  <link rel="stylesheet" href="/tutor/student-chart-print.css?v=student-chart-desktop-1" />
     <link rel="stylesheet" href="/shared/interaction.css?v=1" />
   </head>
 <body class="tutor-bootstrap">
@@ -91,7 +92,7 @@
               <h2><span class="works-service-heading-label">授業予定</span></h2>
             </div>
             <div class="schedule-header-actions">
-              <button type="button" id="print-schedule" class="print-btn works-heading-action works-heading-action--icon" aria-label="印刷"><i class="bx bx-printer"></i></button>
+              <button type="button" id="print-schedule" hidden class="print-btn works-heading-action" aria-label="授業予定の印刷プレビュー"><i class="bx bx-printer" aria-hidden="true"></i> 印刷プレビュー</button>
             </div>
           </div>
           <div class="view-toggle schedule-view-toggle" role="group" aria-label="表示切り替え">
@@ -109,6 +110,14 @@
             <span id="list-week-label" class="sr-only"></span>
           </div>
           <ul id="event-list" aria-live="polite"></ul>
+          <section id="schedule-print-panel" hidden tabindex="-1" aria-labelledby="schedule-print-title">
+            <h3 id="schedule-print-title">印刷プレビュー</h3>
+            <div class="student-chart-toolbar">
+              <span>A4縦</span>
+              <button type="button" id="run-schedule-print" class="print-btn works-heading-action" disabled><i class="bx bx-printer" aria-hidden="true"></i> 印刷</button>
+            </div>
+            <div class="schedule-print-preview"><article class="schedule-print-paper"></article></div>
+          </section>
 
           <div id="calendar-view" hidden>
             <div class="calendar-nav">
@@ -615,6 +624,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=feedback-1" data-service-app="/tutor/app.js?v=lesson-memo-1"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=feedback-1" data-service-app="/tutor/app.js?v=desktop-print-preview-1"></script>
 </body>
 </html>

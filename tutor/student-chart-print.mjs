@@ -242,9 +242,10 @@ export function connectStudentChart({ panel, source, printName, describeContext,
   const titleField = form.elements.title, nameField = form.elements.name;
   let framePending = 0, context = null, sheets = [], clearStaged, lastHeader = null, editing = null, headingState = null;
   let dirty = true;
+  const desktop = window.matchMedia("(min-width: 720px)");
 
   try { paper.value = localStorage.getItem(PAPER_KEY) === "A3" ? "A3" : "A4"; } catch {}
-  const active = () => !panel.closest("[hidden], [inert]") && panel.getClientRects().length > 0;
+  const active = () => desktop.matches && !panel.closest("[hidden], [inert]") && panel.getClientRects().length > 0;
   const current = () => context ? describeContext(context) : null;
   const clearPreview = value => {
     preview.replaceChildren(); sheets = []; lastHeader = null;
@@ -331,7 +332,7 @@ export function connectStudentChart({ panel, source, printName, describeContext,
     titleField.readOnly = nameField.readOnly = submit.disabled = cancel.disabled = pending;
   }
   function openEdit(target = "title") {
-    if (!current() || !headingState?.saved || !lastHeader || dialog.open) return;
+    if (!active() || !current() || !headingState?.saved || !lastHeader || dialog.open) return;
     const {title,name} = lastHeader;
     editing = {context, state:headingState, base:{title,name}, busy:false};
     titleField.value = title;
@@ -354,7 +355,7 @@ export function connectStudentChart({ panel, source, printName, describeContext,
     e.preventDefault();
     const info = current();
     const attempt = editing;
-    if (!info || !attempt || attempt.context !== context || attempt.busy) return;
+    if (!active() || !info || !attempt || attempt.context !== context || attempt.busy) return;
     const { state, base } = attempt;
     const activeEdit = () => editing === attempt && headingState === state && context === attempt.context && dialog.open && current();
     const title = titleField.value.trim(), name = nameField.value.trim();
@@ -426,6 +427,15 @@ export function connectStudentChart({ panel, source, printName, describeContext,
   for (const section of nodes(source, ".collapsible-section")) {
     watch.observe(section, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class", "inert"] });
   }
+  function syncViewport() {
+    if (desktop.matches) { update(); return; }
+    clearStaged?.();
+    if (dialog.open) dialog.close();
+    editing = null;
+    if (framePending) cancelAnimationFrame(framePending);
+    framePending = 0;
+  }
+  desktop.addEventListener("change", syncViewport);
   window.addEventListener("resize", fitSheets);
   document.fonts?.ready.then(update);
 
@@ -487,6 +497,7 @@ html:has(#${PRINT_OUTPUT_ID}), body:has(> #${PRINT_OUTPUT_ID}) { margin: 0 !impo
   };
   host.addEventListener("beforeprint", beforePrint);
   window.addEventListener("pagehide", () => {
+    desktop.removeEventListener("change", syncViewport);
     host.removeEventListener("beforeprint", beforePrint);
     clearStaged?.();
   }, { once: true });
