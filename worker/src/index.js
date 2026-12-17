@@ -6271,6 +6271,15 @@ export default {
         return await handleWorkflowExecution(request, env, headers);
       }
       const browserSession = await verifySession(request, env);
+      if (url.pathname.startsWith("/api/print-materials/")) {
+        if (browserSession.aud || browserSession.scope || browserSession.fid) throw httpError(401, "browser session required for material print");
+        const { handlePrintMaterials } = await import("./print-materials.js");
+        return await handlePrintMaterials(request, env, {
+          db: getMaterialDb(env), bucket: getMaterialBucket(env),
+          readFolders: () => readMaterialFolders(env),
+          readFiles: (id) => readMaterialFiles(env, id), headers,
+        });
+      }
       if (url.pathname.startsWith("/api/print/")) {
         if (browserSession.aud || browserSession.scope || browserSession.fid) throw httpError(401, "browser session required for Print API");
         const printHeaders = { ...headers, "Cache-Control": "private, no-store" };
