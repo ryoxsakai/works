@@ -515,15 +515,24 @@ function entryLabel(e) {
   return e.sub_no > 0 ? `${e.no}-${e.sub_no}` : String(e.no);
 }
 
-function buildWordSheet({ book, questions, s, isAnswer, rangeLabel, orientation, paper = "A4", sheetText }) {
+function wordSheetSubtitle(book, rangeLabel, sections, direction, questionCount) {
+  if (isGrammarPointsBook(book)) {
+    if (sections.length > 1) {
+      return [...sections].sort((a, b) => a - b).map(n => `第${n}章`).join("・");
+    }
+    return rangeLabel;
+  }
+  return `${rangeLabel}　${direction === "spell" ? "スペル出題" : "意味出題"}　${questionCount}問`;
+}
+
+function buildWordSheet({ book, questions, s, isAnswer, rangeLabel, subtitleSections = [], orientation, paper = "A4", sheetText }) {
   const { cols } = wordLayout(questions.length);
   const { sheet, body } = makeSheet(orientation, paper);
-  const directionLabel = s.direction === "spell" ? "スペル出題" : "意味出題";
   sheet.append(
     sheetHeader({
       title: book.name,
       sheetText,
-      subtitle: `${rangeLabel}　${isGrammarPointsBook(book) ? "意味を1つ書きなさい" : directionLabel}　${questions.length}問`,
+      subtitle: wordSheetSubtitle(book, rangeLabel, subtitleSections, s.direction, questions.length),
       total: questions.length,
       isAnswer,
     })
@@ -754,7 +763,8 @@ async function renderWord(isCurrent) {
   });
   for (const isAnswer of s.withAnswer ? [false, true] : [false]) {
     for (const { questions, label, sheetText } of setsWithText) {
-      mountSheet(buildWordSheet({ book, questions, s, isAnswer, rangeLabel: label, orientation, paper, sheetText }));
+      mountSheet(buildWordSheet({ book, questions, s, isAnswer, rangeLabel: label,
+        subtitleSections: bySections && !split ? s.sections : [], orientation, paper, sheetText }));
     }
   }
   fitWordSheets();
