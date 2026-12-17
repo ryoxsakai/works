@@ -9,3 +9,17 @@ dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);bor
 @media(max-width:350px){.station-width{padding-inline:8px}.tabs button{padding-inline:6px}.option-row{grid-template-columns:4.7em 1fr}.segments button{font-size:11px}}
 @media(prefers-reduced-motion:no-preference){.unit-card,.segments button{transition:background-color 130ms ease,border-color 130ms ease}}
 @media print{body{display:none!important}}
+
+/* Material QR is a peer view; keep the existing test engine's state intact. */
+.material-print-active #station-tabs,.material-print-active #station-state,.material-print-active #catalog,.material-print-active #auth-panel{display:none!important}
+#print-kind{flex:0 1 auto;min-width:0}
+#print-kind button{white-space:nowrap;min-height:36px;padding:.3rem .6rem}
+.material-folders{margin:1rem 0}
+.material-folders button+button::before{content:"› ";color:var(--muted,currentColor)}
+.material-rows{display:grid;gap:.5rem}
+.material-row{width:100%;min-height:3rem;text-align:left;padding:.6rem .8rem;overflow-wrap:anywhere}
+.material-label{font-size:.9rem;font-weight:700}
+.material-option-row{margin:.55rem 0}
+#material-name{overflow-wrap:anywhere}
+#material-qr-status{text-align:center;font-size:.87rem;min-height:1.35em}
+#print-kind button[aria-pressed=true]{background:var(--accent);color:var(--on)}#material-close{width:44px;height:44px;flex:none;border:0;background:var(--tint);border-radius:50%;font-size:23px;line-height:1}.material-option-row .segments{margin-top:.25rem}
