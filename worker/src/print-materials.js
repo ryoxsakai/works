@@ -66,7 +66,16 @@ export async function handlePrintMaterials(request, env, dependencies) {
   const object = await bucket.get(row.object_key, { onlyIf: { etagMatches: head.etag } });
   const body = object?.body;
   if (!body) return error(404, "not_found");
+  let disposition = 'attachment; filename="material.pdf"';
+  try {
+    const name = encodeURIComponent(row.name).replace(/['()*]/g, c =>
+      "%" + c.charCodeAt(0).toString(16).toUpperCase());
+    disposition += "; filename*=UTF-8''" + name;
+  } catch {
+    // A malformed legacy display name must not alter the verified PDF bytes.
+  }
   return new Response(body, { headers: {
-    ...responseHeaders, "Content-Type": pdfMime, "Content-Disposition": "attachment",
+    ...responseHeaders, "Content-Type": pdfMime, "Content-Disposition": disposition,
+    ...(Number.isSafeInteger(object.size) ? { "Content-Length": String(object.size) } : {}),
   } });
 }

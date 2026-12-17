@@ -48,7 +48,9 @@ test("only the authenticated owner can list and fetch eligible private material 
     new Request(host + "/api/print-materials/" + path, { method, headers: auth ? { Authorization:"Bearer " + auth } : {} }), env);
   assert.equal((await call("catalog", null)).status, 401);
   assert.equal((await call("pdf?id=" + rootPdf, signed({ email:"another@example.test" }))).status, 401);
-  assert.equal((await call("catalog", signed({ aud:"works-mcp", scope:"schedule:read" }))).status, 401);
+  const scoped = signed({ aud:"works-mcp", scope:"schedule:read" });
+  assert.equal((await call("catalog", scoped)).status, 401);
+  assert.equal((await call("pdf?id=" + rootPdf, scoped)).status, 401);
   assert.equal((await call("catalog", token, "https://alternate.example.test")).status, 403);
   assert.equal((await call("catalog", token, env.ALLOWED_ORIGIN, "POST")).status, 405);
   const catalog = await call("catalog");
@@ -68,5 +70,7 @@ test("only the authenticated owner can list and fetch eligible private material 
   assert.equal(pdf.status, 200);
   assert.equal(pdf.headers.get("Content-Type"), "application/pdf");
   assert.equal(pdf.headers.get("Cache-Control"), "private, no-store");
+  assert.equal(pdf.headers.get("Content-Length"), String(payload.length));
+  assert.match(pdf.headers.get("Content-Disposition"), /filename\*=UTF-8''%E8%B3%87%E6%96%99\.PDF$/);
   assert.deepEqual(new Uint8Array(await pdf.arrayBuffer()), payload);
 });
