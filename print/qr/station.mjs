@@ -166,7 +166,7 @@ function segments(label,field,options,selected=active.settings[field]){
 }
 function openJob(unit){
   active={mode,book,unit,settings:defaults(mode,book),seed:Math.floor(Math.random()*2**31)};
-  if(mode==="grammar1" && unit.count)active.maxCount=unit.count;
+  if((mode==="grammar1" || isGrammarPoints(mode,book)) && unit.count)active.maxCount=unit.count;
   $("job-book").textContent=book.name;
   $("job-heading").textContent=unit.label;
   renderSettings();
