@@ -20,6 +20,7 @@ import { lessonRecordRows, renderPlanEditors, renderMemoEditors, previousOwnerRe
 import { installQuickLessonBinding } from "./quick-lesson-binding.mjs?v=curriculum-input-1";
 import { setUserAvatar } from "../shared/avatar.mjs?v=1";
 import { attachRecordCarousel } from "./record-carousel.mjs?v=4";
+import { attachRecordNextLesson } from "./record-next-lesson.mjs?v=1";
 import { attachRecordToasts } from "./record-toasts.mjs?v=3-name";
 import { startTutorPresentation } from "../shared/ui/tutor-presentation.mjs";
 startTutorPresentation();
@@ -555,6 +556,7 @@ let studentChart;
 const studentTodos = createStudentTodos(path => apiFetch(path,{},null));
 function setActivePageTab(tab) {
   const target = [...els.pageTabBtns].some((btn) => btn.dataset.pageTab === tab) ? tab : "record";
+  const enteringRecord = target === "record" && ![...els.pageTabBtns].some((btn) => btn.dataset.pageTab === "record" && btn.getAttribute("aria-selected") === "true");
   els.pageTabBtns.forEach((btn) => btn.setAttribute("aria-selected", String(btn.dataset.pageTab === target)));
   const activePanel = [...els.pageTabPanels].find((panel) => panel.dataset.pageTabPanel === target);
   // Reveal the destination before reparenting the single tablist; restore keyboard focus.
@@ -567,6 +569,10 @@ function setActivePageTab(tab) {
   localStorage.setItem(ACTIVE_PAGE_TAB_KEY, target);
   requestAnimationFrame(() => {
     resizeRecordInputs(); renderStudentMemos(); renderLessonPlans(); termPlans.repaint();
+    if (target === "record") {
+      if (enteringRecord && !els.recordTbody.contains(document.activeElement)) recordNextLesson.opened();
+      recordNextLesson.refresh();
+    }
     if (target === "curriculum") {
       ownerMemos.render(els.profileSharedMemoEditor);
       studentChart?.update();
@@ -724,6 +730,7 @@ async function loadRecordTable() {
         iconColor: calendar?.raw || "",
         record: saved,
         completed: !!saved.completed,
+        upcomingEligible: isScheduledLesson(ev, [...excludedTitles]),
         lessonPlan: saved.lesson_plan || "",
         confirmationTest: saved.confirmation_test || "",
         homework: saved.homework || "",
@@ -741,23 +748,30 @@ async function loadRecordTable() {
     els.recordTbody.innerHTML = `<tr><td colspan="7" role="status">授業記録を取得できませんでした。日付を切り替えて再試行してください。</td></tr>`;
     throw err;
   } finally {
-    if (isCurrent()) els.recordTbody.setAttribute("aria-busy", "false");
+    if (isCurrent()) {
+      els.recordTbody.setAttribute("aria-busy", "false");
+      requestAnimationFrame(recordNextLesson.refresh);
+    }
   }
 }
 
 function renderRecordTable(rows) {
   rows.filter((row) => !row.emptySlot && (!lessonRecordNeedsReview(row.record)||(!row.termMode&&row.record.pending_allowed))).forEach((row) => lessonPlans.seed(row.ref, row.lessonPlan, row.planReadVersion, row.record.record_revision,row.record.attribution_status,row.record.owner_id||null,row.record.pending_context||null));
   els.recordTbody.innerHTML = lessonRecordRows(rows, { escapeHtml, formatTimeOrPeriod, lessonRecordNeedsReview, lessonReviewRow, lightenHexColor, calendarName: id => calendarColors.get(id)?.name, lessonAttributionNotice, lessonPlanEditor, lessonPlanFeedback, recordStudentPrefName, lessonEventKey, termEditorsForRow });
+  let linked = false;
   if (linkedRecordId && linkedCalendarId && selectedRecordDate === requestedRecordDate) {
     const key = lessonEventKey({calendar_id:linkedCalendarId, id:linkedRecordId});
     const row = [...els.recordTbody.querySelectorAll("[data-card-key]")].find(el => el.dataset.cardKey === key);
     if (row) {
       linkedRecordId = null;
+      linked = true;
       recordCarousel.reveal(row);
       row.tabIndex = -1;
       (row.querySelector(".record-student-link") || row).focus({preventScroll:true});
     }
   }
+  recordNextLesson.setCards(selectedRecordDate, rows.filter((row) => row.upcomingEligible && !row.completed)
+    .map((row) => [lessonEventKey(row.ref), Date.parse(row.start)]), { linked });
   renderStudentMemos();
   ownerMemos.render(els.recordTbody);
   renderLessonPlans();
@@ -4592,3 +4606,23 @@ attachRecordToasts(els.recordTbody);
 
 const recordCarousel = attachRecordCarousel(els.recordTbody);
 
+
+const recordNextLesson = attachRecordNextLesson(els.recordTbody, {
+  today: tokyoDateKey,
+  reveal(row) {
+    if (window.matchMedia("(max-width: 640px)").matches) recordCarousel.reveal(row);
+    else row.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
+  },
+  isActive: () => !window.frameElement?.inert && document.visibilityState === "visible"
+    && !els.recordTbody.closest("[hidden]"),
+});
+setInterval(recordNextLesson.refresh, 30_000);
+document.addEventListener("visibilitychange", recordNextLesson.refresh);
+if (window.frameElement) {
+  new MutationObserver(() => {
+    if (!window.frameElement.inert) {
+      recordNextLesson.opened();
+      requestAnimationFrame(recordNextLesson.refresh);
+    }
+  }).observe(window.frameElement, { attributes: true, attributeFilter: ["inert"] });
+}
