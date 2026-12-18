@@ -51,3 +51,12 @@
 .record-panel .record-numbered-card textarea { display:block; width:100%; box-sizing:border-box; }
 .record-panel .record-legacy-owner-memo { margin-top: .5rem; font-size: .8rem; }
 .record-panel .record-legacy-owner-memo summary { cursor: pointer; }
+
+/* Match the accent used for the next lesson in student progress. */
+@media screen {
+  .record-panel #record-table tr[data-record-card].is-next-record-lesson {
+    background: var(--works-accent-soft);
+    box-shadow: inset 3px 0 var(--works-accent), var(--works-shadow);
+    scroll-margin-top: 1rem;
+  }
+}

@@ -65,7 +65,9 @@ jobs:
         run: node worker/node_modules/playwright/cli.js install --with-deps chromium
       - name: Verify next lesson binding and draft recovery on mobile
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: node worker/test/next-lesson-binding.browser.mjs
+        run: |
+          node worker/test/next-lesson-binding.browser.mjs
+          node tutor/test/record-next-lesson.browser.mjs
       - name: Verify quick winter linking and shared memo
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: |
