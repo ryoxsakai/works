@@ -75,7 +75,7 @@ export function mountMaterialStation({list,encode}) {
       group("印刷形式",[["N","通常印刷"],["B","冊子印刷"]],layout,v=>set("layout",v)),
       group("用紙",papers[layout].map(p=>[p,p]),paper,v=>set("paper",v)),
       ...(layout==="N"?[
-        group("面付け",[[1,"1面"],[2,"2面（2up）"]],up,v=>set("up",v)),
+        group("面付け",[[1,"1面"],[2,"2面"]],up,v=>set("up",v)),
         group("印刷面",[["S","片面"],["D","両面"]],sides,v=>set("sides",v))
       ]:[el("p","両面・短辺とじ。仕上がりは"+(paper==="B4"?"B5":"A4")+"です。","notice")]));
     qr.replaceChildren();qrStatus.textContent="QRを作成しています…";

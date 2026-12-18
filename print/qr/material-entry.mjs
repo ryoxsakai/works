@@ -1,4 +1,4 @@
-import {mountMaterialStation} from "./material-station.mjs?v=1";
+import {mountMaterialStation} from "./material-station.mjs?v=2face-1";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const validNode=item=>uuid.test(item?.id)&&typeof item.name==="string"&&item.name.trim()!=="";
 export function encodeMaterialQR(item,settings) {
