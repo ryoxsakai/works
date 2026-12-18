@@ -748,10 +748,7 @@ async function loadRecordTable() {
     els.recordTbody.innerHTML = `<tr><td colspan="7" role="status">授業記録を取得できませんでした。日付を切り替えて再試行してください。</td></tr>`;
     throw err;
   } finally {
-    if (isCurrent()) {
-      els.recordTbody.setAttribute("aria-busy", "false");
-      requestAnimationFrame(recordNextLesson.refresh);
-    }
+    if (isCurrent()) els.recordTbody.setAttribute("aria-busy", "false");
   }
 }
 
@@ -781,7 +778,10 @@ function renderRecordTable(rows) {
   void loadTermSlots(rows.flatMap(row=>row.termPosition?[row.termPosition.current,row.termPosition.next,termFieldSlot(row.termPosition.current,'confirmation_test'),termFieldSlot(row.termPosition.current,'homework'),termFieldSlot(row.termPosition.current,'lesson_memo')]:[]));
   for (const editor of new Map([...els.recordTbody.querySelectorAll(".student-memo-editor")].map((editor) => [JSON.stringify([isLessonMemo(editor), editor.dataset.studentName]), editor])).values())
     if (editor.dataset.studentName) memoStoreFor(editor).load(editor.dataset.studentName).catch(() => {});
-  requestAnimationFrame(resizeRecordInputs);
+  requestAnimationFrame(() => {
+    resizeRecordInputs();
+    recordNextLesson.refresh();
+  });
   queueMicrotask(()=>quickLessonBinding.resumeWinter());
 }
 
