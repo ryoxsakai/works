@@ -52,11 +52,27 @@
 .record-panel .record-legacy-owner-memo { margin-top: .5rem; font-size: .8rem; }
 .record-panel .record-legacy-owner-memo summary { cursor: pointer; }
 
-/* Match the accent used for the next lesson in student progress. */
+/* Same mint/gradient progress and outlined mobile card as 生徒情報 → 授業進行. */
+.record-progress-summary p { min-width: 0; }
+.record-progress-summary .curriculum-progress-next { overflow-wrap: anywhere; }
 @media screen {
-  .record-panel #record-table tr[data-record-card].is-next-record-lesson {
+  body.tutor-bootstrap .record-panel #record-table tr.is-next-record-lesson[data-record-card] {
     background: var(--works-accent-soft);
-    box-shadow: inset 3px 0 var(--works-accent), var(--works-shadow);
     scroll-margin-top: 1rem;
   }
+}
+@media screen and (min-width:641px) {
+  body.tutor-bootstrap .record-panel #record-table tr.is-next-record-lesson[data-record-card] {
+    box-shadow: inset 3px 0 0 var(--works-accent), var(--works-shadow);
+  }
+}
+@media screen and (max-width:640px) {
+  .record-progress-summary .curriculum-progress-meter { flex-basis: clamp(64px, 26vw, 120px); }
+  body.tutor-bootstrap .record-panel #record-table tr.is-next-record-lesson[data-record-card] {
+    border-color: var(--works-accent);
+    box-shadow: 0 0 0 1px var(--works-accent) inset;
+  }
+}
+@media print {
+  .record-progress-summary, .lesson-next-badge { display: none !important; }
 }
