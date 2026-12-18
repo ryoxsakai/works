@@ -20,7 +20,7 @@ import { lessonRecordRows, renderPlanEditors, renderMemoEditors, previousOwnerRe
 import { installQuickLessonBinding } from "./quick-lesson-binding.mjs?v=curriculum-input-1";
 import { setUserAvatar } from "../shared/avatar.mjs?v=1";
 import { attachRecordCarousel } from "./record-carousel.mjs?v=4";
-import { attachRecordNextLesson } from "./record-next-lesson.mjs?v=1";
+import { attachRecordNextLesson } from "./record-next-lesson.mjs?v=2";
 import { attachRecordToasts } from "./record-toasts.mjs?v=3-name";
 import { startTutorPresentation } from "../shared/ui/tutor-presentation.mjs";
 startTutorPresentation();
@@ -619,6 +619,8 @@ async function loadRecordTable() {
   const isCurrent = () => request === recordTableRequest && dayStr === selectedRecordDate
     && calendars === [...selectedCalendarIds].sort().join("\n") && selectedTerms === recordTermScope(terms,selectedTermIds);
   renderRecordDateLabel();
+  const progressSummary = typeof document !== "undefined" ? document.getElementById?.("record-progress-summary") : null;
+  if (progressSummary) progressSummary.hidden = true;
   els.recordTbody.setAttribute("aria-busy", "true");
   els.recordTbody.innerHTML = `<tr><td colspan="7">${cardLoading("授業記録を読み込んでいます…")}</td></tr>`;
   try {
@@ -727,6 +729,7 @@ async function loadRecordTable() {
         termMode,
         termNotice: numberedTerms.length > 1 ? '対象の学期が重なっています。設定で学期を一つ選んでください。' : '学期内の予定が一致しません。予定・時刻を再確認してください。',
         start,
+        end: ev.end?.dateTime || "",
         iconColor: calendar?.raw || "",
         record: saved,
         completed: !!saved.completed,
@@ -767,8 +770,8 @@ function renderRecordTable(rows) {
       (row.querySelector(".record-student-link") || row).focus({preventScroll:true});
     }
   }
-  recordNextLesson.setCards(selectedRecordDate, rows.filter((row) => row.upcomingEligible && !row.completed)
-    .map((row) => [lessonEventKey(row.ref), Date.parse(row.start)]), { linked });
+  recordNextLesson.setCards(selectedRecordDate, rows.filter((row) => row.upcomingEligible)
+    .map((row) => [lessonEventKey(row.ref), { start: Date.parse(row.start), end: Date.parse(row.end), completed: row.completed, label: row.label }]), { linked });
   renderStudentMemos();
   ownerMemos.render(els.recordTbody);
   renderLessonPlans();
@@ -4607,8 +4610,11 @@ attachRecordToasts(els.recordTbody);
 const recordCarousel = attachRecordCarousel(els.recordTbody);
 
 
+const recordProgressTime = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const recordNextLesson = attachRecordNextLesson(els.recordTbody, {
   today: tokyoDateKey,
+  summary: document.getElementById("record-progress-summary"),
+  formatStart: (start) => recordProgressTime.format(start),
   reveal(row) {
     if (window.matchMedia("(max-width: 640px)").matches) recordCarousel.reveal(row);
     else row.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });

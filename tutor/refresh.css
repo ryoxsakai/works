@@ -108,6 +108,7 @@
 .curriculum-progress-summary p { margin: 0; font-size: .82rem; color: var(--works-ink-3); display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
 .curriculum-progress-summary strong { font-size: 1rem; color: var(--works-ink); }
 .curriculum-progress-next { color: var(--works-accent-strong); font-weight: 700; }
+.curriculum-progress-next[hidden] { display: none; }
 .curriculum-carousel-nav[hidden] { display: none !important; }
 
 /* 列: 1 回数 / 2 日付 / 3 授業予定 / 4 確認テスト / 5 宿題 / 6 授業メモ */
@@ -173,8 +174,9 @@ body.tutor-bootstrap .curriculum-panel #curriculum-table tr.curriculum-term-head
   body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr > td:nth-child(6)::before { content: "授業メモ"; }
   body.tutor-bootstrap .curriculum-panel #curriculum-table textarea { font-size: 16px; min-height: 42px; padding: 8px 10px; }
   body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr.is-next-lesson { border-color: var(--works-accent); box-shadow: 0 0 0 1px var(--works-accent) inset; }
-  body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr.is-next-lesson > td:nth-child(1)::after {
-    content: "次回"; margin-left: 8px; padding: 1px 8px; border-radius: 999px; vertical-align: 2px;
+  body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr.is-next-lesson > td:nth-child(1)::after { content: "次回"; }
+  body.tutor-bootstrap .curriculum-panel #curriculum-table tbody tr.is-next-lesson > td:nth-child(1)::after,
+  .lesson-next-badge { margin-left: 8px; padding: 1px 8px; border-radius: 999px; vertical-align: 2px;
     font-size: .7rem; font-weight: 700; background: var(--works-accent); color: #fff;
   }
   .curriculum-carousel-nav { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
@@ -478,3 +480,10 @@ body.tutor-bootstrap .curriculum-panel .student-picker #student-groups { border-
 .curriculum-panel .profile-shared-memo textarea { display: block; width: 100%; box-sizing: border-box; }
 .curriculum-panel .profile-shared-memo small { display: block; }
 @media print { .curriculum-panel .profile-shared-memo { display: none !important; } }
+
+@media screen and (min-width:641px) {
+  .lesson-next-badge {
+    margin-left: 8px; padding: 1px 8px; border-radius: 999px;
+    font-size: .7rem; font-weight: 700; background: var(--works-accent); color: #fff;
+  }
+}
