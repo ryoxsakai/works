@@ -1,5 +1,5 @@
 export const INTERPRETATION_SERIES = "basic-interpretation";
-export const INTERPRETATION_ROUNDS = new Map(Array.from({length:10}, (_, i) => [String(i+1).padStart(2,"0"), `第${i+1}回`]));
+export const INTERPRETATION_ROUNDS = new Map(Array.from({length:13}, (_, i) => [String(i+1).padStart(2,"0"), `第${i+1}回`]));
 export const READING_SERIES = new Map([
   ["high-cloze", {label:"High空所補充", count:5, min:235, max:265, cloze:true}],
   ["high-match", {label:"High内容一致", count:5, min:470, max:530}],
@@ -11,7 +11,7 @@ export const READING_SERIES = new Map([
 ]);
 
 export const READING_FOLDER = "テスト印刷・長文Ⅰデータ";
-export const INTERPRETATION_SVOC_FILE = "works-reading1-basic-interpretation-svoc.json";
+export const INTERPRETATION_SVOC_FILE = "works-reading1-basic-interpretation-svoc-13.json";
 export const INTERPRETATION_ANNOTATED_FILE = "works-reading1-basic-interpretation-subjects.json";
 export const READING_MAX_BYTES = 180000;
 export const READING_TITLES_FILE = "works-reading1-titles-ja.json";
@@ -72,7 +72,7 @@ export const INTERPRETATION_EXTRA_FILE = "works-reading1-basic-interpretation-02
 
 export function extendInterpretation(base, extra) {
   if (base?.rounds?.length !== 1 || extra?.version !== 1 || extra.series !== INTERPRETATION_SERIES ||
-      !Array.isArray(extra.rounds) || extra.rounds.length !== INTERPRETATION_ROUNDS.size - 1)
+      !Array.isArray(extra.rounds) || extra.rounds.length !== 9)
     throw new Error("第2〜10回の追加教材を確認してください。");
   validateInterpretationPacket(extra, READING_SERIES.get(extra.series), "subjects", 1);
   return {...base, rounds:[...base.rounds, ...extra.rounds]};
@@ -102,7 +102,7 @@ function validRoles(roles, text) {
 
 function validateInterpretationPacket(packet, rule, requireEdition, offset = 0) {
   if (packet?.version !== 1 || packet.series !== INTERPRETATION_SERIES ||
-      !Array.isArray(packet.rounds) || packet.rounds.length !== (requireEdition === "svoc" || offset ? INTERPRETATION_ROUNDS.size - offset : 1))
+      !Array.isArray(packet.rounds) || packet.rounds.length !== (requireEdition === "svoc" ? INTERPRETATION_ROUNDS.size : offset ? 9 : 1))
     throw new Error("英文解釈の公開回と教材データが一致しません。");
   packet.rounds.forEach((round, position) => {
     const index = position + offset;
