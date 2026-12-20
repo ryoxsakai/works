@@ -1,5 +1,5 @@
 export const INTERPRETATION_SERIES = "basic-interpretation";
-export const INTERPRETATION_ROUNDS = new Map([["01", "第1回"]]);
+export const INTERPRETATION_ROUNDS = new Map(Array.from({length:10}, (_, i) => [String(i+1).padStart(2,"0"), `第${i+1}回`]));
 export const READING_SERIES = new Map([
   ["high-cloze", {label:"High空所補充", count:5, min:235, max:265, cloze:true}],
   ["high-match", {label:"High内容一致", count:5, min:470, max:530}],
@@ -67,11 +67,22 @@ function validSubjects(subjects, text, required) {
   });
 }
 
-function validateInterpretationPacket(packet, rule, requireEdition) {
+export const INTERPRETATION_EXTRA_FILE = "works-reading1-basic-interpretation-02-10.json";
+
+export function extendInterpretation(base, extra) {
+  if (base?.rounds?.length !== 1 || extra?.version !== 1 || extra.series !== INTERPRETATION_SERIES ||
+      !Array.isArray(extra.rounds) || extra.rounds.length !== INTERPRETATION_ROUNDS.size - 1)
+    throw new Error("第2〜10回の追加教材を確認してください。");
+  validateInterpretationPacket(extra, READING_SERIES.get(extra.series), "subjects", 1);
+  return {...base, rounds:[...base.rounds, ...extra.rounds]};
+}
+
+function validateInterpretationPacket(packet, rule, requireEdition, offset = 0) {
   if (packet?.version !== 1 || packet.series !== INTERPRETATION_SERIES ||
-      !Array.isArray(packet.rounds) || packet.rounds.length !== INTERPRETATION_ROUNDS.size)
+      !Array.isArray(packet.rounds) || packet.rounds.length !== (offset ? INTERPRETATION_ROUNDS.size - offset : 1))
     throw new Error("英文解釈の公開回と教材データが一致しません。");
-  packet.rounds.forEach((round, index) => {
+  packet.rounds.forEach((round, position) => {
+    const index = position + offset;
     const first = index * rule.count + 1;
     if (round?.round !== index + 1 || !Array.isArray(round.questions) || round.questions.length !== rule.count)
       throw new Error(`第${index + 1}回：4問の英文解釈データが必要です。`);
