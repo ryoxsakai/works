@@ -1,7 +1,7 @@
 import { decodeWorksPrintQR, encodeWorksPrintQR, landscapePaper, layoutPaper, paperLabels, paperSides, previewLink, sideLabels, targetWord1Book } from "./qr/codec.mjs?v=5";
 import { worksQRImage } from "./qr/qrcode-view.mjs?v=1";
 import { GRAMMAR3_BOOKS, GRAMMAR3_FOLDER, GRAMMAR3_LIMIT, GRAMMAR3_TOTAL, validateGrammar3, grammar3Body } from "./grammar3.mjs?v=4";
-import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES, INTERPRETATION_SERIES, INTERPRETATION_ROUNDS } from "./reading1.mjs?v=8";
+import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES, INTERPRETATION_SERIES, INTERPRETATION_ROUNDS } from "./reading1.mjs?v=9";
 import { buildSampledSets, grammarUnitBatches, grammarUnitLabel } from "./sampled-sets.mjs?v=2";
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
@@ -1386,6 +1386,7 @@ function paginateReading(round, { series, paper, orientation, showTitle }, isAns
   let columns = [];
   let columnIndex = 0;
   let pages = 0;
+  const problemColumns = [];
   function newColumn() {
     if (columnIndex >= columns.length) {
       const { sheet, body } = makeSheet(orientation, paper);
@@ -1395,6 +1396,11 @@ function paginateReading(round, { series, paper, orientation, showTitle }, isAns
       sheet.dataset.readingAnswer = String(isAnswer);
       body.classList.add("fixed-columns");
       columns = Array.from({ length: paper === "A3" ? 2 : 1 }, () => h("div", "fixed-column reading-column"));
+      if (rule.interpretation && !isAnswer) {
+        body.classList.add("reading-interpretation-problem-body");
+        body.append(h("p", "reading-instructions reading-interpretation-instructions", "次の英文を日本語に訳しなさい。"));
+        problemColumns.push(columns);
+      }
       body.append(...columns);
       sheet.append(sheetHeader({ title, subtitle, total: round.questions.length, isAnswer, continued: pages > 0, sheetText }), body);
       mountSheet(sheet);
@@ -1426,6 +1432,16 @@ function paginateReading(round, { series, paper, orientation, showTitle }, isAns
       col.append(block);
     }
     if (col.scrollHeight > col.clientHeight + 1) throw new Error(`第${round.round}回の内容が用紙に収まりません。`);
+  }
+  // Give every problem an equal-height slot where the natural question blocks fit.
+  // Reserve a little space below the last slot; never compress a longer question.
+  const entriesPerColumn = paper === "A3" ? 2 : 4;
+  for (const pageColumns of problemColumns) {
+    if (!pageColumns.every(column => column.childElementCount === entriesPerColumn)) continue;
+    const available = Math.min(...pageColumns.map(column => column.clientHeight));
+    const slot = Math.floor(available * .94 / entriesPerColumn);
+    if (!pageColumns.every(column => [...column.children].every(block => block.offsetHeight <= slot))) continue;
+    for (const column of pageColumns) column.style.setProperty("--interpretation-row", slot + "px");
   }
 }
 
