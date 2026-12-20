@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {INTERPRETATION_SERIES as series, INTERPRETATION_ROUNDS, INTERPRETATION_ANNOTATED_FILE, READING_SERIES, validateReadingPacket, selectReadingFile, readingFilename} from "../../print/reading1.mjs";
+import {extendInterpretation, INTERPRETATION_SERIES as series, INTERPRETATION_ROUNDS, INTERPRETATION_ANNOTATED_FILE, READING_SERIES, validateReadingPacket, selectReadingFile, readingFilename} from "../../print/reading1.mjs";
 import {encodeWorksPrintQR, decodeWorksPrintQR} from "../../print/qr/codec.mjs";
 
 const question = no => ({
@@ -12,7 +12,8 @@ const packet = () => ({version:1,series,rounds:[{round:1,questions:[1,2,3,4].map
 
 test("interpretation round has four faithful source texts and complete guides", () => {
   assert.equal(READING_SERIES.get(series).label,"基礎英文解釈の技術");
-  assert.deepEqual([...INTERPRETATION_ROUNDS],[["01","第1回"]]);
+  assert.equal(INTERPRETATION_ROUNDS.size,10);
+  assert.equal(INTERPRETATION_ROUNDS.get("10"),"第10回");
   assert.equal(validateReadingPacket(series,packet()).rounds[0].questions.length,4);
   for (const mutate of [
     p=>p.rounds[0].questions.pop(),
@@ -57,4 +58,21 @@ test("first round can travel using the existing reading QR format", () => {
   const qr=encodeWorksPrintQR({mode:"reading1",book:series,unit:"01",paper:"A4P",withAnswer:true,answerPaper:"A4P",sides:"S",showTitle:false});
   assert.equal(decodeWorksPrintQR(qr).book,series);
   assert.equal(decodeWorksPrintQR(qr).unit,"01");
+});
+
+test("append nine annotated rounds while preserving the original four questions", () => {
+  const base = packet();
+  const extra = {...base, rounds:Array.from({length:9}, (_, i) => ({
+    round:i+2, questions:Array.from({length:4}, (_, j) => ({
+      ...question(5+4*i+j), subjects:[{start:0,end:3,label:"S"}]
+    }))
+  }))};
+  const result = extendInterpretation(base,extra);
+  assert.equal(result.rounds[0],base.rounds[0]);
+  assert.equal(result.rounds[9].questions[3].no,40);
+  assert.equal(base.rounds.length,1);
+  extra.rounds[8].questions[3].no=39;
+  assert.throws(()=>extendInterpretation(base,extra));
+  extra.rounds.pop();
+  assert.throws(()=>extendInterpretation(base,extra));
 });
