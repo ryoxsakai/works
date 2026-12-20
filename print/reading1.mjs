@@ -1,4 +1,5 @@
 export const INTERPRETATION_SERIES = "basic-interpretation";
+export const INTERPRETATION_BASIC_SERIES = "english-interpretation-basic";
 export const INTERPRETATION_ROUNDS = new Map(Array.from({length:25}, (_, i) => [String(i+1).padStart(2,"0"), `第${i+1}回`]));
 export const READING_SERIES = new Map([
   ["high-cloze", {label:"High空所補充", count:5, min:235, max:265, cloze:true}],
@@ -7,10 +8,12 @@ export const READING_SERIES = new Map([
   ["standard-match", {label:"Standard内容一致", count:5, min:375, max:425}],
   ["basic-cloze", {label:"Basic空所補充", count:5, min:235, max:265, cloze:true}],
   ["basic-match", {label:"Basic内容一致", count:4, min:280, max:320}],
+  [INTERPRETATION_BASIC_SERIES, {label:"英文解釈 Basic", count:4, interpretation:true}],
   [INTERPRETATION_SERIES, {label:"英文解釈 Standard", count:4, interpretation:true}],
 ]);
 
 export const READING_FOLDER = "テスト印刷・長文Ⅰデータ";
+export const INTERPRETATION_BASIC_FILE = "works-reading1-english-basic-10.json";
 export const INTERPRETATION_STANDARD_FILE = "works-reading1-english-standard-25.json";
 export const INTERPRETATION_SVOC_FILE = "works-reading1-basic-interpretation-svoc-13.json";
 export const INTERPRETATION_ANNOTATED_FILE = "works-reading1-basic-interpretation-subjects.json";
@@ -24,7 +27,8 @@ const LEXICAL_SERIES = new Set(["high-cloze", "standard-cloze"]);
 const DOMAINS = new Set(["humanities", "natural", "social"]);
 
 export function selectReadingFile(files, series) {
-  const editions = series === INTERPRETATION_SERIES ? [["standard", INTERPRETATION_STANDARD_FILE]] : [
+  const editions = series === INTERPRETATION_BASIC_SERIES ? [["basic", INTERPRETATION_BASIC_FILE]] :
+    series === INTERPRETATION_SERIES ? [["standard", INTERPRETATION_STANDARD_FILE]] : [
     ...(LEXICAL_SERIES.has(series) ? [["lexical", lexicalFilename(series)]] : []),
     ["expository", expositoryFilename(series)],
     [null, readingFilename(series)],
@@ -103,11 +107,14 @@ function validRoles(roles, text) {
   return roles.some(r => r.label === "V");
 }
 
-function validateInterpretationPacket(packet, rule, requireEdition, offset = 0) {
-  const usesRoles = requireEdition === "standard" || requireEdition === "svoc";
-  if (packet?.version !== 1 || packet.series !== INTERPRETATION_SERIES ||
+function validateInterpretationPacket(packet, rule, requireEdition, offset = 0, series = INTERPRETATION_SERIES) {
+  const basic = series === INTERPRETATION_BASIC_SERIES;
+  const usesRoles = basic || requireEdition === "standard" || requireEdition === "svoc";
+  const count = basic ? 10 : requireEdition === "standard" ? INTERPRETATION_ROUNDS.size : requireEdition === "svoc" ? 13 : offset ? 9 : 1;
+  if (packet?.version !== 1 || packet.series !== series ||
+      (basic && (packet.edition !== "basic" || (requireEdition && requireEdition !== "basic"))) ||
       (requireEdition === "standard" && packet.edition !== "standard") ||
-      !Array.isArray(packet.rounds) || packet.rounds.length !== (requireEdition === "standard" ? INTERPRETATION_ROUNDS.size : requireEdition === "svoc" ? 13 : offset ? 9 : 1))
+      !Array.isArray(packet.rounds) || packet.rounds.length !== count)
     throw new Error("英文解釈の公開回と教材データが一致しません。");
   packet.rounds.forEach((round, position) => {
     const index = position + offset;
@@ -128,7 +135,7 @@ function validateInterpretationPacket(packet, rule, requireEdition, offset = 0) 
 
 export function validateReadingPacket(series, packet, {requireExpository = false, requireEdition = null} = {}) {
   const rule = READING_SERIES.get(series);
-  if (rule?.interpretation) return validateInterpretationPacket(packet, rule, requireEdition);
+  if (rule?.interpretation) return validateInterpretationPacket(packet, rule, requireEdition, 0, series);
   if (!rule || packet?.version !== 1 || packet.series !== series || !Array.isArray(packet.rounds) || packet.rounds.length !== 10) {
     throw new Error("長文Ⅰの教材データは、同じ教材の第1回から第10回まで必要です。");
   }
@@ -370,3 +377,4 @@ export function readingBlocks(round, rule, { showTitle, isAnswer }) {
   });
   return blocks;
 }
+
