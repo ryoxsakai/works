@@ -1,7 +1,7 @@
 import { decodeWorksPrintQR, encodeWorksPrintQR, landscapePaper, layoutPaper, paperLabels, paperSides, previewLink, sideLabels, targetWord1Book } from "./qr/codec.mjs?v=5";
 import { worksQRImage } from "./qr/qrcode-view.mjs?v=1";
 import { GRAMMAR3_BOOKS, GRAMMAR3_FOLDER, GRAMMAR3_LIMIT, GRAMMAR3_TOTAL, validateGrammar3, grammar3Body } from "./grammar3.mjs?v=4";
-import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES, INTERPRETATION_SERIES, INTERPRETATION_ROUNDS } from "./reading1.mjs?v=english-standard-25";
+import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES, INTERPRETATION_SERIES, INTERPRETATION_ROUNDS } from "./reading1.mjs?v=english-basic-10";
 import { buildSampledSets, grammarUnitBatches, grammarUnitLabel } from "./sampled-sets.mjs?v=2";
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
@@ -1357,7 +1357,8 @@ async function loadReadingPacket(series, needsAnswerTitle) {
     return apiGet(endpoint + "/files/" + encodeURIComponent(titleFiles[0].id) + "/download", {cache:false}).catch(() => null);
   };
 
-  const primary = series === INTERPRETATION_SERIES ? null : await apiGet("/print/private-packets/reading1/" + encodeURIComponent(series), {cache:false, missing:true});
+  const isInterpretation = READING_SERIES.get(series)?.interpretation === true;
+  const primary = isInterpretation ? null : await apiGet("/print/private-packets/reading1/" + encodeURIComponent(series), {cache:false, missing:true});
   if (primary) {
     const packet = validateReadingPacket(series, primary.packet, {requireEdition:primary.edition});
     if (primary.edition || !needsAnswerTitle) return packet;
@@ -1374,7 +1375,7 @@ async function loadReadingPacket(series, needsAnswerTitle) {
   if (file.size < 1 || file.size > READING_MAX_BYTES) throw new Error("教材データのサイズが不正です。");
   const packet = await apiGet(endpoint + "/files/" + encodeURIComponent(file.id) + "/download", {cache:false});
   const validated = validateReadingPacket(series, packet, {requireEdition:edition});
-  if (edition || !needsAnswerTitle || series === INTERPRETATION_SERIES) return validated;
+  if (edition || !needsAnswerTitle || isInterpretation) return validated;
   return attachReadingTitles(validated, await loadLegacyTitles(files));
 }
 
@@ -2207,3 +2208,4 @@ watchAuth({
         : "");
   },
 });
+
