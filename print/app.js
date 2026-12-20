@@ -1,7 +1,7 @@
 import { decodeWorksPrintQR, encodeWorksPrintQR, landscapePaper, layoutPaper, paperLabels, paperSides, previewLink, sideLabels, targetWord1Book } from "./qr/codec.mjs?v=5";
 import { worksQRImage } from "./qr/qrcode-view.mjs?v=1";
 import { GRAMMAR3_BOOKS, GRAMMAR3_FOLDER, GRAMMAR3_LIMIT, GRAMMAR3_TOTAL, validateGrammar3, grammar3Body } from "./grammar3.mjs?v=4";
-import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES, INTERPRETATION_SERIES, INTERPRETATION_ROUNDS, INTERPRETATION_EXTRA_FILE, extendInterpretation } from "./reading1.mjs?v=12";
+import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES, INTERPRETATION_SERIES, INTERPRETATION_ROUNDS } from "./reading1.mjs?v=english-standard-25";
 import { buildSampledSets, grammarUnitBatches, grammarUnitLabel } from "./sampled-sets.mjs?v=2";
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
@@ -1343,7 +1343,7 @@ function refreshReadingChecklist() {
   renderFixedChecklist(els.readingForm, s, s.series, readingRoundChoices(s.series));
 }
 
-async function loadReadingPacket(series, needsAnswerTitle, ids = []) {
+async function loadReadingPacket(series, needsAnswerTitle) {
   const endpoint = "/material-library";
   const filesInFolder = async ({optional = false} = {}) => {
     const folders = await apiGet(endpoint + "/folders", {cache:false});
@@ -1374,16 +1374,6 @@ async function loadReadingPacket(series, needsAnswerTitle, ids = []) {
   if (file.size < 1 || file.size > READING_MAX_BYTES) throw new Error("教材データのサイズが不正です。");
   const packet = await apiGet(endpoint + "/files/" + encodeURIComponent(file.id) + "/download", {cache:false});
   const validated = validateReadingPacket(series, packet, {requireEdition:edition});
-  if (edition === "svoc") return validated;
-  if (series === INTERPRETATION_SERIES && ids.some(id => Number(id) > 10)) throw new Error("第11回以降の英文解釈教材が見つかりません。");
-  if (series === INTERPRETATION_SERIES && ids.some(id => Number(id) > 1)) {
-    const extras = files.filter(f => f.name === INTERPRETATION_EXTRA_FILE);
-    if (!extras.length) throw new Error("基礎英文解釈の技術 第2〜10回の追加教材が未登録です。");
-    if (extras.length !== 1 || !(extras[0].size > 0 && extras[0].size <= READING_MAX_BYTES))
-      throw new Error("第2〜10回の教材の重複・サイズを確認してください。");
-    const extra = await apiGet(endpoint + "/files/" + encodeURIComponent(extras[0].id) + "/download", {cache:false});
-    return extendInterpretation(validated, extra);
-  }
   if (edition || !needsAnswerTitle || series === INTERPRETATION_SERIES) return validated;
   return attachReadingTitles(validated, await loadLegacyTitles(files));
 }
@@ -1461,7 +1451,7 @@ async function renderReading(isCurrent) {
   const ids = selectedFixedIds(s, series, readingRoundChoices(series));
   if (!ids.length) return renderEmpty("印刷する回を1つ以上選んでください。");
   renderEmpty("教材を読み込んでいます…");
-  const packet = await loadReadingPacket(series, withAnswer && showTitle, ids);
+  const packet = await loadReadingPacket(series, withAnswer && showTitle);
   if (!isCurrent()) return;
   if (!packet) return renderEmpty("この教材は準備中です。");
   const orientation = paper === "A3" ? "landscape" : "portrait";
