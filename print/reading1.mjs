@@ -11,6 +11,7 @@ export const READING_SERIES = new Map([
 ]);
 
 export const READING_FOLDER = "テスト印刷・長文Ⅰデータ";
+export const INTERPRETATION_SVOC_FILE = "works-reading1-basic-interpretation-svoc.json";
 export const INTERPRETATION_ANNOTATED_FILE = "works-reading1-basic-interpretation-subjects.json";
 export const READING_MAX_BYTES = 180000;
 export const READING_TITLES_FILE = "works-reading1-titles-ja.json";
@@ -22,7 +23,7 @@ const LEXICAL_SERIES = new Set(["high-cloze", "standard-cloze"]);
 const DOMAINS = new Set(["humanities", "natural", "social"]);
 
 export function selectReadingFile(files, series) {
-  const editions = series === INTERPRETATION_SERIES ? [["subjects", INTERPRETATION_ANNOTATED_FILE], [null, readingFilename(series)]] : [
+  const editions = series === INTERPRETATION_SERIES ? [["svoc", INTERPRETATION_SVOC_FILE], ["subjects", INTERPRETATION_ANNOTATED_FILE], [null, readingFilename(series)]] : [
     ...(LEXICAL_SERIES.has(series) ? [["lexical", lexicalFilename(series)]] : []),
     ["expository", expositoryFilename(series)],
     [null, readingFilename(series)],
@@ -77,9 +78,31 @@ export function extendInterpretation(base, extra) {
   return {...base, rounds:[...base.rounds, ...extra.rounds]};
 }
 
+// Roles are in source order. A clause can be an object or complement
+// while its own subject and predicate remain independently marked.
+function validRoles(roles, text) {
+  if (!Array.isArray(roles) || !roles.length || roles.length > 100) return false;
+  const stack = [];
+  let previous = -1;
+  for (const role of roles) {
+    const {start, end, label} = role ?? {};
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start <= previous ||
+        end <= start || end > text.length || !/^[SVOC][′″‴]?$/u.test(label ?? "")) return false;
+    const span = text.slice(start,end);
+    if (!span.trim() || span !== span.trim() ||
+        /[\p{L}\p{N}’']$/u.test(text.slice(0,start)) && /^[\p{L}\p{N}’']/u.test(span) ||
+        /[\p{L}\p{N}’']$/u.test(span) && /^[\p{L}\p{N}’']/u.test(text.slice(end))) return false;
+    while (stack.length && start >= stack.at(-1)) stack.pop();
+    if (stack.length >= 4 || end > stack.at(-1)) return false;
+    stack.push(end);
+    previous = start;
+  }
+  return roles.some(r => r.label === "V");
+}
+
 function validateInterpretationPacket(packet, rule, requireEdition, offset = 0) {
   if (packet?.version !== 1 || packet.series !== INTERPRETATION_SERIES ||
-      !Array.isArray(packet.rounds) || packet.rounds.length !== (offset ? INTERPRETATION_ROUNDS.size - offset : 1))
+      !Array.isArray(packet.rounds) || packet.rounds.length !== (requireEdition === "svoc" || offset ? INTERPRETATION_ROUNDS.size - offset : 1))
     throw new Error("英文解釈の公開回と教材データが一致しません。");
   packet.rounds.forEach((round, position) => {
     const index = position + offset;
@@ -88,11 +111,11 @@ function validateInterpretationPacket(packet, rule, requireEdition, offset = 0) 
       throw new Error(`第${index + 1}回：4問の英文解釈データが必要です。`);
     round.questions.forEach((q, j) => {
       if (q?.no !== first + j || !nonEmpty(q.body, 1200) || !nonEmpty(q.marked, 1500) ||
-          !validGrouping(q.marked, q.body) || !validSubjects(q.subjects, q.marked, requireEdition === "subjects") ||
+          !validGrouping(q.marked, q.body) || (requireEdition === "svoc" ? !validRoles(q.roles, q.marked) : !validSubjects(q.subjects, q.marked, requireEdition === "subjects")) ||
           !nonEmpty(q.translation, 800) ||
           !Array.isArray(q.points) || q.points.length < 1 || q.points.length > 4 ||
           !q.points.every(point => nonEmpty(point, 300)))
-        throw new Error(`第${index + 1}回の問${j + 1}：英文・構造記号・訳出・ポイントを確認してください。`);
+        throw new Error(`第${index + 1}回の問${j + 1}：英文・文型・構造記号・訳出・ポイントを確認してください。`);
     });
   });
   return packet;
@@ -222,25 +245,39 @@ function choiceRows(list, lang, across = false) {
 function interpretationPassage(q, isAnswer) {
   const p = el("p", "reading-passage reading-interpretation-passage");
   p.lang = "en";
-  if (!isAnswer || !q.subjects?.length) {
+  const roles = q.roles ?? q.subjects;
+  if (!isAnswer || !roles?.length) {
     p.textContent = isAnswer ? q.marked : spaceReadingSentences(q.body);
     return p;
   }
-  let offset = 0;
-  for (const {start, end, label} of q.subjects) {
-    p.append(q.marked.slice(offset, start));
-    const underline = el("u", "reading-interpretation-subject");
-    const subject = q.marked.slice(start, end);
-    const firstWord = subject.match(/^\S+/u)[0];
-    const head = el("span", "reading-interpretation-subject-head");
-    const sub = el("sub", "reading-interpretation-subject-label", label);
-    sub.setAttribute("aria-hidden", "true");
-    head.append(sub, firstWord);
-    underline.append(head, subject.slice(firstWord.length));
-    p.append(underline);
-    offset = end;
+  let cursor = 0;
+  function appendRange(parent, from, limit) {
+    let offset = from;
+    let height = 0;
+    while (cursor < roles.length && roles[cursor].start < limit) {
+      const {start, end, label} = roles[cursor++];
+      parent.append(q.marked.slice(offset, start));
+      const underline = el("u", "reading-interpretation-subject");
+      const head = el("span", "reading-interpretation-subject-head");
+      const sub = el("sub", "reading-interpretation-subject-label", label);
+      sub.setAttribute("aria-hidden", "true");
+      const next = Math.min(end, roles[cursor]?.start ?? end);
+      const first = q.marked.slice(start, next).match(/^\S+/u)[0];
+      head.append(sub, first);
+      underline.append(head);
+      const inner = appendRange(underline, start + first.length, end);
+      if (inner) {
+        underline.style.textUnderlineOffset = (0.15 + 0.14 * inner) + "em";
+        underline.style.textDecorationThickness = "0.6pt";
+      }
+      height = Math.max(height, inner + 1);
+      parent.append(underline);
+      offset = end;
+    }
+    parent.append(q.marked.slice(offset, limit));
+    return height;
   }
-  p.append(q.marked.slice(offset));
+  appendRange(p, 0, q.marked.length);
   return p;
 }
 
@@ -249,7 +286,8 @@ function interpretationBlocks(round, {isAnswer}) {
     const group = el("section", "reading-interpretation-block");
     if (index === 0 && isAnswer) group.append(el("p", "reading-instructions",
       "()：句　[]：従属節　{}：並列の語句" +
-      (round.questions.some(question => question.subjects?.length) ? "　S・S′：主語（同じ文の次の主語はS′）" : "")));
+      (round.questions[0]?.roles ? "　S 主語　V 動詞　O 目的語　C 補語　｜　′・″・‴ は節の深さ" :
+        round.questions.some(question => question.subjects?.length) ? "　S・S′：主語（同じ文の次の主語はS′）" : "")));
     const row = el("div", "reading-question reading-interpretation-question");
     const content = el("div");
     content.append(interpretationPassage(q, isAnswer));

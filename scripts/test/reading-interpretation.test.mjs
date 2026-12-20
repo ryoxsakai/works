@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {extendInterpretation, INTERPRETATION_SERIES as series, INTERPRETATION_ROUNDS, INTERPRETATION_ANNOTATED_FILE, READING_SERIES, validateReadingPacket, selectReadingFile, readingFilename} from "../../print/reading1.mjs";
+import {INTERPRETATION_SVOC_FILE, extendInterpretation, INTERPRETATION_SERIES as series, INTERPRETATION_ROUNDS, INTERPRETATION_ANNOTATED_FILE, READING_SERIES, validateReadingPacket, selectReadingFile, readingFilename} from "../../print/reading1.mjs";
 import {encodeWorksPrintQR, decodeWorksPrintQR} from "../../print/qr/codec.mjs";
 
 const question = no => ({
@@ -75,4 +75,21 @@ test("append nine annotated rounds while preserving the original four questions"
   assert.throws(()=>extendInterpretation(base,extra));
   extra.rounds.pop();
   assert.throws(()=>extendInterpretation(base,extra));
+});
+
+test("prefer the complete SVOC edition and disallow crossing or partial spans", () => {
+  const file={name:INTERPRETATION_SVOC_FILE,id:"svoc"};
+  assert.deepEqual(selectReadingFile([file,{name:INTERPRETATION_ANNOTATED_FILE}],series),{file,edition:"svoc"});
+  const roles=[{start:0,end:3,label:"S"},{start:4,end:9,label:"V"},{start:10,end:25,label:"O"},{start:12,end:16,label:"O′"}];
+  const data={version:1,series,rounds:Array.from({length:10},(_,i)=>({round:i+1,
+    questions:Array.from({length:4},(_,j)=>({...question(4*i+j+1),roles}))}))};
+  const check=()=>validateReadingPacket(series,data,{requireEdition:"svoc"});
+  assert.equal(check(),data);
+  roles[3].end=29;
+  assert.throws(check);
+  roles[3].end=15;
+  assert.throws(check);
+  roles[3].end=16;
+  roles[3].label="X";
+  assert.throws(check);
 });
