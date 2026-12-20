@@ -99,3 +99,25 @@ test("shared start may nest an outer clause and its first member", () => {
   roles[1].end=13;
   assert.throws(()=>validateReadingPacket(series,data,{requireEdition:"standard"}));
 });
+
+
+test("Basic has a separate private workbook and preserves Standard QR identifiers", async () => {
+  const {INTERPRETATION_BASIC_SERIES: basic, INTERPRETATION_BASIC_FILE} = await import("../../print/reading1.mjs");
+  const make = (key, edition, rounds) => ({version:1,series:key,edition,
+    rounds:Array.from({length:rounds},(_,i)=>({round:i+1,questions:Array.from({length:4},(_,j)=>({
+      no:4*i+j+1,body:"They sang.",marked:"They sang.",points:["確認"],translation:"彼らは歌った。",
+      roles:[{start:0,end:4,label:"S"},{start:5,end:9,label:"V"}]
+    }))}))});
+  const basicFile = {name:INTERPRETATION_BASIC_FILE,id:"basic"};
+  const standardFile = {name:INTERPRETATION_STANDARD_FILE,id:"standard"};
+  assert.equal(READING_SERIES.get(basic).label,"英文解釈 Basic");
+  assert.deepEqual(selectReadingFile([standardFile,basicFile],basic),{file:basicFile,edition:"basic"});
+  assert.deepEqual(selectReadingFile([standardFile,basicFile],series),{file:standardFile,edition:"standard"});
+  assert.deepEqual(selectReadingFile([standardFile],basic),{file:null,edition:null});
+  const data=make(basic,"basic",10);
+  assert.equal(validateReadingPacket(basic,data,{requireEdition:"basic"}),data);
+  assert.throws(()=>validateReadingPacket(basic,make(basic,"basic",11)));
+  assert.throws(()=>validateReadingPacket(basic,make(basic,"standard",10)));
+  assert.throws(()=>validateReadingPacket(series,data,{requireEdition:"standard"}));
+  assert.equal(decodeWorksPrintQR(encodeWorksPrintQR({mode:"reading1",book:basic,unit:"10",paper:"A4P",withAnswer:true,answerPaper:"A4P",sides:"S"})).book,basic);
+});
