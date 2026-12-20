@@ -1,7 +1,7 @@
 import { decodeWorksPrintQR, encodeWorksPrintQR, landscapePaper, layoutPaper, paperLabels, paperSides, previewLink, sideLabels, targetWord1Book } from "./qr/codec.mjs?v=5";
 import { worksQRImage } from "./qr/qrcode-view.mjs?v=1";
 import { GRAMMAR3_BOOKS, GRAMMAR3_FOLDER, GRAMMAR3_LIMIT, GRAMMAR3_TOTAL, validateGrammar3, grammar3Body } from "./grammar3.mjs?v=4";
-import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES } from "./reading1.mjs?v=7";
+import { READING_SERIES, READING_FOLDER, READING_MAX_BYTES, selectReadingFile, readingBlocks, validateReadingPacket, attachReadingTitles, READING_TITLES_FILE, READING_TITLES_MAX_BYTES, INTERPRETATION_SERIES, INTERPRETATION_ROUNDS } from "./reading1.mjs?v=8";
 import { buildSampledSets, grammarUnitBatches, grammarUnitLabel } from "./sampled-sets.mjs?v=2";
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
@@ -1326,6 +1326,7 @@ async function renderGrammar2(isCurrent) {
 
 // Workbook contents live in the authenticated Works materials library, not Pages.
 const READING_ROUNDS = new Map(FIXED_TESTS.map(id => [id, `第${Number(id)}回`]));
+const readingRoundChoices = series => series === INTERPRETATION_SERIES ? INTERPRETATION_ROUNDS : READING_ROUNDS;
 
 function initReadingForm() {
   const s = state.reading1;
@@ -1339,7 +1340,7 @@ function initReadingForm() {
 
 function refreshReadingChecklist() {
   const s = state.reading1;
-  renderFixedChecklist(els.readingForm, s, s.series, READING_ROUNDS);
+  renderFixedChecklist(els.readingForm, s, s.series, readingRoundChoices(s.series));
 }
 
 async function loadReadingPacket(series, needsAnswerTitle) {
@@ -1356,7 +1357,7 @@ async function loadReadingPacket(series, needsAnswerTitle) {
     return apiGet(endpoint + "/files/" + encodeURIComponent(titleFiles[0].id) + "/download", {cache:false}).catch(() => null);
   };
 
-  const primary = await apiGet("/print/private-packets/reading1/" + encodeURIComponent(series), {cache:false, missing:true});
+  const primary = series === INTERPRETATION_SERIES ? null : await apiGet("/print/private-packets/reading1/" + encodeURIComponent(series), {cache:false, missing:true});
   if (primary) {
     const packet = validateReadingPacket(series, primary.packet, {requireEdition:primary.edition});
     if (primary.edition || !needsAnswerTitle) return packet;
@@ -1373,7 +1374,7 @@ async function loadReadingPacket(series, needsAnswerTitle) {
   if (file.size < 1 || file.size > READING_MAX_BYTES) throw new Error("教材データのサイズが不正です。");
   const packet = await apiGet(endpoint + "/files/" + encodeURIComponent(file.id) + "/download", {cache:false});
   const validated = validateReadingPacket(series, packet, {requireEdition:edition});
-  if (edition || !needsAnswerTitle) return validated;
+  if (edition || !needsAnswerTitle || series === INTERPRETATION_SERIES) return validated;
   return attachReadingTitles(validated, await loadLegacyTitles(files));
 }
 
@@ -1389,6 +1390,7 @@ function paginateReading(round, { series, paper, orientation, showTitle }, isAns
     if (columnIndex >= columns.length) {
       const { sheet, body } = makeSheet(orientation, paper);
       sheet.classList.add("sheet-reading");
+      if (rule.interpretation) sheet.classList.add("sheet-reading-interpretation");
       sheet.dataset.readingRound = round.round;
       sheet.dataset.readingAnswer = String(isAnswer);
       body.classList.add("fixed-columns");
@@ -1402,7 +1404,8 @@ function paginateReading(round, { series, paper, orientation, showTitle }, isAns
     return columns[columnIndex++];
   }
   let col = newColumn();
-  for (const block of readingBlocks(round, rule, { showTitle, isAnswer })) {
+  for (const [index, block] of readingBlocks(round, rule, { showTitle, isAnswer }).entries()) {
+    if (rule.interpretation && paper === "A3" && index === 2 && columnIndex === 1) col = newColumn();
     const hadContent = col.childElementCount > 0;
     col.append(block);
     // Measure against the final paper column, not the scaled preview viewport.
@@ -1429,7 +1432,7 @@ function paginateReading(round, { series, paper, orientation, showTitle }, isAns
 async function renderReading(isCurrent) {
   const s = state.reading1;
   const { series, paper, withAnswer, showTitle } = s;
-  const ids = selectedFixedIds(s, series, READING_ROUNDS);
+  const ids = selectedFixedIds(s, series, readingRoundChoices(series));
   if (!ids.length) return renderEmpty("印刷する回を1つ以上選んでください。");
   renderEmpty("教材を読み込んでいます…");
   const packet = await loadReadingPacket(series, withAnswer && showTitle);
@@ -1834,7 +1837,7 @@ function adoptQrJob(job) {
     const choices=mode==="word2" ? word2ChoiceMap(book) :
       mode==="grammar2" && FIXED_GRAMMAR_SERIES.has(book) ? fixedGrammarChoices(book) :
       mode==="grammar3" && GRAMMAR3_BOOKS.has(book) ? new Map([[unit,true]]) :
-      mode==="reading1" && READING_SERIES.has(book) ? READING_ROUNDS : new Map();
+      mode==="reading1" && READING_SERIES.has(book) ? readingRoundChoices(book) : new Map();
     if (!choices.has(unit)) return false;
     Object.assign(s,{[mode==="word2"?"book":"series"]:book,selections:{[book]:[unit]},paper:layoutPaper(job.paper),withAnswer:job.withAnswer});
     if (mode==="reading1") s.showTitle=job.showTitle;
@@ -2103,7 +2106,7 @@ if (qrEngine) {
         grammar1: grammarBooks.map(b=>make(b.id,b.name,b.units.map(u=>({id:String(u.id),label:String(u.name),count:Number(u.question_count)||null})))),
         grammar2: [...FIXED_GRAMMAR_SERIES].map(([id,parts])=>make(id,parts.join(" "),toUnits(fixedGrammarChoices(id)))),
         grammar3: [...GRAMMAR3_BOOKS].map(([id,[title]])=>make(id,title)),
-        reading1: [...READING_SERIES].map(([id,v])=>make(id,v.label,toUnits(READING_ROUNDS))),
+        reading1: [...READING_SERIES].map(([id,v])=>make(id,v.label,toUnits(readingRoundChoices(id)))),
       };
     },
     async reviewUnits(series) {
