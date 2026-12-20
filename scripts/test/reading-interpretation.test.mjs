@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {INTERPRETATION_SVOC_FILE, extendInterpretation, INTERPRETATION_SERIES as series, INTERPRETATION_ROUNDS, INTERPRETATION_ANNOTATED_FILE, READING_SERIES, validateReadingPacket, selectReadingFile, readingFilename} from "../../print/reading1.mjs";
+import {INTERPRETATION_STANDARD_FILE, INTERPRETATION_SVOC_FILE, extendInterpretation, INTERPRETATION_SERIES as series, INTERPRETATION_ROUNDS, INTERPRETATION_ANNOTATED_FILE, READING_SERIES, validateReadingPacket, selectReadingFile, readingFilename} from "../../print/reading1.mjs";
 import {encodeWorksPrintQR, decodeWorksPrintQR} from "../../print/qr/codec.mjs";
 
 const question = no => ({
@@ -11,9 +11,9 @@ const question = no => ({
 const packet = () => ({version:1,series,rounds:[{round:1,questions:[1,2,3,4].map(question)}]});
 
 test("interpretation round has four faithful source texts and complete guides", () => {
-  assert.equal(READING_SERIES.get(series).label,"基礎英文解釈の技術");
-  assert.equal(INTERPRETATION_ROUNDS.size,13);
-  assert.equal(INTERPRETATION_ROUNDS.get("13"),"第13回");
+  assert.equal(READING_SERIES.get(series).label,"英文解釈 Standard");
+  assert.equal(INTERPRETATION_ROUNDS.size,25);
+  assert.equal(INTERPRETATION_ROUNDS.get("25"),"第25回");
   assert.equal(validateReadingPacket(series,packet()).rounds[0].questions.length,4);
   for (const mutate of [
     p=>p.rounds[0].questions.pop(),
@@ -28,14 +28,12 @@ test("interpretation round has four faithful source texts and complete guides", 
   }
 });
 test("interpretation looks up exactly one authenticated workbook, never an old edition", () => {
-  const file={name:readingFilename(series),id:"test-only"};
-  assert.deepEqual(selectReadingFile([file,{name:"works-reading1-basic-interpretation-expository.json"}],series),{file,edition:null});
+  const file={name:INTERPRETATION_STANDARD_FILE,id:"test-only"};
+  assert.deepEqual(selectReadingFile([{name:readingFilename(series)},{name:INTERPRETATION_SVOC_FILE}],series),{file:null,edition:null});
+  assert.deepEqual(selectReadingFile([file,{name:"works-reading1-basic-interpretation-expository.json"}],series),{file,edition:"standard"});
   assert.throws(()=>selectReadingFile([file,{...file,id:"duplicate"}],series),/重複/);
 });
-test("prefer the optional annotated edition and reject broken subject spans", () => {
-  const legacy={name:readingFilename(series),id:"old"};
-  const file={name:INTERPRETATION_ANNOTATED_FILE,id:"updated"};
-  assert.deepEqual(selectReadingFile([legacy,file],series),{file,edition:"subjects"});
+test("archived annotated packets still validate independently", () => {
   const p=packet();
   assert.throws(()=>validateReadingPacket(series,p,{requireEdition:"subjects"}));
   for (const q of p.rounds[0].questions) {
@@ -54,10 +52,10 @@ test("prefer the optional annotated edition and reject broken subject spans", ()
     assert.throws(()=>validateReadingPacket(series,copy,{requireEdition:"subjects"}));
   }
 });
-test("round 13 can travel using the existing reading QR format", () => {
-  const qr=encodeWorksPrintQR({mode:"reading1",book:series,unit:"13",paper:"A4P",withAnswer:true,answerPaper:"A4P",sides:"S",showTitle:false});
+test("round 25 can travel using the existing reading QR format", () => {
+  const qr=encodeWorksPrintQR({mode:"reading1",book:series,unit:"25",paper:"A4P",withAnswer:true,answerPaper:"A4P",sides:"S",showTitle:false});
   assert.equal(decodeWorksPrintQR(qr).book,series);
-  assert.equal(decodeWorksPrintQR(qr).unit,"13");
+  assert.equal(decodeWorksPrintQR(qr).unit,"25");
 });
 
 test("append nine annotated rounds while preserving the original four questions", () => {
@@ -77,13 +75,11 @@ test("append nine annotated rounds while preserving the original four questions"
   assert.throws(()=>extendInterpretation(base,extra));
 });
 
-test("prefer the complete SVOC edition and disallow crossing or partial spans", () => {
-  const file={name:INTERPRETATION_SVOC_FILE,id:"svoc"};
-  assert.deepEqual(selectReadingFile([file,{name:INTERPRETATION_ANNOTATED_FILE}],series),{file,edition:"svoc"});
+test("validate the 25-round SVOC edition and disallow crossing or partial spans", () => {
   const roles=[{start:0,end:3,label:"S"},{start:4,end:9,label:"V"},{start:10,end:25,label:"O"},{start:12,end:16,label:"O′"}];
-  const data={version:1,series,rounds:Array.from({length:13},(_,i)=>({round:i+1,
+  const data={version:1,series,edition:"standard",rounds:Array.from({length:25},(_,i)=>({round:i+1,
     questions:Array.from({length:4},(_,j)=>({...question(4*i+j+1),roles}))}))};
-  const check=()=>validateReadingPacket(series,data,{requireEdition:"svoc"});
+  const check=()=>validateReadingPacket(series,data,{requireEdition:"standard"});
   assert.equal(check(),data);
   roles[3].end=29;
   assert.throws(check);
@@ -92,4 +88,14 @@ test("prefer the complete SVOC edition and disallow crossing or partial spans", 
   roles[3].end=16;
   roles[3].label="X";
   assert.throws(check);
+});
+
+test("shared start may nest an outer clause and its first member", () => {
+  const roles=[{start:0,end:8,label:"S"},{start:0,end:4,label:"S′"},{start:9,end:13,label:"V"}];
+  const data={version:1,series,edition:"standard",rounds:Array.from({length:25},(_,i)=>({round:i+1,questions:Array.from({length:4},(_,j)=>({
+    ...question(i*4+j+1),body:"What ran fell.",marked:"What ran fell.",roles
+  }))}))};
+  assert.equal(validateReadingPacket(series,data,{requireEdition:"standard"}),data);
+  roles[1].end=13;
+  assert.throws(()=>validateReadingPacket(series,data,{requireEdition:"standard"}));
 });

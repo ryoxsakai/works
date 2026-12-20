@@ -1,5 +1,5 @@
 export const INTERPRETATION_SERIES = "basic-interpretation";
-export const INTERPRETATION_ROUNDS = new Map(Array.from({length:13}, (_, i) => [String(i+1).padStart(2,"0"), `第${i+1}回`]));
+export const INTERPRETATION_ROUNDS = new Map(Array.from({length:25}, (_, i) => [String(i+1).padStart(2,"0"), `第${i+1}回`]));
 export const READING_SERIES = new Map([
   ["high-cloze", {label:"High空所補充", count:5, min:235, max:265, cloze:true}],
   ["high-match", {label:"High内容一致", count:5, min:470, max:530}],
@@ -7,10 +7,11 @@ export const READING_SERIES = new Map([
   ["standard-match", {label:"Standard内容一致", count:5, min:375, max:425}],
   ["basic-cloze", {label:"Basic空所補充", count:5, min:235, max:265, cloze:true}],
   ["basic-match", {label:"Basic内容一致", count:4, min:280, max:320}],
-  [INTERPRETATION_SERIES, {label:"基礎英文解釈の技術", count:4, interpretation:true}],
+  [INTERPRETATION_SERIES, {label:"英文解釈 Standard", count:4, interpretation:true}],
 ]);
 
 export const READING_FOLDER = "テスト印刷・長文Ⅰデータ";
+export const INTERPRETATION_STANDARD_FILE = "works-reading1-english-standard-25.json";
 export const INTERPRETATION_SVOC_FILE = "works-reading1-basic-interpretation-svoc-13.json";
 export const INTERPRETATION_ANNOTATED_FILE = "works-reading1-basic-interpretation-subjects.json";
 export const READING_MAX_BYTES = 180000;
@@ -23,7 +24,7 @@ const LEXICAL_SERIES = new Set(["high-cloze", "standard-cloze"]);
 const DOMAINS = new Set(["humanities", "natural", "social"]);
 
 export function selectReadingFile(files, series) {
-  const editions = series === INTERPRETATION_SERIES ? [["svoc", INTERPRETATION_SVOC_FILE], ["subjects", INTERPRETATION_ANNOTATED_FILE], [null, readingFilename(series)]] : [
+  const editions = series === INTERPRETATION_SERIES ? [["standard", INTERPRETATION_STANDARD_FILE]] : [
     ...(LEXICAL_SERIES.has(series) ? [["lexical", lexicalFilename(series)]] : []),
     ["expository", expositoryFilename(series)],
     [null, readingFilename(series)],
@@ -84,10 +85,11 @@ function validRoles(roles, text) {
   if (!Array.isArray(roles) || !roles.length || roles.length > 100) return false;
   const stack = [];
   let previous = -1;
+  let previousEnd = -1;
   for (const role of roles) {
     const {start, end, label} = role ?? {};
-    if (!Number.isInteger(start) || !Number.isInteger(end) || start <= previous ||
-        end <= start || end > text.length || !/^[SVOC][′″‴]?$/u.test(label ?? "")) return false;
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < previous ||
+        end <= start || end > text.length || (start === previous && end > previousEnd) || !/^[SVOC][′″‴]?$/u.test(label ?? "")) return false;
     const span = text.slice(start,end);
     if (!span.trim() || span !== span.trim() ||
         /[\p{L}\p{N}’']$/u.test(text.slice(0,start)) && /^[\p{L}\p{N}’']/u.test(span) ||
@@ -96,13 +98,16 @@ function validRoles(roles, text) {
     if (stack.length >= 4 || end > stack.at(-1)) return false;
     stack.push(end);
     previous = start;
+    previousEnd = end;
   }
   return roles.some(r => r.label === "V");
 }
 
 function validateInterpretationPacket(packet, rule, requireEdition, offset = 0) {
+  const usesRoles = requireEdition === "standard" || requireEdition === "svoc";
   if (packet?.version !== 1 || packet.series !== INTERPRETATION_SERIES ||
-      !Array.isArray(packet.rounds) || packet.rounds.length !== (requireEdition === "svoc" ? INTERPRETATION_ROUNDS.size : offset ? 9 : 1))
+      (requireEdition === "standard" && packet.edition !== "standard") ||
+      !Array.isArray(packet.rounds) || packet.rounds.length !== (requireEdition === "standard" ? INTERPRETATION_ROUNDS.size : requireEdition === "svoc" ? 13 : offset ? 9 : 1))
     throw new Error("英文解釈の公開回と教材データが一致しません。");
   packet.rounds.forEach((round, position) => {
     const index = position + offset;
@@ -111,7 +116,7 @@ function validateInterpretationPacket(packet, rule, requireEdition, offset = 0) 
       throw new Error(`第${index + 1}回：4問の英文解釈データが必要です。`);
     round.questions.forEach((q, j) => {
       if (q?.no !== first + j || !nonEmpty(q.body, 1200) || !nonEmpty(q.marked, 1500) ||
-          !validGrouping(q.marked, q.body) || (requireEdition === "svoc" ? !validRoles(q.roles, q.marked) : !validSubjects(q.subjects, q.marked, requireEdition === "subjects")) ||
+          !validGrouping(q.marked, q.body) || (usesRoles ? !validRoles(q.roles, q.marked) : !validSubjects(q.subjects, q.marked, requireEdition === "subjects")) ||
           !nonEmpty(q.translation, 800) ||
           !Array.isArray(q.points) || q.points.length < 1 || q.points.length > 4 ||
           !q.points.every(point => nonEmpty(point, 300)))
@@ -251,6 +256,8 @@ function interpretationPassage(q, isAnswer) {
     return p;
   }
   let cursor = 0;
+  // When nested roles start on the same word, keep their labels next to that word.
+  const pending = [];
   function appendRange(parent, from, limit) {
     let offset = from;
     let height = 0;
@@ -262,9 +269,12 @@ function interpretationPassage(q, isAnswer) {
       const sub = el("sub", "reading-interpretation-subject-label", label);
       sub.setAttribute("aria-hidden", "true");
       const next = Math.min(end, roles[cursor]?.start ?? end);
-      const first = q.marked.slice(start, next).match(/^\S+/u)[0];
-      head.append(sub, first);
-      underline.append(head);
+      const first = q.marked.slice(start, next).match(/^\S+/u)?.[0] ?? "";
+      pending.push(sub);
+      if (first) {
+        head.append(...pending.splice(0), first);
+        underline.append(head);
+      }
       const inner = appendRange(underline, start + first.length, end);
       if (inner) {
         underline.style.textUnderlineOffset = (0.15 + 0.14 * inner) + "em";
