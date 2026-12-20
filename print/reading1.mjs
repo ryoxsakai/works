@@ -11,6 +11,7 @@ export const READING_SERIES = new Map([
 ]);
 
 export const READING_FOLDER = "テスト印刷・長文Ⅰデータ";
+export const INTERPRETATION_ANNOTATED_FILE = "works-reading1-basic-interpretation-subjects.json";
 export const READING_MAX_BYTES = 180000;
 export const READING_TITLES_FILE = "works-reading1-titles-ja.json";
 export const READING_TITLES_MAX_BYTES = 20000;
@@ -21,7 +22,7 @@ const LEXICAL_SERIES = new Set(["high-cloze", "standard-cloze"]);
 const DOMAINS = new Set(["humanities", "natural", "social"]);
 
 export function selectReadingFile(files, series) {
-  const editions = series === INTERPRETATION_SERIES ? [[null, readingFilename(series)]] : [
+  const editions = series === INTERPRETATION_SERIES ? [["subjects", INTERPRETATION_ANNOTATED_FILE], [null, readingFilename(series)]] : [
     ...(LEXICAL_SERIES.has(series) ? [["lexical", lexicalFilename(series)]] : []),
     ["expository", expositoryFilename(series)],
     [null, readingFilename(series)],
@@ -48,7 +49,25 @@ function validGrouping(marked, body) {
   return !stack.length && normalizeEnglish(marked.replace(/[()[\]{}]/g, "")) === normalizeEnglish(body);
 }
 
-function validateInterpretationPacket(packet, rule) {
+function validSubjects(subjects, text, required) {
+  if (subjects == null) return !required;
+  if (!Array.isArray(subjects) || !subjects.length || subjects.length > 30) return false;
+  let previousEnd = 0;
+  const boundary = index => index <= 0 || index >= text.length ||
+    !(/[\p{L}\p{N}’']/u.test(text[index - 1]) && /[\p{L}\p{N}’']/u.test(text[index]));
+  return subjects.every(part => {
+    const {start, end, label} = part ?? {};
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < previousEnd ||
+        end <= start || end > text.length || !/^S[′″]?$/u.test(label ?? "") ||
+        !boundary(start) || !boundary(end)) return false;
+    const span = text.slice(start, end);
+    if (span.trim() !== span || !validGrouping(span, span.replace(/[()[\]{}]/g, ""))) return false;
+    previousEnd = end;
+    return true;
+  });
+}
+
+function validateInterpretationPacket(packet, rule, requireEdition) {
   if (packet?.version !== 1 || packet.series !== INTERPRETATION_SERIES ||
       !Array.isArray(packet.rounds) || packet.rounds.length !== INTERPRETATION_ROUNDS.size)
     throw new Error("英文解釈の公開回と教材データが一致しません。");
@@ -58,7 +77,8 @@ function validateInterpretationPacket(packet, rule) {
       throw new Error(`第${index + 1}回：4問の英文解釈データが必要です。`);
     round.questions.forEach((q, j) => {
       if (q?.no !== first + j || !nonEmpty(q.body, 1200) || !nonEmpty(q.marked, 1500) ||
-          !validGrouping(q.marked, q.body) || !nonEmpty(q.translation, 800) ||
+          !validGrouping(q.marked, q.body) || !validSubjects(q.subjects, q.marked, requireEdition === "subjects") ||
+          !nonEmpty(q.translation, 800) ||
           !Array.isArray(q.points) || q.points.length < 1 || q.points.length > 4 ||
           !q.points.every(point => nonEmpty(point, 300)))
         throw new Error(`第${index + 1}回の問${j + 1}：英文・構造記号・訳出・ポイントを確認してください。`);
@@ -69,7 +89,7 @@ function validateInterpretationPacket(packet, rule) {
 
 export function validateReadingPacket(series, packet, {requireExpository = false, requireEdition = null} = {}) {
   const rule = READING_SERIES.get(series);
-  if (rule?.interpretation) return validateInterpretationPacket(packet, rule);
+  if (rule?.interpretation) return validateInterpretationPacket(packet, rule, requireEdition);
   if (!rule || packet?.version !== 1 || packet.series !== series || !Array.isArray(packet.rounds) || packet.rounds.length !== 10) {
     throw new Error("長文Ⅰの教材データは、同じ教材の第1回から第10回まで必要です。");
   }
@@ -188,18 +208,40 @@ function choiceRows(list, lang, across = false) {
   return grid;
 }
 
+function interpretationPassage(q, isAnswer) {
+  const p = el("p", "reading-passage reading-interpretation-passage");
+  p.lang = "en";
+  if (!isAnswer || !q.subjects?.length) {
+    p.textContent = isAnswer ? q.marked : spaceReadingSentences(q.body);
+    return p;
+  }
+  let offset = 0;
+  for (const {start, end, label} of q.subjects) {
+    p.append(q.marked.slice(offset, start));
+    const underline = el("u", "reading-interpretation-subject");
+    const subject = q.marked.slice(start, end);
+    const firstWord = subject.match(/^\S+/u)[0];
+    const head = el("span", "reading-interpretation-subject-head");
+    const sub = el("sub", "reading-interpretation-subject-label", label);
+    sub.setAttribute("aria-hidden", "true");
+    head.append(sub, firstWord);
+    underline.append(head, subject.slice(firstWord.length));
+    p.append(underline);
+    offset = end;
+  }
+  p.append(q.marked.slice(offset));
+  return p;
+}
+
 function interpretationBlocks(round, {isAnswer}) {
   return round.questions.map((q, index) => {
     const group = el("section", "reading-interpretation-block");
-    if (index === 0) group.append(el("p", "reading-instructions", isAnswer
-      ? "()：句　[]：従属節　{}：等位関係"
-      : "次の英文を日本語に訳しなさい。"));
+    if (index === 0 && isAnswer) group.append(el("p", "reading-instructions",
+      "()：句　[]：従属節　{}：並列の語句" +
+      (round.questions.some(question => question.subjects?.length) ? "　S・S′：主語（同じ文の次の主語はS′）" : "")));
     const row = el("div", "reading-question reading-interpretation-question");
     const content = el("div");
-    const passage = el("p", "reading-passage reading-interpretation-passage",
-      isAnswer ? q.marked : spaceReadingSentences(q.body));
-    passage.lang = "en";
-    content.append(passage);
+    content.append(interpretationPassage(q, isAnswer));
     if (isAnswer) {
       const translation = el("p", "reading-interpretation-translation");
       translation.append(el("strong", "", "訳出"), "　", q.translation);

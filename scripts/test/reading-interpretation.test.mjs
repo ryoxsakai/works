@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {INTERPRETATION_SERIES as series, INTERPRETATION_ROUNDS, READING_SERIES, validateReadingPacket, selectReadingFile, readingFilename} from "../../print/reading1.mjs";
+import {INTERPRETATION_SERIES as series, INTERPRETATION_ROUNDS, INTERPRETATION_ANNOTATED_FILE, READING_SERIES, validateReadingPacket, selectReadingFile, readingFilename} from "../../print/reading1.mjs";
 import {encodeWorksPrintQR, decodeWorksPrintQR} from "../../print/qr/codec.mjs";
 
 const question = no => ({
@@ -30,6 +30,28 @@ test("interpretation looks up exactly one authenticated workbook, never an old e
   const file={name:readingFilename(series),id:"test-only"};
   assert.deepEqual(selectReadingFile([file,{name:"works-reading1-basic-interpretation-expository.json"}],series),{file,edition:null});
   assert.throws(()=>selectReadingFile([file,{...file,id:"duplicate"}],series),/重複/);
+});
+test("prefer the optional annotated edition and reject broken subject spans", () => {
+  const legacy={name:readingFilename(series),id:"old"};
+  const file={name:INTERPRETATION_ANNOTATED_FILE,id:"updated"};
+  assert.deepEqual(selectReadingFile([legacy,file],series),{file,edition:"subjects"});
+  const p=packet();
+  assert.throws(()=>validateReadingPacket(series,p,{requireEdition:"subjects"}));
+  for (const q of p.rounds[0].questions) {
+    const start=q.marked.indexOf("We");
+    q.subjects=[{start:0,end:3,label:"S"},{start,end:start+2,label:"S′"}];
+  }
+  assert.equal(validateReadingPacket(series,p,{requireEdition:"subjects"}),p);
+  for (const edit of [
+    q=>q.subjects[1].start=0,
+    q=>q.subjects[0].end=2,
+    q=>q.subjects[0].label="V",
+    q=>q.subjects[1].end=1500,
+  ]) {
+    const copy=structuredClone(p);
+    edit(copy.rounds[0].questions[0]);
+    assert.throws(()=>validateReadingPacket(series,copy,{requireEdition:"subjects"}));
+  }
 });
 test("first round can travel using the existing reading QR format", () => {
   const qr=encodeWorksPrintQR({mode:"reading1",book:series,unit:"01",paper:"A4P",withAnswer:true,answerPaper:"A4P",sides:"S",showTitle:false});
