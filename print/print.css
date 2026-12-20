@@ -1037,3 +1037,8 @@ strong.w2-scope-term { font-weight: 800; }
   font: 700 .65em/1 "M PLUS 2", system-ui, sans-serif;
   margin-inline-end: .18em;
 }
+
+/* Reserve room for the inline SVOC labels without shrinking the English text. */
+.sheet-portrait.sheet-reading-interpretation[data-reading-answer="true"] .reading-interpretation-question {
+  padding-block: 1.8mm;
+}
