@@ -12,8 +12,8 @@ const packet = () => ({version:1,series,rounds:[{round:1,questions:[1,2,3,4].map
 
 test("interpretation round has four faithful source texts and complete guides", () => {
   assert.equal(READING_SERIES.get(series).label,"基礎英文解釈の技術");
-  assert.equal(INTERPRETATION_ROUNDS.size,10);
-  assert.equal(INTERPRETATION_ROUNDS.get("10"),"第10回");
+  assert.equal(INTERPRETATION_ROUNDS.size,13);
+  assert.equal(INTERPRETATION_ROUNDS.get("13"),"第13回");
   assert.equal(validateReadingPacket(series,packet()).rounds[0].questions.length,4);
   for (const mutate of [
     p=>p.rounds[0].questions.pop(),
@@ -54,10 +54,10 @@ test("prefer the optional annotated edition and reject broken subject spans", ()
     assert.throws(()=>validateReadingPacket(series,copy,{requireEdition:"subjects"}));
   }
 });
-test("first round can travel using the existing reading QR format", () => {
-  const qr=encodeWorksPrintQR({mode:"reading1",book:series,unit:"01",paper:"A4P",withAnswer:true,answerPaper:"A4P",sides:"S",showTitle:false});
+test("round 13 can travel using the existing reading QR format", () => {
+  const qr=encodeWorksPrintQR({mode:"reading1",book:series,unit:"13",paper:"A4P",withAnswer:true,answerPaper:"A4P",sides:"S",showTitle:false});
   assert.equal(decodeWorksPrintQR(qr).book,series);
-  assert.equal(decodeWorksPrintQR(qr).unit,"01");
+  assert.equal(decodeWorksPrintQR(qr).unit,"13");
 });
 
 test("append nine annotated rounds while preserving the original four questions", () => {
@@ -81,7 +81,7 @@ test("prefer the complete SVOC edition and disallow crossing or partial spans", 
   const file={name:INTERPRETATION_SVOC_FILE,id:"svoc"};
   assert.deepEqual(selectReadingFile([file,{name:INTERPRETATION_ANNOTATED_FILE}],series),{file,edition:"svoc"});
   const roles=[{start:0,end:3,label:"S"},{start:4,end:9,label:"V"},{start:10,end:25,label:"O"},{start:12,end:16,label:"O′"}];
-  const data={version:1,series,rounds:Array.from({length:10},(_,i)=>({round:i+1,
+  const data={version:1,series,rounds:Array.from({length:13},(_,i)=>({round:i+1,
     questions:Array.from({length:4},(_,j)=>({...question(4*i+j+1),roles}))}))};
   const check=()=>validateReadingPacket(series,data,{requireEdition:"svoc"});
   assert.equal(check(),data);
