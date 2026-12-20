@@ -1,3 +1,5 @@
+export const INTERPRETATION_SERIES = "basic-interpretation";
+export const INTERPRETATION_ROUNDS = new Map([["01", "第1回"]]);
 export const READING_SERIES = new Map([
   ["high-cloze", {label:"High空所補充", count:5, min:235, max:265, cloze:true}],
   ["high-match", {label:"High内容一致", count:5, min:470, max:530}],
@@ -5,6 +7,7 @@ export const READING_SERIES = new Map([
   ["standard-match", {label:"Standard内容一致", count:5, min:375, max:425}],
   ["basic-cloze", {label:"Basic空所補充", count:5, min:235, max:265, cloze:true}],
   ["basic-match", {label:"Basic内容一致", count:4, min:280, max:320}],
+  [INTERPRETATION_SERIES, {label:"基礎英文解釈の技術", count:4, interpretation:true}],
 ]);
 
 export const READING_FOLDER = "テスト印刷・長文Ⅰデータ";
@@ -18,7 +21,7 @@ const LEXICAL_SERIES = new Set(["high-cloze", "standard-cloze"]);
 const DOMAINS = new Set(["humanities", "natural", "social"]);
 
 export function selectReadingFile(files, series) {
-  const editions = [
+  const editions = series === INTERPRETATION_SERIES ? [[null, readingFilename(series)]] : [
     ...(LEXICAL_SERIES.has(series) ? [["lexical", lexicalFilename(series)]] : []),
     ["expository", expositoryFilename(series)],
     [null, readingFilename(series)],
@@ -34,8 +37,39 @@ const nonEmpty = (value, max) => typeof value === "string" && value.trim().lengt
 const markers = text => Array.from(text.matchAll(/\[\[(\d+)\]\]/g), match => Number(match[1]));
 export const readingWordCount = text => text.match(/[A-Za-z0-9]+(?:['’–-][A-Za-z0-9]+)*/g)?.length ?? 0;
 
+const normalizeEnglish = text => text.replace(/\s+/g, " ").trim();
+const groupingPairs = {")": "(", "]": "[", "}": "{"};
+function validGrouping(marked, body) {
+  const stack = [];
+  for (const char of marked) {
+    if ("([{".includes(char)) stack.push(char);
+    else if (Object.hasOwn(groupingPairs, char) && stack.pop() !== groupingPairs[char]) return false;
+  }
+  return !stack.length && normalizeEnglish(marked.replace(/[()[\]{}]/g, "")) === normalizeEnglish(body);
+}
+
+function validateInterpretationPacket(packet, rule) {
+  if (packet?.version !== 1 || packet.series !== INTERPRETATION_SERIES ||
+      !Array.isArray(packet.rounds) || packet.rounds.length !== INTERPRETATION_ROUNDS.size)
+    throw new Error("英文解釈の公開回と教材データが一致しません。");
+  packet.rounds.forEach((round, index) => {
+    const first = index * rule.count + 1;
+    if (round?.round !== index + 1 || !Array.isArray(round.questions) || round.questions.length !== rule.count)
+      throw new Error(`第${index + 1}回：4問の英文解釈データが必要です。`);
+    round.questions.forEach((q, j) => {
+      if (q?.no !== first + j || !nonEmpty(q.body, 1200) || !nonEmpty(q.marked, 1500) ||
+          !validGrouping(q.marked, q.body) || !nonEmpty(q.translation, 800) ||
+          !Array.isArray(q.points) || q.points.length < 1 || q.points.length > 4 ||
+          !q.points.every(point => nonEmpty(point, 300)))
+        throw new Error(`第${index + 1}回の問${j + 1}：英文・構造記号・訳出・ポイントを確認してください。`);
+    });
+  });
+  return packet;
+}
+
 export function validateReadingPacket(series, packet, {requireExpository = false, requireEdition = null} = {}) {
   const rule = READING_SERIES.get(series);
+  if (rule?.interpretation) return validateInterpretationPacket(packet, rule);
   if (!rule || packet?.version !== 1 || packet.series !== series || !Array.isArray(packet.rounds) || packet.rounds.length !== 10) {
     throw new Error("長文Ⅰの教材データは、同じ教材の第1回から第10回まで必要です。");
   }
@@ -154,7 +188,41 @@ function choiceRows(list, lang, across = false) {
   return grid;
 }
 
+function interpretationBlocks(round, {isAnswer}) {
+  return round.questions.map((q, index) => {
+    const group = el("section", "reading-interpretation-block");
+    if (index === 0) group.append(el("p", "reading-instructions", isAnswer
+      ? "()：句　[]：従属節　{}：等位関係"
+      : "次の英文を日本語に訳しなさい。"));
+    const row = el("div", "reading-question reading-interpretation-question");
+    const content = el("div");
+    const passage = el("p", "reading-passage reading-interpretation-passage",
+      isAnswer ? q.marked : spaceReadingSentences(q.body));
+    passage.lang = "en";
+    content.append(passage);
+    if (isAnswer) {
+      const translation = el("p", "reading-interpretation-translation");
+      translation.append(el("strong", "", "訳出"), "　", q.translation);
+      const points = el("div", "reading-interpretation-points");
+      points.append(el("strong", "", "ポイント"));
+      const list = el("ul");
+      q.points.forEach(point => list.append(el("li", "", point)));
+      points.append(list);
+      content.append(translation, points);
+    } else {
+      const lines = el("div", "reading-interpretation-lines");
+      lines.setAttribute("aria-label", "解答欄");
+      for (let i = 0; i < 4; i++) lines.append(el("div", "reading-interpretation-line"));
+      content.append(lines);
+    }
+    row.append(el("strong", "reading-number", `(${index + 1})`), content);
+    group.append(row);
+    return group;
+  });
+}
+
 export function readingBlocks(round, rule, { showTitle, isAnswer }) {
+  if (rule.interpretation) return interpretationBlocks(round, {isAnswer});
   const blocks = [];
   if (!isAnswer) {
     blocks.push(el("p", "reading-instructions", rule.cloze

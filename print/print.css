@@ -1010,3 +1010,17 @@
 .w2-scope-term { font-weight: 400; }
 strong.w2-scope-term { font-weight: 800; }
 .w2-scope-meanings { min-width: 0; }
+
+/* Four short translation exercises; the problem and guide paginate independently. */
+.reading-interpretation-question { padding-block: 3mm; }
+.reading-interpretation-passage {
+  text-indent: 0;
+  text-align: start;
+  white-space: pre-wrap;
+  margin-block-end: 1.6mm;
+}
+.reading-interpretation-lines { margin-block-start: 1.8mm; }
+.reading-interpretation-line { height: 6.4mm; border-bottom: .4pt solid #888; }
+.reading-interpretation-translation { margin: 0 0 1.3mm; }
+.reading-interpretation-points ul { margin: .6mm 0 0; padding-inline-start: 1.25em; }
+.sheet-a3 .reading-interpretation-question { padding-block: 3mm; }
