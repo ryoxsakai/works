@@ -110,6 +110,39 @@ try {
   };
 
   await expect(print).toBeEnabled();
+  const wordColumnGeometry = () => sheets.evaluateAll(nodes => nodes.map(sheet => ({
+    footer: sheet.querySelector(".sheet-footer").offsetTop,
+    columns: [...sheet.querySelectorAll(".word-col")].map(col => ({
+      numbers: [...col.querySelectorAll(".wr-no")].map(no => Number(no.textContent)),
+      bottom: col.lastElementChild.offsetTop + col.lastElementChild.offsetHeight,
+      height: col.firstElementChild.offsetHeight,
+      bottomLine: getComputedStyle(col.lastElementChild).borderBottomColor,
+    })),
+  })));
+  const numericLayout = counts => {
+    let n = 0;
+    return counts.map(count => Array.from({length:count}, () => ++n));
+  };
+  const baseline = await wordColumnGeometry();
+  for (const sheet of baseline) assert.deepEqual(sheet.columns.map(col => col.numbers), numericLayout([25,25]));
+  for (const [count, counts] of [[40,[20,20]],[41,[21,20]]]) {
+    await word.locator('[name="count"]').fill(String(count));
+    await expect(meta).toHaveText("A4縦・" + count + "問（問題＋解答）");
+    const current = await wordColumnGeometry();
+    assert.equal(current.length, 2);
+    for (const [index, sheet] of current.entries()) {
+      assert.deepEqual(sheet.columns.map(col => col.numbers), numericLayout(counts));
+      assert.equal(sheet.footer, baseline[index].footer);
+      for (const [column, col] of sheet.columns.entries()) {
+        assert.ok(Math.abs(col.bottom - baseline[index].columns[column].bottom) <= 1);
+        assert.ok(col.height > baseline[index].columns[column].height);
+        assert.equal(col.bottomLine, baseline[index].columns[column].bottomLine);
+      }
+    }
+    if (count === 40) await printPdf({pages:2,size:a4tall});
+  }
+  await word.locator('[name="count"]').fill("50");
+  await expect(meta).toHaveText("A4縦・50問（問題＋解答）");
   await expect(wordSet()).toBeHidden();
   await word.getByRole("radio",{name:"セクション選択"}).check();
   await expect(meta).toHaveText("A4縦・50問（問題＋解答）");
@@ -140,6 +173,7 @@ try {
   await word.locator('[name="count"]').fill("60");
   await expect(meta).toHaveText("A4横・2セット・計75問（問題＋解答）");
   assert.equal(await service.locator(".sheet.sheet-landscape").count(),4);
+  for (const i of [0, 2]) assert.deepEqual((await wordColumnGeometry())[i].columns.map(col => col.numbers), numericLayout([20,20,20]));
   await setHeaderText("単語Ⅰ一括", "サンプル生徒");
   await printPdf({pages:4,size:a4wide});
   await page.reload();
