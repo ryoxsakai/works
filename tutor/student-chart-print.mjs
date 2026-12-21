@@ -427,7 +427,11 @@ export function connectStudentChart({ panel, source, printName, describeContext,
   for (const section of nodes(source, ".collapsible-section")) {
     watch.observe(section, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class", "inert"] });
   }
+  let printStarted = false;
   function syncViewport() {
+    // The print viewport can become narrower than desktop (for example, B5).
+    // Keep the prepared chart until afterprint; otherwise the live Tutor UI can leak into later pages.
+    if (printStarted) return;
     if (desktop.matches) { update(); return; }
     clearStaged?.();
     if (dialog.open) dialog.close();
@@ -470,9 +474,9 @@ html:has(#${PRINT_OUTPUT_ID}), body:has(> #${PRINT_OUTPUT_ID}) { margin: 0 !impo
     host.document.head.append(style);
     host.document.body.append(output);
     const media = host.matchMedia("print");
-    let started = printing || media.matches;
-    const onBefore = () => { started = true; };
-    const timer = host.setTimeout(() => { if (!started && !media.matches) clear(); }, 15000);
+    printStarted = printing || media.matches;
+    const onBefore = () => { printStarted = true; };
+    const timer = host.setTimeout(() => { if (!printStarted && !media.matches) clear(); }, 15000);
     const watchFrame = frame && new MutationObserver(() => { if (frame.inert) clear(); });
     watchFrame?.observe(frame, { attributes: true, attributeFilter: ["inert"] });
     function clear() {
@@ -482,7 +486,10 @@ html:has(#${PRINT_OUTPUT_ID}), body:has(> #${PRINT_OUTPUT_ID}) { margin: 0 !impo
       host.removeEventListener("afterprint", clear);
       host.removeEventListener("pagehide", clear);
       output.remove(); style.remove();
-      if (clearStaged === clear) clearStaged = undefined;
+      if (clearStaged === clear) {
+        clearStaged = undefined;
+        printStarted = false;
+      }
     }
     host.addEventListener("beforeprint", onBefore);
     host.addEventListener("afterprint", clear);
