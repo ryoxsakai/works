@@ -224,6 +224,18 @@ try {
   await expect(sheets.locator(".student-chart-right .student-chart-section-materials h4")).toHaveText("教材・提出物進捗");
   await pdfFor("A3",/\/MediaBox \[0 0 119[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
 
+  // A printer may override the CSS paper size. The B5 width falls below the
+  // desktop breakpoint during printing, but all A3 pages must remain chart pages.
+  const b5PageCount = await sheets.count();
+  await print.click();
+  const b5Pdf = Buffer.from(await page.pdf({
+    width: "182mm", height: "257mm", preferCSSPageSize: false,
+  })).toString("latin1");
+  const boxes = [...b5Pdf.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)];
+  assert.equal(boxes.length, b5PageCount, "B5 override must keep the preview page count");
+  assert.ok(boxes.every(([,w,h])=>Number(w)>Number(h)), "B5 override must keep all A3 preview pages in landscape");
+  await expect(page.locator("#works-student-chart-output")).toHaveCount(0);
+
   // Force a single university to span physical sheets without saving real data.
   await ui.locator(".school-schedule-group").first().evaluate(group=>{
     const row=group.querySelector(".school-schedule-row");

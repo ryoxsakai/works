@@ -1,7 +1,7 @@
 import { connectSchedulePrint, renderSchedulePrint } from "./schedule-print.mjs?v=1";
 import { essayLessonName } from "../shared/student-profile-key.js?v=essay-record-split-1";
 import { bindOccurrenceFields, occurrenceMarkup } from './occurrence-fields.mjs?v=2';
-import { connectStudentChart } from "./student-chart-print.mjs?v=student-chart-desktop-1";
+import { connectStudentChart } from "./student-chart-print.mjs?v=student-chart-paper-20261221";
 import { placeServiceTabs } from "../shared/service-heading-tabs.mjs?v=1";
 import {termLessonPositions,termPosition,termUsesNumberedPlans,termFieldSlot} from '../shared/term-lesson-plan.mjs?v=numbered-default-1';
 import {createTermPlanEditors} from './term-lesson-editors.mjs?v=numbered-default-1';
