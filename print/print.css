@@ -411,7 +411,7 @@
   overflow: hidden;
 }
 
-/* --- 単語Ⅰ: 25問ずつの列を並べる --- */
+/* --- 単語Ⅰ: 1列最大25問、複数列は均等に配分する --- */
 
 .word-grid {
   display: grid;
@@ -436,6 +436,10 @@
 
 .word-row.is-empty {
   border-bottom-color: transparent;
+}
+
+.word-grid-balanced .word-row.is-empty:last-child {
+  border-bottom-color: var(--rule-light);
 }
 
 .word-row > div {
