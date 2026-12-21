@@ -539,12 +539,18 @@ function buildWordSheet({ book, questions, s, isAnswer, rangeLabel, subtitleSect
   );
   body.classList.add("word-grid");
   body.style.setProperty("--cols", cols);
+  const perColumn = Math.floor(questions.length / cols);
+  const extra = questions.length % cols;
+  const rows = cols > 1 ? perColumn + (extra > 0 ? 1 : 0) : ROWS_PER_COLUMN;
+  let next = 0;
+  if (cols > 1) body.classList.add("word-grid-balanced");
   for (let c = 0; c < cols; c++) {
     const col = h("div", "word-col");
-    col.style.setProperty("--rows", ROWS_PER_COLUMN);
-    for (let r = 0; r < ROWS_PER_COLUMN; r++) {
-      const i = c * ROWS_PER_COLUMN + r;
-      const q = questions[i];
+    const count = perColumn + (c < extra ? 1 : 0);
+    col.style.setProperty("--rows", rows);
+    for (let r = 0; r < rows; r++) {
+      const i = next + r;
+      const q = r < count ? questions[i] : undefined;
       if (!q) {
         col.append(h("div", "word-row is-empty"));
         continue;
@@ -557,6 +563,7 @@ function buildWordSheet({ book, questions, s, isAnswer, rangeLabel, subtitleSect
       row.append(wordCell("wr-a", isAnswer ? answer : ""));
       col.append(row);
     }
+    next += count;
     body.append(col);
   }
   sheet.append(body);
