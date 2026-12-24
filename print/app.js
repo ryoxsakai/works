@@ -672,6 +672,7 @@ const wordRange = {
   button: document.querySelector("#word-range-open"),
   dialog: document.querySelector("#word-range-dialog"),
   close: document.querySelector("#word-range-close"),
+  csv: document.querySelector("#word-range-csv"),
   summary: document.querySelector("#word-range-summary"),
   scroll: document.querySelector(".word-range-scroll"),
   rows: document.querySelector(".word-range-table tbody"),
@@ -703,6 +704,24 @@ wordRange.button.addEventListener("click", () => {
   wordRange.scroll.scrollTop = 0;
 });
 
+function wordRangeCsv(entries) {
+  const quote = value => '"' + String(value ?? "").replaceAll('"', '""') + '"';
+  const sorted = [...entries].sort((a, b) => a.no - b.no || a.sub_no - b.sub_no);
+  return "no,word,meaning\r\n" + sorted.map(e => [e.no, e.headword, e.meaning].map(quote).join(",")).join("\r\n") + "\r\n";
+}
+
+wordRange.csv?.addEventListener("click", () => {
+  if (!wordRange.current || !wordRange.dialog.open) return;
+  const csv = wordRangeCsv(wordRange.current.rows);
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "works-word-range.csv";
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 wordRange.close.addEventListener("click", () => wordRange.dialog.close());
 wordRange.dialog.addEventListener("close", () => {
   if (!wordRange.dialog.open) wordRange.rows.replaceChildren();
