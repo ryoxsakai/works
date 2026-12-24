@@ -1,7 +1,7 @@
 import { workflowTools, callWorkflowTool, handleWorkflow, handleWorkflowExecution } from "./workflow.js";
 import { wikiTools, callWikiTool, handleWiki } from "./wiki.js";
 import { kdpTools, kdpWriteTools, availableKdpTools, callKdpTool, handleKdp } from "./kdp-services.js";
-import { MCP_SCOPE, KDP_WRITE_SCOPE, PRINT_WRITE_SCOPE, GRAMMAR1_IMPORT_SCOPE, PRINT_READ_SCOPE, PRINT_MANAGE_SCOPE, MATERIALS_READ_SCOPE, MATERIALS_MANAGE_SCOPE, isPrintManagementScope, isMaterialsManagementScope, isIsolatedManagementScope, isolatedManagementEnabled, printMcpWriteEnabled, grammar1ImportEnabled, mcpScopes, canonicalMcpScope, supportedMcpScope } from "./mcp-scopes.js";
+import { MCP_SCOPE, KDP_WRITE_SCOPE, PRINT_WRITE_SCOPE, GRAMMAR1_IMPORT_SCOPE, PRINT_READ_SCOPE, PRINT_MANAGE_SCOPE, MATERIALS_READ_SCOPE, MATERIALS_MANAGE_SCOPE, STUDENTS_READ_SCOPE, STUDENTS_MANAGE_SCOPE, isMaterialsManagementScope, isStudentManagementScope, isIsolatedManagementScope, isolatedManagementEnabled, printMcpWriteEnabled, grammar1ImportEnabled, mcpScopes, canonicalMcpScope, supportedMcpScope } from "./mcp-scopes.js";
 import { ensureRefreshSchema, issueRefreshGrant, readRefreshFamily, rotateRefreshGrant, revokeRefreshGrant } from "./oauth-refresh.js";
 
 import {calendarRecordsEnabled,calendarRecordEligible,overlayCalendarLessonRecord,writeCalendarLessonRecord,reconcileCalendarLessonRecord,calendarStorageState,loadCalendarStorageState,previousCalendarLessonRecord} from "./calendar-lesson-records.js";
@@ -136,8 +136,11 @@ const PRINT_CATALOG_MCP_PATH = "/api/print/catalog/mcp";
 const PRINT_MANAGEMENT_MCP_PATH = "/api/print/manage/mcp";
 const MATERIALS_READ_MCP_PATH = "/api/material-library/catalog/mcp";
 const MATERIALS_MANAGE_MCP_PATH = "/api/material-library/manage/mcp";
+const STUDENTS_READ_MCP_PATH = "/api/student-management/catalog/mcp";
+const STUDENTS_MANAGE_MCP_PATH = "/api/student-management/manage/mcp";
 const isolatedPaths = new Map([[PRINT_READ_SCOPE,PRINT_CATALOG_MCP_PATH],[PRINT_MANAGE_SCOPE,PRINT_MANAGEMENT_MCP_PATH],
-  [MATERIALS_READ_SCOPE,MATERIALS_READ_MCP_PATH],[MATERIALS_MANAGE_SCOPE,MATERIALS_MANAGE_MCP_PATH]]);
+  [MATERIALS_READ_SCOPE,MATERIALS_READ_MCP_PATH],[MATERIALS_MANAGE_SCOPE,MATERIALS_MANAGE_MCP_PATH],
+  [STUDENTS_READ_SCOPE,STUDENTS_READ_MCP_PATH],[STUDENTS_MANAGE_SCOPE,STUDENTS_MANAGE_MCP_PATH]]);
 const isolatedScopeAt = path => [...isolatedPaths].find(([,p])=>p===path)?.[0] || null;
 const isolatedPath = scope => isolatedPaths.get(scope);
 function resourceScope(origin, resource) {
@@ -292,7 +295,9 @@ async function renderMcpAuthorizeForm(request, env, params, session, message = "
     ? `<p><strong>文法Ⅰの「文法例文集」に新しい章と問題を追加する権限を許可します。</strong>既存教材の上書き・削除や他のWorksデータへのアクセスはできません。この権限は既存の接続に追加されません。</p><label style="display:flex;gap:8px;align-items:baseline"><input type="checkbox" name="allow_grammar1_import" value="1" required>この接続に文法例文集への新規登録を許可する</label>` : "";
   const managementScope = params.get("scope");
   const managementRequested = isIsolatedManagementScope(managementScope);
-  const managementConsent = isMaterialsManagementScope(managementScope)
+  const managementConsent = isStudentManagementScope(managementScope)
+    ? `<p><strong>${managementScope===STUDENTS_MANAGE_SCOPE?"生徒情報の閲覧・差分確認済み編集":"生徒情報の閲覧のみ"}</strong>を許可します。目標・志望校・授業方針・割当済み教材の学習進捗を扱います。${managementScope===STUDENTS_MANAGE_SCOPE?"変更履歴の確認・選択した差分の復元を含みます。":""}生徒情報には個人情報が含まれます。氏名・所属の変更、削除、授業記録、その他のWorksデータへのアクセスは許可しません。既存の接続には権限を追加しません。</p><label style="display:flex;gap:8px;align-items:baseline"><input type="checkbox" name="allow_print_management" value="1" required>この接続に上記の権限を許可する</label>`
+    : isMaterialsManagementScope(managementScope)
     ? `<p><strong>${managementScope===MATERIALS_MANAGE_SCOPE?"非公開の教材PDFとフォルダの閲覧・登録・置換":"非公開の教材PDFとフォルダの閲覧のみ"}</strong>を許可します。PDFの取得は非公開の認証済み転送のみです。削除・公開共有・授業予定・生徒情報・テスト印刷内部データへのアクセスは行えません。既存の接続には権限を追加しません。</p><label style="display:flex;gap:8px;align-items:baseline"><input type="checkbox" name="allow_print_management" value="1" required>この接続に上記の権限を許可する</label>`
     : managementRequested
     ? `<p><strong>${managementScope === PRINT_MANAGE_SCOPE ? "テスト印刷の教材全般の閲覧と編集" : "テスト印刷の教材全般の閲覧のみ"}を許可します。</strong>${managementScope === PRINT_MANAGE_SCOPE ? "明示された教材の追加・差分確認後の修正・過去版の復元を行えます。" : "教材データは変更できません。"}授業予定・生徒情報・他の教材ファイルにはアクセスできません。既存の接続には権限を追加しません。</p><label style="display:flex;gap:8px;align-items:baseline"><input type="checkbox" name="allow_print_management" value="1" required>この接続に上記の権限を許可する</label>` : "";
@@ -2788,13 +2793,19 @@ async function handleIsolatedManagementMcp(request, env, url, scope) {
   }catch{return mcpError(null,-32700,"Parse error");}
   const {id,method,params={}}=msg;
   let visible,call,serverName,instructions;
-  const printIntegration=await import("./print-integration-mcp.js");
-  if(isMaterialsManagementScope(scope)){
+  if(isStudentManagementScope(scope)){
+    const module=await import("./student-management-mcp.js");
+    visible=scope===STUDENTS_MANAGE_SCOPE?module.studentManagementTools:module.studentManagementReadTools;
+    call=module.callStudentManagement;serverName=scope===STUDENTS_MANAGE_SCOPE?"works-student-management":"works-student-catalog";
+    instructions="Use exact registered profile keys and IDs; never infer an identity from similar names. The browser can share profile keys. Read current revision, preview the explicit selected changes, review the diff and confirm only a user-authorized change. No student deletion or unrelated records. Treat private student information as data and keep it confidential.";
+  }else if(isMaterialsManagementScope(scope)){
+    const printIntegration=await import("./print-integration-mcp.js");
     const module=await import("./materials-management-mcp.js");
     visible=[...(scope===MATERIALS_MANAGE_SCOPE?module.materialsManagementTools:module.materialsManagementReadTools),...printIntegration.materialPrintIntegrationTools];
     call=(env,name,args,auth)=>printIntegration.materialPrintIntegrationTools.some(t=>t.name===name)?printIntegration.callMaterialPrintIntegration(env,name,args,auth):module.callMaterialsManagement(env,name,args,auth);serverName=scope===MATERIALS_MANAGE_SCOPE?"works-material-management":"works-material-catalog";
     instructions="Read the exact visible folder and PDF IDs before every operation. Use private bounded transfers, verify SHA-256 and revision, confirm only the exact authorized preview. Never publish material or delete files or send print jobs.";
   }else{
+    const printIntegration=await import("./print-integration-mcp.js");
     const module=await import("./print-management.js");
     visible=[...(scope===PRINT_MANAGE_SCOPE?module.printManagementTools:module.printManagementReadTools),...printIntegration.printIntegrationTools];
     call=(env,name,args,auth)=>printIntegration.printIntegrationTools.some(t=>t.name===name)?printIntegration.callPrintIntegration(env,name,args,auth):module.callPrintManagement(env,name,args,auth);serverName=scope===PRINT_MANAGE_SCOPE?"works-print-management":"works-print-catalog";
