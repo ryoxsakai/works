@@ -26,6 +26,8 @@ PRINT_GRAMMAR1_IMPORT_ENABLED = "true"
 WORKS_PRINT_MANAGEMENT_ENABLED = "true"
 # Fresh separate PDF material grants, not included in main Works schedule scopes.
 WORKS_MATERIAL_MANAGEMENT_ENABLED = "true"
+# Fresh least-privilege student grants with explicit separate consent.
+WORKS_STUDENT_MANAGEMENT_ENABLED = "true"
 
 # 以下はここに書かず、Cloudflareダッシュボード(Workers & Pages → works →
 # 設定 → 変数とシークレット)でSecretとして追加すること:

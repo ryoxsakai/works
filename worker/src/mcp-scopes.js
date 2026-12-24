@@ -6,12 +6,16 @@ export const PRINT_READ_SCOPE = "print:read";
 export const PRINT_MANAGE_SCOPE = "print:manage";
 export const MATERIALS_READ_SCOPE = "materials:read";
 export const MATERIALS_MANAGE_SCOPE = "materials:manage";
+export const STUDENTS_READ_SCOPE = "students:read";
+export const STUDENTS_MANAGE_SCOPE = "students:manage";
 export const printManagementEnabled = env => env.WORKS_PRINT_MANAGEMENT_ENABLED === "true";
 export const isPrintManagementScope = scope => scope === PRINT_READ_SCOPE || scope === PRINT_MANAGE_SCOPE;
 export const materialsManagementEnabled = env => env.WORKS_MATERIAL_MANAGEMENT_ENABLED === "true";
 export const isMaterialsManagementScope = scope => scope === MATERIALS_READ_SCOPE || scope === MATERIALS_MANAGE_SCOPE;
-export const isIsolatedManagementScope = scope => isPrintManagementScope(scope) || isMaterialsManagementScope(scope);
-export const isolatedManagementEnabled = (env,scope) => isPrintManagementScope(scope) ? printManagementEnabled(env) : isMaterialsManagementScope(scope) ? materialsManagementEnabled(env) : false;
+export const studentManagementEnabled = env => env.WORKS_STUDENT_MANAGEMENT_ENABLED === "true";
+export const isStudentManagementScope = scope => scope === STUDENTS_READ_SCOPE || scope === STUDENTS_MANAGE_SCOPE;
+export const isIsolatedManagementScope = scope => isPrintManagementScope(scope) || isMaterialsManagementScope(scope) || isStudentManagementScope(scope);
+export const isolatedManagementEnabled = (env,scope) => isPrintManagementScope(scope) ? printManagementEnabled(env) : isMaterialsManagementScope(scope) ? materialsManagementEnabled(env) : isStudentManagementScope(scope) ? studentManagementEnabled(env) : false;
 
 // Release gate: enabling it requires an owner-approved authentication change.
 // Never add this scope to an existing code, access token, or refresh family.
@@ -22,7 +26,8 @@ export const mcpScopes = env => [MCP_SCOPE, ...(kdpMcpWriteEnabled(env) ? [KDP_W
   ...(printMcpWriteEnabled(env) ? [PRINT_WRITE_SCOPE] : []),
   ...(grammar1ImportEnabled(env) ? [GRAMMAR1_IMPORT_SCOPE] : []),
   ...(printManagementEnabled(env) ? [PRINT_READ_SCOPE, PRINT_MANAGE_SCOPE] : []),
-  ...(materialsManagementEnabled(env) ? [MATERIALS_READ_SCOPE, MATERIALS_MANAGE_SCOPE] : [])];
+  ...(materialsManagementEnabled(env) ? [MATERIALS_READ_SCOPE, MATERIALS_MANAGE_SCOPE] : []),
+  ...(studentManagementEnabled(env) ? [STUDENTS_READ_SCOPE, STUDENTS_MANAGE_SCOPE] : [])];
 export function canonicalMcpScope(value) {
   if (value === PRINT_WRITE_SCOPE || value === GRAMMAR1_IMPORT_SCOPE || isIsolatedManagementScope(value)) return value;
   const scopes = String(value).split(" ");
