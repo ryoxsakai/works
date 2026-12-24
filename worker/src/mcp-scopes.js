@@ -2,6 +2,10 @@ export const MCP_SCOPE = "schedule:read";
 export const KDP_WRITE_SCOPE = "kdp:write";
 export const PRINT_WRITE_SCOPE = "print:write";
 export const GRAMMAR1_IMPORT_SCOPE = "print:grammar1-import";
+export const PRINT_READ_SCOPE = "print:read";
+export const PRINT_MANAGE_SCOPE = "print:manage";
+export const printManagementEnabled = env => env.WORKS_PRINT_MANAGEMENT_ENABLED === "true";
+export const isPrintManagementScope = scope => scope === PRINT_READ_SCOPE || scope === PRINT_MANAGE_SCOPE;
 
 // Release gate: enabling it requires an owner-approved authentication change.
 // Never add this scope to an existing code, access token, or refresh family.
@@ -10,9 +14,10 @@ export const printMcpWriteEnabled = env => env.PRINT_MCP_WRITE_ENABLED === "true
 export const grammar1ImportEnabled = env => env.PRINT_GRAMMAR1_IMPORT_ENABLED === "true";
 export const mcpScopes = env => [MCP_SCOPE, ...(kdpMcpWriteEnabled(env) ? [KDP_WRITE_SCOPE] : []),
   ...(printMcpWriteEnabled(env) ? [PRINT_WRITE_SCOPE] : []),
-  ...(grammar1ImportEnabled(env) ? [GRAMMAR1_IMPORT_SCOPE] : [])];
+  ...(grammar1ImportEnabled(env) ? [GRAMMAR1_IMPORT_SCOPE] : []),
+  ...(printManagementEnabled(env) ? [PRINT_READ_SCOPE, PRINT_MANAGE_SCOPE] : [])];
 export function canonicalMcpScope(value) {
-  if (value === PRINT_WRITE_SCOPE || value === GRAMMAR1_IMPORT_SCOPE) return value;
+  if (value === PRINT_WRITE_SCOPE || value === GRAMMAR1_IMPORT_SCOPE || isPrintManagementScope(value)) return value;
   const scopes = String(value).split(" ");
   const supported = [MCP_SCOPE, KDP_WRITE_SCOPE];
   if (!scopes.includes(MCP_SCOPE) || new Set(scopes).size !== scopes.length ||
