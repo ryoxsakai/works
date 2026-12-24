@@ -1,8 +1,9 @@
 import { validWord2Payload, validWord2Explanations, readFixedWord2, isWord2Range } from "./print-fixed-word2.js";
 import { validLastMinutePayload } from "./print-last-minute-vocab.js";
 import { isTextGrammarSeries, readTextGrammarTest } from "./print-fixed-grammar.js";
-import { validateGrammar3, GRAMMAR3_BOOKS, GRAMMAR3_FOLDER, GRAMMAR3_LIMIT } from "../../print/grammar3.mjs";
-import { validateReadingPacket, READING_SERIES, selectReadingFile, READING_FOLDER, READING_MAX_BYTES } from "../../print/reading1.mjs";
+import { GRAMMAR3_BOOKS } from "../../print/grammar3.mjs";
+import { READING_SERIES } from "../../print/reading1.mjs";
+import { packetTools, getManagedPrintPacketItem, callPrintPacketManagement } from "./print-packet-management.js";
 
 const encoder = new TextEncoder();
 const hash = async text => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",encoder.encode(text))), n=>n.toString(16).padStart(2,"0")).join("");
@@ -33,6 +34,7 @@ const tool=(name,description,properties,required,readonly=true)=>({
 });
 const editSpec=schema({target:targetSpec,expected_revision:str,operation:{type:"string",enum:["update","add"]},changes:{type:"object"}});
 export const printManagementTools=[
+ ...packetTools,
  tool("list_print_catalog","テスト印刷の教材カタログ。D1教材の現在のID・範囲・公開状態と固定教材系列の対応を列挙。未取得のファイルについて公開状態は断定しない。",{kind:{type:"string",enum:kinds}},[]),
  tool("search_print_items","単語Ⅰ・文法Ⅰの指定教材内の検索とページ送り。現在の実データと各行のrevisionを返す。",{kind:{type:"string",enum:["word1","grammar1"]},book_id:num,unit_id:num,query:str,after_no:{type:"integer",minimum:0},after_sub_no:{type:"integer",minimum:0},limit:{type:"integer",minimum:1,maximum:50}},["kind"]),
  tool("get_print_item","正確な教材番号を取得。D1は編集用revision付き。単語Ⅱ・文法Ⅱのテスト全体、文法Ⅲ・長文Ⅰは特定の回を指定できる。存在しない追加先も同じIDで確認可能。",{target:targetSpec},["target"]),
@@ -172,44 +174,8 @@ async function catalog(env,a){
  if(!a.kind||a.kind==="reading1")out.reading1=[...READING_SERIES].map(([series_key,r])=>({series_key,title:r.label,availability:"requires_read"}));
  return out;
 }
-// Resolve only the currently selected private packet or the exact existing legacy
-// archive filename. No arbitrary R2 key or caller-supplied filename is accepted.
-async function legacyPacket(env,kind,series){
- if(!env.MATERIALS_DB||!env.MATERIALS_BUCKET)return null;
- const folderName=kind==="grammar3"?GRAMMAR3_FOLDER:READING_FOLDER;
- const folders=await rows(env.MATERIALS_DB,"SELECT id FROM material_folders WHERE parent_id IS NULL AND name=? LIMIT 2",[folderName]);
- if(folders.length!==1){if(folders.length)fail(409,"教材データのフォルダが重複しています。");return null;}
- const files=await rows(env.MATERIALS_DB,"SELECT id,name,object_key,size FROM material_files WHERE folder_id=?",[folders[0].id]);
- let file,edition=null;
- if(kind==="grammar3"){
-  const candidates=files.filter(f=>f.name===GRAMMAR3_BOOKS.get(series)[1]); if(candidates.length>1)fail(409,"教材ファイルが重複しています。"); file=candidates[0];
- }else ({file,edition}=selectReadingFile(files,series));
- if(!file)return null;
- const max=kind==="grammar3"?GRAMMAR3_LIMIT:READING_MAX_BYTES;
- if(!uuid(file.id)||file.object_key!=="materials/"+file.id||!integer(file.size,1,max))fail(409,"教材ファイルの格納情報を確認できません。");
- const data=await env.MATERIALS_BUCKET.get(file.object_key);
- if(!data||!integer(data.size,1,max)||data.size!==file.size)fail(409,"教材ファイルのサイズを確認できません。");
- return {packet:await data.json(),edition,storage:"legacy_material_file"};
-}
-async function privatePacket(env,t){
- if(t.kind==="reading1"&&READING_SERIES.get(t.series_key).interpretation)return legacyPacket(env,t.kind,t.series_key);
- if(env.WORKS_PRIVATE_PRINT_PACKETS==="1"){
-  const {readPrivatePrintPacket}=await import("./print-private-packets.js");
-  const res=await readPrivatePrintPacket(new URL("https://works.lrnr.jp/api/print/private-packets/"+t.kind+"/"+t.series_key),env,(v,h,s)=>Response.json(v,{status:s,headers:h}),{});
-  if(res.status===200)return {...await res.json(),storage:"private_packet"};
-  if(res.status!==404)fail(503,"非公開教材を取得できません。");
- }
- return legacyPacket(env,t.kind,t.series_key);
-}
 async function get(env,t){
- if(t.kind==="grammar3"||t.kind==="reading1"){
-  const data=await privatePacket(env,t);
-  if(!data)fail(404,"教材を確認できません。");
-  const units=t.kind==="grammar3"?validateGrammar3(data.packet):validateReadingPacket(t.series_key,data.packet,{requireEdition:data.edition}).rounds;
-  const chosen=t.test_no===undefined?null:units.find(u=>t.kind==="grammar3"?u.id===round(t.test_no):u.round===t.test_no);
-  if(t.test_no!==undefined&&!chosen)fail(404,"指定の回がありません。");
-  return {target:t,edition:data.edition,storage:data.storage,editable:false,units:units.map(u=>({test_no:t.kind==="grammar3"?Number(u.id):u.round,title:u.title??null})),...(chosen?{unit:chosen}:{})};
- }
+ if(t.kind==="grammar3"||t.kind==="reading1")return getManagedPrintPacketItem(env,t);
  if(t.kind==="grammar2"&&t.no===undefined){
   const test=await readTextGrammarTest(env,t.series_key,t.test_no);
   if(test){
@@ -422,6 +388,7 @@ export async function callPrintManagement(env,name,args,auth){
   return get(env,target(args.target));
  }
  const owner=auth.email,family=await hash(owner+":"+auth.fid);
+ if(packetTools.some(t=>t.name===name))return callPrintPacketManagement(env,name,args,auth);
  if(name==="preview_print_changes")return preview(env,args,family);
  if(name==="apply_print_changes")return apply(env,args,owner,family);
  if(name==="get_print_change_history")return history(env.DB,args,owner);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {attachReadingTitles} from "../print/reading1.mjs";
+import {attachReadingTitles,READING_SERIES} from "../print/reading1.mjs";
 
 const code = readFileSync(new URL("../print/app.js", import.meta.url), "utf8");
 const loader = code.slice(code.indexOf("async function loadReadingPacket("), code.indexOf("\nfunction paginateReading("));
@@ -25,10 +25,10 @@ function fixture(routes) {
     if (v instanceof Error) throw v;
     return v;
   };
-  const load = new Function("apiGet", "READING_FOLDER", "READING_TITLES_FILE", "READING_TITLES_MAX_BYTES", "READING_MAX_BYTES", "selectReadingFile", "validateReadingPacket", "attachReadingTitles", loader+"\nreturn loadReadingPacket;")(
+  const load = new Function("apiGet", "READING_FOLDER", "READING_TITLES_FILE", "READING_TITLES_MAX_BYTES", "READING_MAX_BYTES", "selectReadingFile", "validateReadingPacket", "attachReadingTitles","READING_SERIES", loader+"\nreturn loadReadingPacket;")(
     apiGet, "reading", "titles.json", 1000, 1000,
     list=>({file:list.find(f=>f.id==="base"),edition:null}),
-    (name,packet)=>{assert.equal(name,series);return packet;}, attachReadingTitles
+    (name,packet)=>{assert.equal(name,series);return packet;}, attachReadingTitles, READING_SERIES
   );
   return {calls,load:wantsTitle=>load(series,wantsTitle)};
 }

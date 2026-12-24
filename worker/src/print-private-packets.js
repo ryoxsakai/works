@@ -21,7 +21,7 @@ function candidates(id) {
   ]);
 }
 
-export async function readPrivatePrintPacket(url, env, json, headers) {
+export async function readBasePrivatePrintPacket(url, env, json, headers) {
   const respond = (data, status) => json(data, {...headers, "Cache-Control":"private, no-store"}, status);
   if (env.WORKS_PRIVATE_PRINT_PACKETS !== "1") return respond({error:"Not found"}, 404);
   const known = candidates(url.pathname.slice(ROOT.length));
@@ -38,4 +38,21 @@ export async function readPrivatePrintPacket(url, env, json, headers) {
     return respond({packet, edition}, 200);
   }
   return respond({error:"Not found"}, 404);
+}
+
+// Keep the established browser API and its private cache policy. The managed
+// pointer is authoritative only after explicit, atomic activation.
+export async function readPrivatePrintPacket(url, env, json, headers) {
+  if (url.pathname.startsWith(ROOT) && !url.search && !url.hash &&
+      env.WORKS_PRINT_MANAGEMENT_ENABLED === "true") {
+    const {readManagedPacketOverlay}=await import("./print-packet-management.js");
+    try {
+      const overlay=await readManagedPacketOverlay(env,url.pathname.slice(ROOT.length));
+      if(overlay) return json(overlay,{...headers,"Cache-Control":"private, no-store"},200);
+    } catch(e) {
+      if(e.status===409)return json({error:e.message},{...headers,"Cache-Control":"private, no-store"},409);
+      throw e;
+    }
+  }
+  return readBasePrivatePrintPacket(url,env,json,headers);
 }

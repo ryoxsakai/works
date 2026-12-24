@@ -1384,7 +1384,7 @@ async function loadReadingPacket(series, needsAnswerTitle) {
   };
 
   const isInterpretation = READING_SERIES.get(series)?.interpretation === true;
-  const primary = isInterpretation ? null : await apiGet("/print/private-packets/reading1/" + encodeURIComponent(series), {cache:false, missing:true});
+  const primary = await apiGet("/print/private-packets/reading1/" + encodeURIComponent(series), {cache:false, missing:true});
   if (primary) {
     const packet = validateReadingPacket(series, primary.packet, {requireEdition:primary.edition});
     if (primary.edition || !needsAnswerTitle) return packet;
