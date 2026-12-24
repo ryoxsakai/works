@@ -1,4 +1,4 @@
-import { canonicalMcpScope, GRAMMAR1_IMPORT_SCOPE, grammar1ImportEnabled, isPrintManagementScope, printManagementEnabled } from "./mcp-scopes.js";
+import { canonicalMcpScope, GRAMMAR1_IMPORT_SCOPE, grammar1ImportEnabled, isIsolatedManagementScope, isolatedManagementEnabled } from "./mcp-scopes.js";
 // Refresh credentials are never stored: only SHA-256 hashes and grant metadata.
 export const REFRESH_MAX_AGE_MS = 30 * 86400_000;
 export const REFRESH_RETRY_MS = 5000;
@@ -51,7 +51,7 @@ export async function rotateRefreshGrant(env, origin, params, targetScope = null
   let family = await readRefreshFamily(env, origin, old.family_id);
   if (!family || family.client_id !== params.get("client_id")) return { error: "invalid_grant" };
   if (family.scope === GRAMMAR1_IMPORT_SCOPE && (!grammar1ImportEnabled(env) || targetScope !== GRAMMAR1_IMPORT_SCOPE)) return { error: "invalid_target" };
-  if (isPrintManagementScope(family.scope) && (!printManagementEnabled(env) || targetScope !== family.scope || origin !== env.ALLOWED_ORIGIN)) return { error: "invalid_target" };
+  if (isIsolatedManagementScope(family.scope) && (!isolatedManagementEnabled(env,family.scope) || targetScope !== family.scope || origin !== env.ALLOWED_ORIGIN)) return { error: "invalid_target" };
   if (targetScope && !family.scope.split(" ").includes(targetScope)) return { error: "invalid_target" };
   // Preserve the exact consented scope set; refresh cannot expand a grant.
   if (params.has("scope") && canonicalMcpScope(params.get("scope")) !== family.scope) return { error: "invalid_scope" };
