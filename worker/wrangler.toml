@@ -24,6 +24,8 @@ PRINT_MCP_WRITE_ENABLED = "true"
 PRINT_GRAMMAR1_IMPORT_ENABLED = "true"
 # New isolated print catalogue and editing resources; no grant until explicit fresh consent.
 WORKS_PRINT_MANAGEMENT_ENABLED = "true"
+# Fresh separate PDF material grants, not included in main Works schedule scopes.
+WORKS_MATERIAL_MANAGEMENT_ENABLED = "true"
 
 # 以下はここに書かず、Cloudflareダッシュボード(Workers & Pages → works →
 # 設定 → 変数とシークレット)でSecretとして追加すること:

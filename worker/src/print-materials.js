@@ -1,11 +1,11 @@
 import { markPrintArchiveFolders } from "./print-archive-folders.js";
+import { materialUuid as uuid, isCanonicalMaterialPdfKey } from "./material-pdf-key.js";
 
 const prefix = "/api/print-materials/";
-const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const pdfMime = "application/pdf";
 
 function printable(row) {
-  return row && uuid.test(row.id) && row.object_key === "materials/" + row.id && /\.pdf$/i.test(row.name) &&
+  return row && isCanonicalMaterialPdfKey(row.id, row.object_key) && /\.pdf$/i.test(row.name) &&
     [pdfMime, "application/octet-stream"].includes(row.mime_type?.split(";")[0].trim().toLowerCase());
 }
 

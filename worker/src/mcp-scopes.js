@@ -4,8 +4,14 @@ export const PRINT_WRITE_SCOPE = "print:write";
 export const GRAMMAR1_IMPORT_SCOPE = "print:grammar1-import";
 export const PRINT_READ_SCOPE = "print:read";
 export const PRINT_MANAGE_SCOPE = "print:manage";
+export const MATERIALS_READ_SCOPE = "materials:read";
+export const MATERIALS_MANAGE_SCOPE = "materials:manage";
 export const printManagementEnabled = env => env.WORKS_PRINT_MANAGEMENT_ENABLED === "true";
 export const isPrintManagementScope = scope => scope === PRINT_READ_SCOPE || scope === PRINT_MANAGE_SCOPE;
+export const materialsManagementEnabled = env => env.WORKS_MATERIAL_MANAGEMENT_ENABLED === "true";
+export const isMaterialsManagementScope = scope => scope === MATERIALS_READ_SCOPE || scope === MATERIALS_MANAGE_SCOPE;
+export const isIsolatedManagementScope = scope => isPrintManagementScope(scope) || isMaterialsManagementScope(scope);
+export const isolatedManagementEnabled = (env,scope) => isPrintManagementScope(scope) ? printManagementEnabled(env) : isMaterialsManagementScope(scope) ? materialsManagementEnabled(env) : false;
 
 // Release gate: enabling it requires an owner-approved authentication change.
 // Never add this scope to an existing code, access token, or refresh family.
@@ -15,9 +21,10 @@ export const grammar1ImportEnabled = env => env.PRINT_GRAMMAR1_IMPORT_ENABLED ==
 export const mcpScopes = env => [MCP_SCOPE, ...(kdpMcpWriteEnabled(env) ? [KDP_WRITE_SCOPE] : []),
   ...(printMcpWriteEnabled(env) ? [PRINT_WRITE_SCOPE] : []),
   ...(grammar1ImportEnabled(env) ? [GRAMMAR1_IMPORT_SCOPE] : []),
-  ...(printManagementEnabled(env) ? [PRINT_READ_SCOPE, PRINT_MANAGE_SCOPE] : [])];
+  ...(printManagementEnabled(env) ? [PRINT_READ_SCOPE, PRINT_MANAGE_SCOPE] : []),
+  ...(materialsManagementEnabled(env) ? [MATERIALS_READ_SCOPE, MATERIALS_MANAGE_SCOPE] : [])];
 export function canonicalMcpScope(value) {
-  if (value === PRINT_WRITE_SCOPE || value === GRAMMAR1_IMPORT_SCOPE || isPrintManagementScope(value)) return value;
+  if (value === PRINT_WRITE_SCOPE || value === GRAMMAR1_IMPORT_SCOPE || isIsolatedManagementScope(value)) return value;
   const scopes = String(value).split(" ");
   const supported = [MCP_SCOPE, KDP_WRITE_SCOPE];
   if (!scopes.includes(MCP_SCOPE) || new Set(scopes).size !== scopes.length ||
