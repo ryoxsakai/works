@@ -268,7 +268,10 @@
         <h2 id="word-range-heading">範囲の単語一覧</h2>
         <p id="word-range-summary"></p>
       </div>
-      <button type="button" id="word-range-close" class="works-heading-action" autofocus>閉じる</button>
+      <div class="word-range-actions">
+        <button type="button" id="word-range-csv" class="works-heading-action">CSV保存</button>
+        <button type="button" id="word-range-close" class="works-heading-action" autofocus>閉じる</button>
+      </div>
     </div>
     <div class="word-range-scroll" tabindex="0" role="region" aria-label="単語と意味">
       <table class="word-range-table" aria-label="掲載順の単語一覧">
@@ -305,7 +308,7 @@
     <a id="qr-open-answer" href="/print/?qr=1" target="_blank" rel="noopener" hidden>解答・解説プレビュー</a>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=print-qr-2" data-service-app="/print/app.js?v=word1-balanced-rows-20261221"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=print-qr-2" data-service-app="/print/app.js?v=word1-csv-20261224"></script>
 </body>
 </html>
 
