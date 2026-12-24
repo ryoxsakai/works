@@ -60,7 +60,7 @@ async function readStable(env, series, testNo) {
   return {test,rows,onPaper};
 }
 const isOrderBank = (stem, series) => / +\/ +/.test(stem) || series===GRAMMAR_1000_KEY && /①[\s\S]+②/.test(stem);
-function applyPatch(snapshot, patch, paper, series) {
+export function applyPatch(snapshot, patch, paper, series) {
   if (!object(patch) || !Object.keys(patch).length || Object.keys(patch).some(k=>!editable.includes(k))) invalid("許可された問題フィールドだけを指定してください。");
   const old = unpack(snapshot), after = {...old,...patch};
   for (const [k,max] of [["stem",10000],["answer_text",5000],["explanation",12000]]) {
