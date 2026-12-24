@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Miniflare } from "miniflare";
 import worker from "../src/index.js";
 import { hash } from "../src/oauth-refresh.js";
+import { materialPrintIntegrationTools } from "../src/print-integration-mcp.js";
 import { materialsManagementTools, materialsManagementReadTools } from "../src/materials-management-mcp.js";
 
 const origin="https://new-material.example.test", callback="https://app.example.test/callback";
@@ -18,6 +19,9 @@ test("fresh material grants are isolated, expressly consented, resource-bound, r
     env.MATERIALS_DB.prepare("CREATE TABLE material_files(id TEXT PRIMARY KEY,folder_id TEXT,name TEXT NOT NULL,object_key TEXT NOT NULL UNIQUE,mime_type TEXT,size INTEGER NOT NULL DEFAULT 0,sort_order INTEGER NOT NULL DEFAULT 0,material_code TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT(datetime('now')))"),
     env.MATERIALS_DB.prepare("INSERT INTO material_folders(id,name) VALUES('a0000000-0000-4000-8000-000000000001','Synthetic folder')")
  ]);
+ const pdfId="b0000000-0000-4000-8000-000000000001", pdf="%PDF-1.7\nSynthetic example\n%%EOF";
+ await env.MATERIALS_DB.prepare("INSERT INTO material_files(id,name,folder_id,object_key,mime_type,size) VALUES(?,?,?,?,?,?)").bind(pdfId,"fixture.pdf","a0000000-0000-4000-8000-000000000001","materials/"+pdfId,"application/pdf",Buffer.byteLength(pdf)).run();
+ await env.MATERIALS_BUCKET.put("materials/"+pdfId,pdf);
  const request=(path,options={},override={})=>worker.fetch(new Request(origin+path,{...options,headers:{"CF-Connecting-IP":"192.0.2.17",...(options.headers||{})}}),{...env,...override});
  const rpc=(path,method,params,token,override={})=>request(path,{method:"POST",headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})},override);
  const registration=await request("/oauth/register",{method:"POST",body:JSON.stringify({redirect_uris:[callback]})});
@@ -56,11 +60,11 @@ test("fresh material grants are isolated, expressly consented, resource-bound, r
    assert.match(unsigned.headers.get("www-authenticate"),new RegExp(scope));
    const disabled=await rpc(path,"tools/list",{},null,{WORKS_MATERIAL_MANAGEMENT_ENABLED:undefined});assert.equal(disabled.status,404);
  }
- const reads=materialsManagementReadTools.map(x=>x.name);
+ const reads=[...materialsManagementReadTools,...materialPrintIntegrationTools].map(x=>x.name);
  const writes=materialsManagementTools.map(x=>x.name).filter(n=>!reads.includes(n));
  assert.ok(reads.length && writes.length);
  assert.deepEqual((await (await rpc(catalog,"tools/list",{})).json()).result.tools.map(x=>x.name),reads);
- assert.deepEqual((await (await rpc(manage,"tools/list",{})).json()).result.tools.map(x=>x.name),materialsManagementTools.map(x=>x.name));
+ assert.deepEqual((await (await rpc(manage,"tools/list",{})).json()).result.tools.map(x=>x.name),[...materialsManagementTools,...materialPrintIntegrationTools].map(x=>x.name));
  assert.equal((await form("materials:manage",origin+catalog)).status,400);
  assert.equal((await form("schedule:read materials:manage",origin+manage)).status,400);
  assert.equal((await form("materials:manage",null)).status,400);
@@ -78,6 +82,9 @@ test("fresh material grants are isolated, expressly consented, resource-bound, r
  assert.equal(actual.status,200);
  const actualBody=await actual.json();assert.equal(actualBody.result.isError,false,JSON.stringify(actualBody));
  assert.equal(actualBody.result.structuredContent.folders[0].name,"Synthetic folder");
+ const pdfPreview=await rpc(catalog,"tools/call",{name:"prepare_works_material_print",arguments:{file_id:pdfId,settings:{layout:"N",paper:"A4",up:1,sides:"S"}}},read.access_token);
+ const pdfPreviewBody=await pdfPreview.json();assert.equal(pdfPreviewBody.result.isError,false,JSON.stringify(pdfPreviewBody));
+ assert.equal(pdfPreviewBody.result.structuredContent.physical_print,false);
  assert.equal(write.scope,"materials:manage");
  const scopedCall=async(name,args)=>{
    const res=await rpc(manage,"tools/call",{name,arguments:args},write.access_token);

@@ -4,6 +4,7 @@ import { Miniflare } from "miniflare";
 import { readFile } from "node:fs/promises";
 import worker from "../src/index.js";
 import { hash } from "../src/oauth-refresh.js";
+import { printIntegrationTools } from "../src/print-integration-mcp.js";
 import { printManagementTools, printManagementReadTools } from "../src/print-management.js";
 
 const origin="https://new-print.example.test", callback="https://app.example.test/callback";
@@ -16,6 +17,7 @@ test("fresh print grants are isolated, expressly consented, resource-bound, revo
  const env={DB:await mf.getD1Database("DB"),ALLOWED_ORIGIN:origin,ALLOWED_EMAIL:"owner@example.test",SESSION_SECRET:"synthetic-secret",WORKS_API_KEY:"synthetic-key",WORKS_PRINT_MANAGEMENT_ENABLED:"true",PRINT_MCP_WRITE_ENABLED:"true",PRINT_GRAMMAR1_IMPORT_ENABLED:"true"};
  const migration=await readFile(new URL("../migrations/0002_test_print.sql",import.meta.url),"utf8");
  for(const sql of migration.replace(/^--.*$/gm,"").split(";").map(s=>s.trim()).filter(Boolean)) await env.DB.prepare(sql).run();
+ await env.DB.prepare("CREATE TABLE word_book_sections(book_id INTEGER,section_no INTEGER,first_no INTEGER,last_no INTEGER)").run();
  await env.DB.prepare("INSERT INTO word_books(id,name) VALUES (1,'Synthetic vocabulary')").run();
  await env.DB.prepare("INSERT INTO word_entries(book_id,no,headword,meaning) VALUES(1,1,'example','例')").run();
  const request=(path,options={},override={})=>worker.fetch(new Request(origin+path,{...options,headers:{"CF-Connecting-IP":"192.0.2.17",...(options.headers||{})}}),{...env,...override});
@@ -56,11 +58,11 @@ test("fresh print grants are isolated, expressly consented, resource-bound, revo
    assert.match(unsigned.headers.get("www-authenticate"),new RegExp(scope));
    const disabled=await rpc(path,"tools/list",{},null,{WORKS_PRINT_MANAGEMENT_ENABLED:undefined});assert.equal(disabled.status,404);
  }
- const reads=printManagementReadTools.map(x=>x.name);
+ const reads=[...printManagementReadTools,...printIntegrationTools].map(x=>x.name);
  const writes=printManagementTools.map(x=>x.name).filter(n=>!reads.includes(n));
  assert.ok(reads.length && writes.length);
  assert.deepEqual((await (await rpc(catalog,"tools/list",{})).json()).result.tools.map(x=>x.name),reads);
- assert.deepEqual((await (await rpc(manage,"tools/list",{})).json()).result.tools.map(x=>x.name),printManagementTools.map(x=>x.name));
+ assert.deepEqual((await (await rpc(manage,"tools/list",{})).json()).result.tools.map(x=>x.name),[...printManagementTools,...printIntegrationTools].map(x=>x.name));
  assert.equal((await form("print:manage",origin+catalog)).status,400);
  assert.equal((await form("schedule:read print:manage",origin+manage)).status,400);
  assert.equal((await form("print:manage",null)).status,400);
@@ -77,6 +79,10 @@ test("fresh print grants are isolated, expressly consented, resource-bound, revo
  assert.equal(actual.status,200);
  const actualBody=await actual.json();assert.equal(actualBody.result.isError,false,JSON.stringify(actualBody));
  assert.match(JSON.stringify(actualBody.result.structuredContent),/example/);
+ const print=await rpc(catalog,"tools/call",{name:"prepare_works_test_print",arguments:{raw:"WTEST1:V1:1:R1-1:A4P:S:0:N:BW:1-S-M-314"}},read.access_token);
+ const printBody=await print.json();assert.equal(printBody.result.isError,false,JSON.stringify(printBody));
+ assert.equal(printBody.result.structuredContent.physical_print,false);
+ assert.equal(printBody.result.structuredContent.validation_level,"data_validated_not_rendered");
  assert.equal(write.scope,"print:manage");
  const target={kind:"word1",book_id:1,no:1,sub_no:0};
  const scopedCall=async(name,args,token=write.access_token)=>{
