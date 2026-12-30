@@ -1315,7 +1315,8 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText, jBLayout
   const showMedicalSources = !isAnswer && series === MEDICAL_GRAMMAR_1000_KEY;
   const sectionHeading = (section, source) => {
     const heading = h("div", "fixed-section-title");
-    const printedLabel = section.label || `大問 ${section.position}`;
+    const storedLabel = section.label || `大問 ${section.position}`;
+    const printedLabel = ["j-grammar-a","j-grammar-b"].includes(series) ? storedLabel.replace(/^大問\s+(\d{1,2})$/u,"$1") : storedLabel;
     const sourceNo = jSource && /^(\d{1,2})(?=$|[.．\s\[（(])/.exec(printedLabel);
     if (sourceNo && !isAnswer) heading.classList.add("j-source-numbered-heading");
     heading.append(h("strong", null, sourceNo ? '<span class="j-source-section-number">' + sourceNo[1] + '</span>' +

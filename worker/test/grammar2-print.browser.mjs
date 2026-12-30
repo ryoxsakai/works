@@ -224,7 +224,10 @@ try {
       }));
       assert.deepEqual(titleRows, Array.from({length:sheetCount},()=>({title,subtitle,smaller:true})));
       const test=sample(no,series);
-      const headings=test.sections.map(sec=>sec.label || `大問 ${sec.position}`);
+      const headings=test.sections.map(sec=>{
+        const label=sec.label || `大問 ${sec.position}`;
+        return ["j-grammar-a","j-grammar-b"].includes(series) ? label.replace(/^大問\s+(\d{1,2})$/u,"$1") : label;
+      });
       await expect(page.locator('.fixed-section-title strong')).toHaveText(withAnswer ? headings.concat(headings) : headings);
       await expect(page.locator('.fixed-section-title strong').filter({hasText:'続き'})).toHaveCount(0);
       assert.deepEqual(await page.locator('.fixed-section-title p').allTextContents(),test.sections.map(x=>x.directions));
@@ -532,7 +535,8 @@ try {
         const extra=extraRoles+extraMatching+extraFive;
         const last=page.locator('.fixed-question').nth((await page.locator('.fixed-question').count())-1-extra);
         const firstNew=page.locator('.fixed-question').nth((await page.locator('.fixed-question').count())-5-extra);
-        await expect(page.locator('.j-source-section-number').first()).toHaveText('7');
+        await expect(page.locator('.j-source-section-number').filter({hasText:/^7$/}).first()).toHaveText('7');
+        if(series!=='j-grammar-c') await expect(page.locator('.j-source-section-number').first()).toHaveText('1');
         await expect(page.locator('.works-markup-underlined > u')).toHaveText('Write');
         await expect(page.locator('.works-markup-underlined-label')).toHaveText('(ａ)');
         await expect(page.locator('.works-markup-blank-entry.is-hint')).toHaveText('b');
