@@ -216,8 +216,8 @@ async function assertLightOnly(page) {
           assert.ok(Math.abs(geometry.menuCenter - geometry.themeCenter) < 2, `${path} menu and quick add alignment`);
           assert.deepEqual(geometry.clipped,[],`${path} ${width} clipped controls`);
           const serviceBar = page.getByRole('navigation', {name:'サービス切り替え',includeHidden:true});
-          assert.equal(await serviceBar.isVisible(), width <= 730);
-          if (width <= 730) {
+          assert.equal(await serviceBar.isVisible(), true, path + ' service switcher at ' + width);
+          {
             const links = serviceBar.locator('a');
             assert.deepEqual(await links.evaluateAll(nodes => nodes.map(n => n.pathname)),
               commonMenuPaths);
@@ -231,6 +231,11 @@ async function assertLightOnly(page) {
               assert.ok(localBounds.y + localBounds.height <= bounds.y - 4, path + ' local toolbar overlap');
             }
             assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width);
+            const sidebarWidth = width >= 1024 ? await page.locator('.works-navigation nav').evaluate(el => el.getBoundingClientRect().width) : 0;
+            assert.ok(Math.abs(bounds.x + bounds.width / 2 - (width + sidebarWidth) / 2) < 2, path + ' service switcher centered in work area');
+            assert.ok(bounds.y + bounds.height <= 900 - 15, path + ' bottom safe gap');
+            const spacer = await page.evaluate(() => parseFloat(getComputedStyle(document.body, '::after').height));
+            assert.ok(spacer >= bounds.height + 16, path + ' bottom scroll clearance');
           }
           // PC shows a permanent sidebar; phones and tablets open the drawer.
           if (width < 1024) {
@@ -282,6 +287,7 @@ async function assertLightOnly(page) {
         }
         await page.emulateMedia({media:'print'});
         assert.equal(await page.locator('.works-header').isVisible(), false,`${path} print header`);
+        assert.equal(await page.locator('.works-service-bar').isVisible(), false,`${path} print service switcher`);
         await page.emulateMedia({media:'screen'});
         report.push({path,displayedPath:new URL(page.url()).pathname,width,signedIn,result:'pass'});
       }

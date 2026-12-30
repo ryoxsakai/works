@@ -14,6 +14,8 @@ on:
       - 'worker/test/admission-ui.browser.mjs'
       - 'shared/service-heading-tabs.mjs'
       - 'worker/test/service-heading-spacing.browser.mjs'
+      - 'worker/test/service-bar.browser.mjs'
+      - 'worker/test/header-theme.browser.mjs'
       - 'worker/test/works-dialogs.browser.mjs'
       - 'worker/test/next-lesson-binding.browser.mjs'
       - 'worker/test/curriculum-term-scope.browser.mjs'
@@ -51,6 +53,17 @@ permissions:
   contents: read
 
 jobs:
+  service-bar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix worker --ignore-scripts
+      - run: node worker/node_modules/playwright/cli.js install --with-deps chromium
+      - run: node worker/test/service-bar.browser.mjs
   service-design:
     runs-on: ubuntu-latest
     timeout-minutes: 10
