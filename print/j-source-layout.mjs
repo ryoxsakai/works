@@ -69,6 +69,17 @@ export function jOrderParts(stem, options) {
   return {prefix:englishPrefix(before),suffix:englishSuffix(after),replace:{before,after,items:options},bankMatches:true};
 }
 
+// The source also puts a choice inside a second quoted dialogue turn. Only
+// allow an actually opened reply quote immediately after a closed first turn,
+// followed by a closing quote after the slot. No arbitrary detached blanks.
+function quotedReplySlot(before, after) {
+  const hasReply = /”[ \t\r\n]*“[^“”\r\n]*$/u.test(before);
+  const closesReply = /^[^“”\r\n]*”/u.test(after);
+  const asciiReply = /"[^"\r\n]*"[ \t\r\n]*"[^"\r\n]*$/u.test(before);
+  const asciiClose = /^[^"\r\n]*"/u.test(after);
+  return hasReply && closesReply || asciiReply && asciiClose;
+}
+
 // A/B's single inline select can be restored from a separately stored options
 // array when the direction explicitly calls for selecting inside parentheses.
 // The original of B Chapters 13–17 also uses two exact general directions for
@@ -93,7 +104,7 @@ export function jInlineChoiceParts(question, directions, series, {unit, sharedOp
     // answer box or another labelled/boxed blank or separate slash list.
     /[（(](?:[ \t\u3000]+[A-Za-z][ \t\u3000]*|[A-Za-z][ \t\u3000]+|[A-Z])[）)]/u.test(question.stem) ||
     [...question.stem.matchAll(legacyBank)].some(m=>splitSlash(m[1]??m[2]??m[3]??m[4]).length>1) ||
-    ((!englishPrefix(before) || /[.!?]$/.test(before.trimEnd())) && !/[A-Za-z]/.test(englishSuffix(after)))
+    ((!englishPrefix(before) || /[.!?][”"]?$/.test(before.trimEnd())) && !/[A-Za-z]/.test(englishSuffix(after)) && !quotedReplySlot(before,after))
   )) return null;
   return {before,after};
 }
