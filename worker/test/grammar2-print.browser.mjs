@@ -84,6 +84,7 @@ function sample(test, series = basicKey) {
         {no:27,sourceLabel:"201",kind:"choice",stem:"A synthetic learner ( ) today.",options:["reads","read"],answerLabel:1,answer:"[[u:reads]]",explanation:"Why [[ua:present form]] and [u]note[/u]. ( )\n[bold]Keep[/bold]"},
         {no:28,sourceLabel:"202",kind:"choice",stem:"A synthetic learner has ( ) ( ).",options:["a","b"],answerLabel:2,answer:"b",explanation:"二空所。"},
         {no:29,sourceLabel:"203",kind:"choice",stem:"Select a sentence. ( )",options:["A synthetic sentence.","Another synthetic sentence."],answerLabel:1,answer:"A synthetic sentence.",explanation:"独立文。"},
+        {no:32,sourceLabel:"206",kind:"choice",stem:'“Do you agree?” “Well! ( ).”',options:["yes","no","maybe"],answerLabel:3,answer:"maybe",explanation:"会話。"},
         {no:30,sourceLabel:"204",kind:"choice",stem:"A synthetic learner ( ) today.",options:["reads","read"],optionLabels:["a","b"],answerLabel:1,answer:"reads",explanation:"選択肢ラベル。"},
       ]},
       {position:6,label:"10",directions:"適切なものを選びなさい。",sharedOptions:["shared one","shared two"],sharedOptionLabels:["a","b"],questions:[
@@ -612,6 +613,9 @@ try {
           await expect(answerRow('202').locator('.g-answer')).toHaveText('② b');
           await expect(answerRow('204').locator('.g-answer')).toHaveText('(a) reads');
           await expect(answerRow('205').locator('.g-answer')).toHaveText('② read');
+          await expect(row('206').locator('.works-markup-bank')).toHaveText('( yes / no / maybe )');
+          await expect(row('206').locator('.g-choices')).toHaveCount(0);
+          await expect(answerRow('206').locator('.g-answer')).toHaveText('maybe');
         }
         if(extraFive) {
           await expect(page.locator('.fixed-question').last().locator('.g-no')).toHaveText('22-A');

@@ -123,3 +123,15 @@ test("B13 through B17 exact general instruction is restricted to a single unlabe
   ]) assert.equal(jInlineChoiceParts(bad,short,"j-grammar-b",{unit:"17"}),null,JSON.stringify(bad));
   assert.equal(JSON.stringify(q),initial);
 });
+
+
+test("J B dialogue choices require a quote-bounded reply",()=>{
+  const q={kind:"choice",options:["yes","no","maybe"]};
+  const d="適切なものを選びなさい。", series="j-grammar-b";
+  for (const stem of ['“Do you agree?” “Well! ( ).”','“Do you agree?” “( ).”','"Do you agree?" "( )."','"Do you agree?" "Well! ( )."']) {
+    assert.ok(jInlineChoiceParts({...q,stem},d,series,{unit:"13"}),stem);
+  }
+  for (const stem of ['“Do you agree?” ( ).','“Do you agree?” “Well! ( ).','Select a sentence. ( )','“Do you agree?” “( ) ( ).”']) {
+    assert.equal(jInlineChoiceParts({...q,stem},d,series,{unit:"13"}),null,stem);
+  }
+});
