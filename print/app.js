@@ -7,7 +7,7 @@ import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
 import { renderPrintMarkup, renderWordBank, renderAnswerMarkup } from "./markup.mjs?v=source-style-2";
-import { jOrderParts, jInlineChoices, jChoiceColumns, jInlineChoiceParts, jRoleResponseLabels, jPrintedNo, jSharedMatchingResponse, jDefaultOptionLabels, jPatternTranslation, jComplementResponse, jBankSlotPrompt, jCorrectionResponse } from "./j-source-layout.mjs?v=6";
+import { jOrderParts, jInlineChoices, jChoiceColumns, jInlineChoiceParts, jRoleResponseLabels, jPrintedNo, jSharedMatchingResponse, jDefaultOptionLabels, jPatternTranslation, jComplementResponse, jBankSlotPrompt, jCorrectionResponse, jCompactBExplanation } from "./j-source-layout.mjs?v=7";
 import { WORD2_BOOKS, WORD2_QUESTION_COUNT, expandWord2Spacing, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=word2-test-names-1";
 import { WORD2_SCOPE_BOOK, WORD2_SCOPE_FOLDER, WORD2_SCOPE_FILE, WORD2_SCOPE_MAX_BYTES, validateWord2Scope, word2ScopeLayout, mountWord2Scope } from "./word2-scope.mjs?v=4";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
@@ -1300,7 +1300,7 @@ function fixedAnswer(q, section, jWriting = false, series = "", unit = "") {
   const markers = indices.map(i => fixedOptionLabel(i - 1, labels));
   const prefix = !jInlineChoiceParts(q,section.directions,series,{unit,sharedOptions:section.sharedOptions}) && markers.length && !q.answer.startsWith(markers[0]) ? markers.join("・") + " " : "";
   col.append(h("div", "g-answer", renderAnswerMarkup(prefix + (jWriting ? jGrammarAAnswer(q.answer) : q.answer),{grammar1000:usesGrammar1000Format(series)})));
-  col.append(h("div", "g-expl fixed-explanation", renderAnswerMarkup(q.explanation,{grammar1000:usesGrammar1000Format(series)})));
+  col.append(h("div", "g-expl fixed-explanation", renderAnswerMarkup(jCompactBExplanation(q.explanation, series),{grammar1000:usesGrammar1000Format(series)})));
   item.append(col);
   return item;
 }

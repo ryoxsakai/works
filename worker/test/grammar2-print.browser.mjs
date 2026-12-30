@@ -114,7 +114,7 @@ function sample(test, series = basicKey) {
       version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3+combinations.length+writing.length+(writing.length?1:0)+markup.flatMap(x=>x.questions).length+roles.length+matching.flatMap(x=>x.questions).length+fiveChoices.flatMap(x=>x.questions).length+genericChoices.flatMap(x=>x.questions).length+corrections.flatMap(x=>x.questions).length+extraCorrections.flatMap(x=>x.questions).length,
       sections:[
         {position:1,directions:"共通語群",sharedOptions:["foo","bar"],sharedOptionLabels:["a","b"],sharedOptionsPlacement:"after",questions:[
-          {no:test==="07"&&series==="j-grammar-a"?100:1,sourceLabel:"1",kind:"choice",stem:"Choose ( ).",options:[],answerLabel:2,answer:"bar",explanation:"根拠。"}
+          {no:test==="07"&&series==="j-grammar-a"?100:1,sourceLabel:"1",kind:"choice",stem:"Choose ( ).",options:[],answerLabel:2,answer:"bar",explanation:"「合成例です。」\n[bold]根拠[/bold]。\n追加説明。"}
         ]},
         {position:2,directions:"下線",questions:[
           {no:2,sourceLabel:"1-a",kind:"error_choice",stem:"Read [[ua:one]] [[ub:extra]].",options:[],answerLabel:1,answer:"one",explanation:"根拠。"},
@@ -516,6 +516,12 @@ try {
         assert.equal(await page.locator('.fixed-shared-options').evaluate(e=>e.previousElementSibling.querySelector('.g-no').textContent),'1');
         await expect(page.locator('.fixed-question .u-no')).toHaveText(['(a)','(b)']);
         const combinations = series === 'j-grammar-b';
+        const firstExplanation=page.locator('.g-expl').first();
+        assert.equal(await firstExplanation.textContent(),combinations
+          ? '「合成例です。」　根拠。\n追加説明。'
+          : '「合成例です。」\n根拠。\n追加説明。');
+        await expect(firstExplanation.locator('strong')).toHaveText('根拠');
+
         await expect(page.locator('.g-answer').nth(2)).toHaveText('(a)・(c) one and three');
         await expect(page.locator('.g-choices.is-combination')).toHaveCount(combinations ? 1 : 0);
         if (combinations) {
