@@ -20,8 +20,9 @@ try {
   if(u.origin==='https://www.googleapis.com')return route.fulfill({json:{items:[]}});
   if(u.origin!==base)return route.abort();
   if(u.pathname==='/shared/auth.js')return route.fulfill({contentType:'text/javascript',body:auth});
+  if(u.pathname.startsWith('/api/print/'))return route.fulfill({json:[]});
   if(u.pathname.startsWith('/api/')) {
-   const list=/^\/api\/(goal-templates|students|materials|material-categories|periods|calendars|records|curriculum|schedules|schedule-names|ss-projects|admissions|material-library\/(folders|files)|print\/)(\/|$)/.test(u.pathname);
+   const list=/^\/api\/(goal-templates|students|materials|material-categories|periods|calendars|years|terms|records|curriculum|schedules|schedule-names|ss-projects|admissions|material-library\/(folders|files))(\/|$)/.test(u.pathname);
    return route.fulfill({json:list?[]:{items:[],books:[],pages:[],memos:[],tasks:[],categories:[],roles:[],cloneRequests:{},revision:0,calendars:[],events:[],files:[],folders:[],students:[],schedules:[],materials:[]}});
   }
   const f=path.join(root,decodeURIComponent(u.pathname)+(u.pathname.endsWith('/')?'index.html':''));
