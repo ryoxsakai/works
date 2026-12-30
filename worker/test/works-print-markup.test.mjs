@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {renderPrintMarkup,renderWordBank,escapePrintText} from "../../print/markup.mjs";
+import {renderPrintMarkup,renderWordBank,escapePrintText,renderAnswerMarkup} from "../../print/markup.mjs";
 import {jInlineChoices,jChoiceColumns,jOrderParts,jInlineChoiceParts,jRoleResponseLabels,jPrintedNo,jSharedMatchingResponse,jDefaultOptionLabels,jPatternTranslation,jComplementResponse} from "../../print/j-source-layout.mjs";
 
 test("common explicit markup is allow-listed, labels are source-compatible, text is escaped", () => {
@@ -81,4 +81,45 @@ test("A's pattern and translation or single-underline C/O response require preci
   assert.equal(jComplementResponse("英文の下線部が補語ならC、目的語ならOと答えなさい。",1),true);
   assert.equal(jComplementResponse("英文の下線部が補語ならC、目的語ならOと答えなさい。",2),false);
   assert.equal(jComplementResponse("下線部の誤りを選びなさい。",1),false);
+});
+
+test("answer and explanation legacy underlines render safely without creating writing blanks or labels",()=>{
+  const source='① [[u:synthetic <word>]] [u]label-less[/u] [[ua:alpha]] [[u2:number]] ( )\n[bold]note[/bold]';
+  const html=renderAnswerMarkup(source);
+  assert.match(html,/^① <span class="u-seg"><u>synthetic &lt;word&gt;<\/u><\/span>/);
+  assert.match(html,/<span class="u-seg"><u>label-less<\/u><\/span>/);
+  assert.match(html,/<span class="u-no">\(a\)<\/span><u>alpha<\/u>/);
+  assert.match(html,/<span class="u-no">②<\/span><u>number<\/u>/);
+  assert.match(html,/ \( \)\n<strong>note<\/strong>$/);
+  assert.doesNotMatch(html,/works-markup-blank|g-blank|\[\[u/);
+  assert.equal(renderAnswerMarkup('literal ( ) and <img src=x>'), 'literal ( ) and &lt;img src=x&gt;');
+  assert.match(renderAnswerMarkup('__word__',{grammar1000:true}),/<u>word<\/u>/);
+  assert.equal(renderAnswerMarkup('__word__'),'__word__');
+});
+
+test("B13 through B17 exact general instruction is restricted to a single unlabelled inline selection",()=>{
+  const q={kind:"choice",stem:"A sample ( ) now.",options:["works","worked"],answerLabel:1,answer:"works"};
+  const initial=JSON.stringify(q);
+  const short="適切なものを選びなさい。";
+  const long="適切なものを選びなさい。指示のあるものはそれに従って答えなさい。";
+  for (const unit of ["13","14","15","16","17"]) {
+    for (const direction of [short,long," 適切なものを選びなさい "," 適切なものを選びなさい。\n指示のあるものはそれに従って答えなさい "]) {
+      assert.deepEqual(jInlineChoiceParts(q,direction,"j-grammar-b",{unit}),{before:"A sample ",after:" now."});
+    }
+  }
+  assert.deepEqual(jInlineChoiceParts({...q,stem:"( ) is the sample.",options:["This","That","It"]},short,"j-grammar-b",{unit:"15"}),{before:"",after:" is the sample."});
+  for (const unit of ["01","12","18",""]) assert.equal(jInlineChoiceParts(q,short,"j-grammar-b",{unit}),null);
+  for (const series of ["j-grammar-a","j-grammar-c","random-review-basic"]) assert.equal(jInlineChoiceParts(q,short,series,{unit:"17"}),null);
+  assert.equal(jInlineChoiceParts(q,short+"内容が一致するものを", "j-grammar-b",{unit:"17"}),null);
+  assert.equal(jInlineChoiceParts(q,short,"j-grammar-b",{unit:"17",sharedOptions:["one","two"]}),null);
+  for (const bad of [
+    {...q,kind:"order"},{...q,combination:true},{...q,optionLabels:["a","b"]},
+    {...q,stem:"( )"},{...q,stem:"Select a sentence. ( )"},
+    {...q,stem:"A ( ) and ( ) sample."},{...q,stem:"A ( ) and ( A ) sample."},
+    {...q,stem:"A ( ) and [blank mode=\"parenthesis\" /] sample."},
+    {...q,stem:"A ( ) sample. [ one / two ]"},
+    {...q,stem:"A ( ) sample. [word-bank]one / two[/word-bank]"},
+    {...q,options:["one","two","three","four"]},
+  ]) assert.equal(jInlineChoiceParts(bad,short,"j-grammar-b",{unit:"17"}),null,JSON.stringify(bad));
+  assert.equal(JSON.stringify(q),initial);
 });

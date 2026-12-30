@@ -169,3 +169,18 @@ export function renderPrintMarkup(source, {plain = escapePrintText} = {}) {
   };
   return render(0,text.length,0,tokens.length);
 }
+
+// Answer/explanation prose uses the same safe explicit markup as questions,
+// plus the historical underline tags. Unlike formatQuestionText, no implicit
+// writing blanks or automatic question labels are introduced here.
+export function renderAnswerMarkup(source, {grammar1000 = false} = {}) {
+  return renderPrintMarkup(source, {plain: part => {
+    if (grammar1000) part = part.replace(/(?<!_)__([^_\n]+)__(?!_)/g, (_, body) => '[[u:' + body + ']]');
+    return escapePrintText(part).replace(/\[u\]([\s\S]*?)\[\/u\]|\[\[u(10|[1-9a-j])?:([\s\S]*?)\]\]/g,
+      (_, original, number, marked) => {
+        const label = number ? '<span class="u-no">' +
+          (/^[a-j]$/.test(number) ? '(' + number + ')' : circled(number)) + '</span>' : '';
+        return '<span class="u-seg">' + label + '<u>' + (original ?? marked) + '</u></span>';
+      });
+  }});
+}
