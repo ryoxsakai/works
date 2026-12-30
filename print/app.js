@@ -6,8 +6,8 @@ import { buildSampledSets, grammarUnitBatches, grammarUnitLabel } from "./sample
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
-import { renderPrintMarkup, renderWordBank } from "./markup.mjs?v=source-style-1";
-import { jOrderParts, jInlineChoices, jChoiceColumns, jInlineChoiceParts, jRoleResponseLabels, jPrintedNo, jSharedMatchingResponse, jDefaultOptionLabels, jPatternTranslation, jComplementResponse } from "./j-source-layout.mjs?v=1";
+import { renderPrintMarkup, renderWordBank, renderAnswerMarkup } from "./markup.mjs?v=source-style-2";
+import { jOrderParts, jInlineChoices, jChoiceColumns, jInlineChoiceParts, jRoleResponseLabels, jPrintedNo, jSharedMatchingResponse, jDefaultOptionLabels, jPatternTranslation, jComplementResponse } from "./j-source-layout.mjs?v=2";
 import { WORD2_BOOKS, WORD2_QUESTION_COUNT, expandWord2Spacing, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=word2-test-names-1";
 import { WORD2_SCOPE_BOOK, WORD2_SCOPE_FOLDER, WORD2_SCOPE_FILE, WORD2_SCOPE_MAX_BYTES, validateWord2Scope, word2ScopeLayout, mountWord2Scope } from "./word2-scope.mjs?v=4";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
@@ -917,8 +917,8 @@ function buildGrammarAnswerItem(q, number) {
   const item = h("div", "g-item g-answer-item");
   item.append(h("div", "g-no", String(number)));
   const content = h("div", "g-content");
-  content.append(h("div", "g-answer", renderPrintMarkup(grammarAnswerText(q))));
-  if (q.explanation) content.append(h("div", "g-expl", renderPrintMarkup(q.explanation)));
+  content.append(h("div", "g-answer", renderAnswerMarkup(grammarAnswerText(q))));
+  if (q.explanation) content.append(h("div", "g-expl", renderAnswerMarkup(q.explanation)));
   item.append(content);
   return item;
 }
@@ -1179,7 +1179,7 @@ function jOrderLine(parts, aSeries) {
   return line;
 }
 
-function fixedQuestion(q, grammar1000, jWriting = false, directions = "", source = "", series = "", sharedOptions = null) {
+function fixedQuestion(q, grammar1000, jWriting = false, directions = "", source = "", series = "", sharedOptions = null, unit = "") {
   const jSource = J_GRAMMAR_SERIES.has(series);
   const plainKind = q.kind === "order" ? "order" : q.kind === "choice" ? "choice" : "fill";
   const item = h("div", `g-item g-${plainKind} fixed-question`);
@@ -1200,7 +1200,7 @@ function fixedQuestion(q, grammar1000, jWriting = false, directions = "", source
   const jOrder = jSource && q.kind === "order";
   const writing = jFill && (/関係代名詞を用いて.{0,8}文にしなさい|強調する文をつくりなさい/.test(directions) ? "sentence" : "word");
   const order = jOrder ? jOrderParts(q.stem, q.options) : null;
-  const restoredInlineChoices = jInlineChoiceParts(q,directions,series);
+  const restoredInlineChoices = jInlineChoiceParts(q,directions,series,{unit,sharedOptions});
   const format = text => formatQuestionText(text, q.kind.startsWith("error_"), grammar1000, writing, jSource);
   if (q.stem) {
     if (order?.replace) {
@@ -1279,7 +1279,7 @@ function jGrammarAAnswer(answer) {
     .replace(/[、，,][ \t]*(?=[①-⑳]|[（(][a-z][）)])/gi, " / ");
 }
 
-function fixedAnswer(q, section, jWriting = false, series = "") {
+function fixedAnswer(q, section, jWriting = false, series = "", unit = "") {
   const item = h("div", "g-item g-answer-item");
   item.append(fixedPrintedNo(q,series));
   const col = h("div", "g-content");
@@ -1287,9 +1287,9 @@ function fixedAnswer(q, section, jWriting = false, series = "") {
   const labels = q.optionLabels || jDefaultOptionLabels(q,series) || (q.options.length ? null : section.sharedOptionLabels) || (inlineMarks.length ? inlineMarks : null);
   const indices = q.answerLabels || (Number.isInteger(q.answerLabel) && q.answerLabel > 0 ? [q.answerLabel] : []);
   const markers = indices.map(i => fixedOptionLabel(i - 1, labels));
-  const prefix = !jInlineChoiceParts(q,section.directions,series) && markers.length && !q.answer.startsWith(markers[0]) ? markers.join("・") + " " : "";
-  col.append(h("div", "g-answer", renderPrintMarkup(prefix + (jWriting ? jGrammarAAnswer(q.answer) : q.answer))));
-  col.append(h("div", "g-expl fixed-explanation", renderPrintMarkup(q.explanation)));
+  const prefix = !jInlineChoiceParts(q,section.directions,series,{unit,sharedOptions:section.sharedOptions}) && markers.length && !q.answer.startsWith(markers[0]) ? markers.join("・") + " " : "";
+  col.append(h("div", "g-answer", renderAnswerMarkup(prefix + (jWriting ? jGrammarAAnswer(q.answer) : q.answer),{grammar1000:usesGrammar1000Format(series)})));
+  col.append(h("div", "g-expl fixed-explanation", renderAnswerMarkup(q.explanation,{grammar1000:usesGrammar1000Format(series)})));
   item.append(col);
   return item;
 }
@@ -1359,8 +1359,8 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText, jBLayout
     for (const [i, sourceQuestion] of sec.questions.entries()) {
       const question = jBLayout === "original" ? sourceQuestion : combineJGrammarBChoices(series, sourceQuestion);
       const source = sectionSource ? "" : sources[i] ?? "";
-      const row = isAnswer ? fixedAnswer(question, sec, jWriting, series)
-        : fixedQuestion(question, grammar1000, jWriting, sec.directions, source, series, sec.sharedOptions);
+      const row = isAnswer ? fixedAnswer(question, sec, jWriting, series, bundle.test)
+        : fixedQuestion(question, grammar1000, jWriting, sec.directions, source, series, sec.sharedOptions, bundle.test);
       const bankAfter = !isAnswer && i === sec.questions.length - 1 &&
         sec.sharedOptionsPlacement === "after" && sec.sharedOptions?.length ? sharedBank(sec) : null;
       if (!col) nextColumn();

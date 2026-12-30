@@ -77,10 +77,21 @@ function sample(test, series = basicKey) {
       {position:4,label:"9",directions:"共通語群",sharedOptions:["one","two","three","four","five"],sharedOptionLabels:["a","b","c","d","e"],sharedOptionsPlacement:"after",questions:[
         {no:25,sourceLabel:"20-1",kind:"choice",stem:"Use ( ).",options:[],answerLabel:2,answer:"two",explanation:"共有語群。"}]},
       {position:5,label:"10",directions:"各空所に適切なものを選びなさい。",questions:[
-        {no:26,sourceLabel:"22-A",kind:"choice",stem:"A sample ( ).",options:["one","two","three","four","five"],answerLabel:5,answer:"five",explanation:"五択。"}]},
+        {no:26,sourceLabel:"22-A",kind:"choice",stem:"A sample ( ).",options:["one","two","three","four","five"],answerLabel:5,answer:"[[u:five]]",explanation:"五択。"}]},
+    ] : [];
+    const genericChoices = test==="17" && series==="j-grammar-b" ? [
+      {position:5,label:"9",directions:"適切なものを選びなさい。指示のあるものはそれに従って答えなさい。",questions:[
+        {no:27,sourceLabel:"201",kind:"choice",stem:"A synthetic learner ( ) today.",options:["reads","read"],answerLabel:1,answer:"[[u:reads]]",explanation:"Why [[ua:present form]] and [u]note[/u]. ( )\n[bold]Keep[/bold]"},
+        {no:28,sourceLabel:"202",kind:"choice",stem:"A synthetic learner has ( ) ( ).",options:["a","b"],answerLabel:2,answer:"b",explanation:"二空所。"},
+        {no:29,sourceLabel:"203",kind:"choice",stem:"Select a sentence. ( )",options:["A synthetic sentence.","Another synthetic sentence."],answerLabel:1,answer:"A synthetic sentence.",explanation:"独立文。"},
+        {no:30,sourceLabel:"204",kind:"choice",stem:"A synthetic learner ( ) today.",options:["reads","read"],optionLabels:["a","b"],answerLabel:1,answer:"reads",explanation:"選択肢ラベル。"},
+      ]},
+      {position:6,label:"10",directions:"適切なものを選びなさい。",sharedOptions:["shared one","shared two"],sharedOptionLabels:["a","b"],questions:[
+        {no:31,sourceLabel:"205",kind:"choice",stem:"A synthetic learner ( ) today.",options:["reads","read"],answerLabel:2,answer:"read",explanation:"共有語群。"},
+      ]},
     ] : [];
     return jsamples[series]?.find(x=>x.test===test) ?? {
-      version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3+combinations.length+writing.length+(writing.length?1:0)+markup.flatMap(x=>x.questions).length+roles.length+matching.flatMap(x=>x.questions).length+fiveChoices.flatMap(x=>x.questions).length,
+      version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3+combinations.length+writing.length+(writing.length?1:0)+markup.flatMap(x=>x.questions).length+roles.length+matching.flatMap(x=>x.questions).length+fiveChoices.flatMap(x=>x.questions).length+genericChoices.flatMap(x=>x.questions).length,
       sections:[
         {position:1,directions:"共通語群",sharedOptions:["foo","bar"],sharedOptionLabels:["a","b"],sharedOptionsPlacement:"after",questions:[
           {no:1,sourceLabel:"1",kind:"choice",stem:"Choose ( ).",options:[],answerLabel:2,answer:"bar",explanation:"根拠。"}
@@ -94,7 +105,7 @@ function sample(test, series = basicKey) {
           {no:8,sourceLabel:"1",kind:"fill",stem:"It ( ).",options:[],answerLabel:null,
             answer:"was the door that she opened earlier this morning",explanation:"強調。"}
         ]}]:[]),
-        ...markup,...roles,...matching,...fiveChoices,
+        ...markup,...roles,...matching,...fiveChoices,...genericChoices,
       ],
     };
   }
@@ -540,7 +551,8 @@ try {
         const extraRoles=series==='j-grammar-a'?3:0;
         const extraMatching=series==='j-grammar-b'?2:0;
         const extraFive=series==='j-grammar-c'?2:0;
-        const extra=extraRoles+extraMatching+extraFive;
+        const extraGeneric=series==='j-grammar-b'?5:0;
+        const extra=extraRoles+extraMatching+extraFive+extraGeneric;
         const last=page.locator('.fixed-question').nth((await page.locator('.fixed-question').count())-1-extra);
         const firstNew=page.locator('.fixed-question').nth((await page.locator('.fixed-question').count())-5-extra);
         await expect(page.locator('.j-source-section-number').filter({hasText:/^7$/}).first()).toHaveText('7');
@@ -580,7 +592,26 @@ try {
           await expect(matchingRows.locator('.g-no')).toHaveText(['1','2']);
           await expect(matchingRows.locator('.g-no').first()).toHaveAttribute('data-source-label','01');
           await expect(matchingRows.locator('.g-line')).toHaveCount(0);
-          await expect(page.locator('.fixed-shared-options').last().locator('span')).toHaveText(['a. one example','b. another example']);
+          await expect(page.locator('.fixed-shared-options').filter({hasText:'another example'}).locator('span')).toHaveText(['a. one example','b. another example']);
+        }
+        if(extraGeneric) {
+          const row=label=>page.locator('.fixed-question').filter({has:page.locator(`.g-no[data-source-label="${label}"]`)});
+          const answerRow=label=>page.locator('.fixed-column .g-answer-item').filter({has:page.locator(`.g-no[data-source-label="${label}"]`)});
+          await expect(row('201').locator('.works-markup-bank')).toHaveText('( reads / read )');
+          await expect(row('201').locator('.g-choices,.g-box')).toHaveCount(0);
+          await expect(answerRow('201').locator('.g-answer')).toHaveText('reads');
+          await expect(answerRow('201').locator('.g-answer u')).toHaveText('reads');
+          await expect(answerRow('201').locator('.g-expl u')).toHaveText(['present form','note']);
+          await expect(answerRow('201').locator('.g-expl .u-no')).toHaveText('(a)');
+          await expect(answerRow('201').locator('.g-expl')).toContainText('( )');
+          await expect(answerRow('201').locator('.g-expl .g-blank')).toHaveCount(0);
+          for(const label of ['202','203','204','205']) {
+            await expect(row(label).locator('.g-choices')).toHaveCount(1);
+            await expect(row(label).locator('.works-markup-bank')).toHaveCount(0);
+          }
+          await expect(answerRow('202').locator('.g-answer')).toHaveText('② b');
+          await expect(answerRow('204').locator('.g-answer')).toHaveText('(a) reads');
+          await expect(answerRow('205').locator('.g-answer')).toHaveText('② read');
         }
         if(extraFive) {
           await expect(page.locator('.fixed-question').last().locator('.g-no')).toHaveText('22-A');
@@ -589,6 +620,7 @@ try {
           await expect(page.locator('.fixed-shared-options').last()).toHaveClass(/j-cols-3/);
           await expect(page.locator('.fixed-shared-options').last().locator('span')).toHaveText(['a. one','b. two','c. three','d. four','e. five']);
           await expect(page.locator('.g-answer').last()).toHaveText('(e) five');
+          await expect(page.locator('.g-answer').last().locator('u')).toHaveText('five');
         }
         assert.ok(await page.locator('.fixed-question').evaluateAll(rows=>rows.every(e=>getComputedStyle(e).borderBottomStyle==='none')));
         if(width===1280&&paperOut) {

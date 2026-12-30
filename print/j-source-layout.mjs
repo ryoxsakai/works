@@ -70,18 +70,32 @@ export function jOrderParts(stem, options) {
 }
 
 // A/B's single inline select can be restored from a separately stored options
-// array only when the direction itself explicitly calls for selecting inside
-// parentheses. Never apply to C, to multiple blanks, or to a shared/labelled bank.
-export function jInlineChoiceParts(question, directions, series) {
+// array when the direction explicitly calls for selecting inside parentheses.
+// The original of B Chapters 13–17 also uses two exact general directions for
+// inline selections. Never interpret a shared bank, labelled options, C,
+// multiple blanks, or an independently positioned sentence as this form.
+export function jInlineChoiceParts(question, directions, series, {unit, sharedOptions} = {}) {
   if (!["j-grammar-a","j-grammar-b"].includes(series) || question.kind !== "choice" ||
-      question.combination || question.optionLabels?.length ||
+      question.combination || question.optionLabels?.length || sharedOptions?.length ||
       ![2,3].includes(question.options.length) || question.options.some(option=>!option.trim()) ||
-      !/(?:[（(][ \t\u3000]*[）)]|括弧)\s*内(?:から|の)[^。\n]{0,50}(?:選び|選択)/u.test(directions || "") ||
       jInlineChoices(question.stem)) return null;
+  const explicit = /(?:[（(][ \t\u3000]*[）)]|括弧)\s*内(?:から|の)[^。\n]{0,50}(?:選び|選択)/u.test(directions || "");
+  const normalized = String(directions ?? "").normalize("NFKC").replace(/\s+/g,"").replace(/[。. ]$/u,"");
+  const generic = series === "j-grammar-b" && /^1[3-7]$/.test(String(unit)) &&
+    ["適切なものを選びなさい","適切なものを選びなさい。指示のあるものはそれに従って答えなさい"].includes(normalized);
+  if (!explicit && !generic) return null;
   const fields = [...question.stem.matchAll(/[（(][ \t\u3000]*[）)]/g)];
-  if (fields.length !== 1 || /\[blank(?=[\s/\]])/.test(question.stem)) return null;
+  if (fields.length !== 1 || /\[(?:blank|word-bank)(?=[\s/\]])/.test(question.stem)) return null;
   const field = fields[0];
-  return {before:question.stem.slice(0,field.index),after:question.stem.slice(field.index+field[0].length)};
+  const before = question.stem.slice(0,field.index), after = question.stem.slice(field.index+field[0].length);
+  if (!explicit && (
+    // A single empty parenthesis inside an English sentence, not a detached
+    // answer box or another labelled/boxed blank or separate slash list.
+    /[（(](?:[ \t\u3000]+[A-Za-z][ \t\u3000]*|[A-Za-z][ \t\u3000]+|[A-Z])[）)]/u.test(question.stem) ||
+    [...question.stem.matchAll(legacyBank)].some(m=>splitSlash(m[1]??m[2]??m[3]??m[4]).length>1) ||
+    ((!englishPrefix(before) || /[.!?]$/.test(before.trimEnd())) && !/[A-Za-z]/.test(englishSuffix(after)))
+  )) return null;
+  return {before,after};
 }
 
 // A chapter may ask the learner to identify the grammatical role of each
