@@ -2,9 +2,26 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {execFileSync} from "node:child_process";
 import {callMaterialPrintIntegration} from "../src/print-integration-mcp.js";
 import {createPrintFixture} from "./print-integration-fixture.mjs";
 import {renderWorksPrint,writeWorksMaterialQr} from "../../scripts/render-works-print.mjs";
+// These synthetic fixtures have text only (no raster source figures). Check
+// the rendered PDF, not just browser CSS: a full-page filter causes 300dpi
+// page images, losing extractable text and increasing the file size.
+function assertMonochromeVectorPdf(file) {
+  const fonts=execFileSync("pdffonts",[file],{encoding:"utf8"});
+  assert.match(fonts,/^.+ yes\s+yes\s+yes\s+\d+\s+\d+$/m,"PDF must contain embedded, subset, Unicode text fonts");
+  const images=execFileSync("pdfimages",["-list",file],{encoding:"utf8"});
+  assert.equal(images.trim().split(/\r?\n/).length,2,"Text-only paper must not contain raster images");
+  const raster=execFileSync("pdftoppm",["-r","36","-f","1","-l","1",file]);
+  const header=raster.subarray(0,100).toString("ascii").match(/^P6\s+(\d+)\s+(\d+)\s+255\s/);
+  assert.ok(header,"Invalid RGB raster");
+  const start=header[0].length;
+  assert.equal(raster.length,start+3*Number(header[1])*Number(header[2]));
+  for(let i=start;i<raster.length;i+=3)
+    assert.ok(raster[i]===raster[i+1]&&raster[i]===raster[i+2],"QR print contains colored pixels");
+}
 const f=createPrintFixture(),base=fs.mkdtempSync(path.join(os.tmpdir(),"works-pdf-fixture-"));
 const tests=[
   ["word1-100","WTEST1:V1:10:U1:A3L:S:1:A3L:BW:100-R-M-314",["Q","A"]],
@@ -26,7 +43,10 @@ try{
       assert.equal(report.parts[p].raster_checked_pages,report.parts[p].actual_pages);
       assert.equal(report.parts[p].dom_overflow,0);
       assert.equal(report.parts[p].dom_text_outside,0);
-      assert.ok(fs.existsSync(path.join(target,p==="Q"?"problem.pdf":"answer.pdf")));
+      const pdfPath=path.join(target,p==="Q"?"problem.pdf":"answer.pdf");
+      assert.ok(fs.existsSync(pdfPath));
+      assert.equal(report.parts[p].nonextractable_text_pages,0);
+      assertMonochromeVectorPdf(pdfPath);
     }
     assert.ok(fs.existsSync(path.join(target,"print-qr.svg")));
     console.log(id,JSON.stringify(Object.fromEntries(parts.map(p=>[p,{pages:report.parts[p].actual_pages,paper:report.parts[p].paper}]))));
