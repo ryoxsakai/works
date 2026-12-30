@@ -158,3 +158,18 @@ test("J original correction response is restricted to the verified source instru
  assert.equal(jCorrectionResponse(q,"誤りを訂正しなさい","j-grammar-a","02",[]),null);
  assert.equal(jCorrectionResponse({...q,options:["x","y"]},check,"j-grammar-a","02",[]),null);
 });
+
+
+test("J A07 word change and A17 fill-classified corrections retain right response only in verified rows",()=>{
+ const word={kind:"fill",no:1,options:[],stem:"A (sample) phrase."};
+ const change="日本文に合うように、（ ）内の語を変化させなさい。";
+ assert.deepEqual(jCorrectionResponse(word,change,"j-grammar-a","07",[]),{labels:[]});
+ assert.equal(jCorrectionResponse({...word,no:5},change,"j-grammar-a","07",[]),null);
+ assert.equal(jCorrectionResponse({...word,stem:"A ( ) phrase."},change,"j-grammar-a","07",[]),null);
+ assert.equal(jCorrectionResponse(word,change,"j-grammar-c","07",[]),null);
+ const check="次の英文の下線部が正しければ〇を、間違っていれば正しい答えを書きなさい。";
+ const prep={...word,no:22,stem:"A [[u:sample]] phrase."};
+ assert.deepEqual(jCorrectionResponse(prep,check,"j-grammar-a","17",[]),{labels:[]});
+ assert.equal(jCorrectionResponse({...prep,no:24},check,"j-grammar-a","17",[]),null);
+ assert.equal(jCorrectionResponse(prep,check,"j-grammar-a","02",[]),null);
+});

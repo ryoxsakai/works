@@ -171,8 +171,20 @@ export function jBankSlotPrompt(question, series) {
 // not an additional generic "symbol/correction" answer line. Keep the special
 // three labelled slots in A02 separate from the single-response instructions.
 export function jCorrectionResponse(question,directions,series,unit,labels) {
-  if (question.kind !== "error_correction" || question.options.length) return null;
+  if (question.options.length) return null;
   const d=String(directions ?? "").normalize("NFKC").replace(/\s+/g,"");
+  // In these two chapters the original uses the same right-hand response
+  // though the stored kind is fill. Match exact source forms, not all fills.
+  if (question.kind==="fill" && series==="j-grammar-a") {
+    const wordChange=/^0?7$/.test(String(unit)) && question.no>=1 && question.no<=4 &&
+      d.endsWith("日本文に合うように、()内の語を変化させなさい。") &&
+      [...question.stem.normalize("NFKC").matchAll(/\([a-z]+\)/g)].length===1;
+    const prepCheck=String(unit)==="17" && [22,23,38,39,40,41].includes(question.no) &&
+      /次の英文の下線部が正しければ[○〇]を、間違っていれば正しい答えを書きなさい。$/u.test(d) &&
+      /\[\[u:[^\]]+\]\]/u.test(question.stem);
+    return wordChange || prepCheck ? {labels:[]} : null;
+  }
+  if (question.kind !== "error_correction") return null;
   const first=series==="j-grammar-a" && /^0?1$/.test(String(unit)) &&
     d.endsWith("下線部のうち誤っているものを選んで正しく直しなさい。誤りがなければ○と答えなさい。");
   const check=(series==="j-grammar-a" && /^0?[23]$/.test(String(unit)) || series==="j-grammar-b" && /^0?2$/.test(String(unit))) &&
