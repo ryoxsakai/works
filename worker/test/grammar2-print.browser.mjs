@@ -54,7 +54,7 @@ function sample(test, series = basicKey) {
     const markup = test==="17" ? [{position:writing.length?4:3,label:"7",directions:"（　）内から適切なものを選びなさい。",questions:[
       {no:20,sourceLabel:"1",kind:"choice",stem:"Use ( ) now.",options:["one","two"],answerLabel:2,answer:"two",explanation:"適切な語。"},
       {no:21,sourceLabel:"2",kind:"fill",stem:'[underlined label="a" label-shape="parenthesis"]Write[/underlined] [blank mode="parenthesis" hint="b" size="wide" /]. [bold]Note[/bold].',options:[],answerLabel:null,answer:"blue",explanation:"記入式。"},
-      {no:22,sourceLabel:"3",kind:"order",stem:'日本文。We [word-bank layout="inline" frame="brackets" separator="slash"]saw / a bird[/word-bank] yesterday.',options:[],answerLabel:null,answer:"saw a bird",explanation:'整序。'},
+      {no:test==="17"&&series==="j-grammar-a"?102:22,sourceLabel:"3",kind:"order",stem:'日本文。We [word-bank layout="inline" frame="brackets" separator="slash"]saw / a bird[/word-bank] yesterday.',options:[],answerLabel:null,answer:"saw a bird",explanation:'整序。'},
       {no:23,sourceLabel:"4",kind:"fill",stem:'[blank mode="bracket" label="A" /] [ref type="blank" mode="bracket"]A[/ref]\n[blank mode="underline" size="full" /]',options:[],answerLabel:null,answer:"sample",explanation:'記入式。'},
       {no:24,sourceLabel:"5",kind:"choice",stem:"Select.",options:["A long synthetic sentence with many different words that should occupy a line.","Second option.","Third option.","Fourth option."],answerLabel:1,answer:"first",explanation:"例。"},
     ]}] : [];
@@ -101,11 +101,20 @@ function sample(test, series = basicKey) {
         {no:51,sourceLabel:"603",kind:"error_correction",stem:"A different [[u:sample]].",options:[],answerLabel:null,answer:"sample",explanation:"従来形式。"},
       ]},
     ] : [];
+    const extraCorrections=series==="j-grammar-a" && test==="07" ? [
+      {position:9,label:"13",directions:"日本文に合うように、（ ）内の語を変化させなさい。",questions:[
+        {no:1,sourceLabel:"604",kind:"fill",stem:"A (sample) phrase.",options:[],answerLabel:null,answer:"sampled",explanation:"語形変化。"},
+      ]},
+    ] : series==="j-grammar-a" && test==="17" ? [
+      {position:9,label:"13",directions:"次の英文の下線部が正しければ〇を、間違っていれば正しい答えを書きなさい。",questions:[
+        {no:22,sourceLabel:"605",kind:"fill",stem:"A [[u:sample]] phrase.",options:[],answerLabel:null,answer:"sampled",explanation:"語形変化。"},
+      ]},
+    ] : [];
     return jsamples[series]?.find(x=>x.test===test) ?? {
-      version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3+combinations.length+writing.length+(writing.length?1:0)+markup.flatMap(x=>x.questions).length+roles.length+matching.flatMap(x=>x.questions).length+fiveChoices.flatMap(x=>x.questions).length+genericChoices.flatMap(x=>x.questions).length+corrections.flatMap(x=>x.questions).length,
+      version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3+combinations.length+writing.length+(writing.length?1:0)+markup.flatMap(x=>x.questions).length+roles.length+matching.flatMap(x=>x.questions).length+fiveChoices.flatMap(x=>x.questions).length+genericChoices.flatMap(x=>x.questions).length+corrections.flatMap(x=>x.questions).length+extraCorrections.flatMap(x=>x.questions).length,
       sections:[
         {position:1,directions:"共通語群",sharedOptions:["foo","bar"],sharedOptionLabels:["a","b"],sharedOptionsPlacement:"after",questions:[
-          {no:1,sourceLabel:"1",kind:"choice",stem:"Choose ( ).",options:[],answerLabel:2,answer:"bar",explanation:"根拠。"}
+          {no:test==="07"&&series==="j-grammar-a"?100:1,sourceLabel:"1",kind:"choice",stem:"Choose ( ).",options:[],answerLabel:2,answer:"bar",explanation:"根拠。"}
         ]},
         {position:2,directions:"下線",questions:[
           {no:2,sourceLabel:"1-a",kind:"error_choice",stem:"Read [[ua:one]] [[ub:extra]].",options:[],answerLabel:1,answer:"one",explanation:"根拠。"},
@@ -116,7 +125,7 @@ function sample(test, series = basicKey) {
           {no:8,sourceLabel:"1",kind:"fill",stem:"It ( ).",options:[],answerLabel:null,
             answer:"was the door that she opened earlier this morning",explanation:"強調。"}
         ]}]:[]),
-        ...markup,...roles,...matching,...fiveChoices,...genericChoices,...corrections,
+        ...extraCorrections,...markup,...roles,...matching,...fiveChoices,...genericChoices,...corrections,
       ],
     };
   }
@@ -558,6 +567,12 @@ try {
       await chooseOne('17');
       await verify('17',true,series);
       await expect(page.locator('.sheet-title').first()).toContainText('17 前置詞');
+      if(!jsamples[series]?.length && series==="j-grammar-a"){
+        const preRow=page.locator('.fixed-question').filter({has:page.locator('.g-no[data-source-label="605"]')});
+        await expect(preRow.locator('.j-correction-response .works-markup-blank')).toHaveCount(1);
+        await expect(preRow.locator('.g-line')).toHaveCount(0);
+        await expect(preRow.locator('.g-question u')).toHaveText('sample');
+      }
       if (!jsamples[series]?.length) {
         const extraRoles=series==='j-grammar-a'?3:0;
         const extraMatching=series==='j-grammar-b'?2:0;
@@ -681,6 +696,15 @@ try {
             assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,pages);
           }
         }
+      }
+      if (!jsamples[series]?.length && series==="j-grammar-a") {
+        await chooseOne('07');
+        await verify('07',true,series);
+        const changeRow=page.locator('.fixed-question').filter({has:page.locator('.g-no[data-source-label="604"]')});
+        await expect(changeRow.locator('.j-correction-response .works-markup-blank')).toHaveCount(1);
+        await expect(changeRow.locator('.g-line')).toHaveCount(0);
+        await expect(changeRow.locator('.g-question')).toContainText('(sample)');
+        await expect(page.locator('.g-answer-item').filter({has:page.locator('.g-no[data-source-label="604"]')}).locator('.g-answer')).toHaveText('sampled');
       }
       await chooseOne('01');
     }
