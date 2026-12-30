@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {renderPrintMarkup,renderWordBank,escapePrintText,renderAnswerMarkup} from "../../print/markup.mjs";
-import {jInlineChoices,jChoiceColumns,jOrderParts,jInlineChoiceParts,jRoleResponseLabels,jPrintedNo,jSharedMatchingResponse,jDefaultOptionLabels,jPatternTranslation,jComplementResponse,jBankSlotPrompt,jCorrectionResponse} from "../../print/j-source-layout.mjs";
+import {jInlineChoices,jChoiceColumns,jOrderParts,jInlineChoiceParts,jRoleResponseLabels,jPrintedNo,jSharedMatchingResponse,jDefaultOptionLabels,jPatternTranslation,jComplementResponse,jBankSlotPrompt,jCorrectionResponse,jCompactBExplanation} from "../../print/j-source-layout.mjs";
 
 test("common explicit markup is allow-listed, labels are source-compatible, text is escaped", () => {
   const html=renderPrintMarkup('[bold]A < B[/bold] [underlined label="a" label-shape="parenthesis" style="double"]word[/underlined] [blank mode="parenthesis" label="A" /] [blank mode="underline" label="2" label-position="before-subscript" /] [ref type="blank" mode="bracket"]A[/ref] [circled label="2" /] [subscript]S[/subscript]');
@@ -172,4 +172,15 @@ test("J A07 word change and A17 fill-classified corrections retain right respons
  assert.deepEqual(jCorrectionResponse(prep,check,"j-grammar-a","17",[]),{labels:[]});
  assert.equal(jCorrectionResponse({...prep,no:24},check,"j-grammar-a","17",[]),null);
  assert.equal(jCorrectionResponse(prep,check,"j-grammar-a","02",[]),null);
+});
+
+test("B-only quoted translation and commentary share a line, without flattening other breaks",()=>{
+  const b="j-grammar-b";
+  assert.equal(jCompactBExplanation("「例文です。」\n文法説明。\n次の段落。",b),"「例文です。」　文法説明。\n次の段落。");
+  assert.equal(jCompactBExplanation("「（a）例。\n（b）別の例。」\n[bold]説明[/bold]",b),"「（a）例。\n（b）別の例。」　[bold]説明[/bold]");
+  assert.equal(jCompactBExplanation("「例。」\r\n説明。",b),"「例。」　説明。");
+  assert.equal(jCompactBExplanation("「例。」\n\n別段落。",b),"「例。」\n\n別段落。");
+  assert.equal(jCompactBExplanation("説明。\n「引用。」",b),"説明。\n「引用。」");
+  assert.equal(jCompactBExplanation("「例。」\n説明。","j-grammar-a"),"「例。」\n説明。");
+  assert.equal(jCompactBExplanation("「例。」\n説明。","j-grammar-c"),"「例。」\n説明。");
 });

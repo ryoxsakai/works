@@ -196,3 +196,11 @@ export function jCorrectionResponse(question,directions,series,unit,labels) {
   }
   return {labels:[]};
 }
+
+// B answers store the Japanese translation in leading quotation marks, followed
+// by a separate explanatory line. Only join the first translation/commentary
+// boundary; retain internal quoted dialogue and subsequent paragraph breaks.
+export function jCompactBExplanation(explanation, series) {
+  if (series !== "j-grammar-b" || typeof explanation !== "string") return explanation;
+  return explanation.replace(/^(「[\s\S]*?」)[ \t]*\r?\n[ \t]*(?=\S)/u, "$1　");
+}
