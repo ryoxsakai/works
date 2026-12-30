@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {renderPrintMarkup,renderWordBank,escapePrintText} from "../../print/markup.mjs";
-import {jInlineChoices,jChoiceColumns,jOrderParts,jInlineChoiceParts,jRoleResponseLabels,jPrintedNo,jSharedMatchingResponse,jDefaultOptionLabels} from "../../print/j-source-layout.mjs";
+import {jInlineChoices,jChoiceColumns,jOrderParts,jInlineChoiceParts,jRoleResponseLabels,jPrintedNo,jSharedMatchingResponse,jDefaultOptionLabels,jPatternTranslation,jComplementResponse} from "../../print/j-source-layout.mjs";
 
 test("common explicit markup is allow-listed, labels are source-compatible, text is escaped", () => {
   const html=renderPrintMarkup('[bold]A < B[/bold] [underlined label="a" label-shape="parenthesis" style="double"]word[/underlined] [blank mode="parenthesis" label="A" /] [blank mode="underline" label="2" label-position="before-subscript" /] [ref type="blank" mode="bracket"]A[/ref] [circled label="2" /] [subscript]S[/subscript]');
@@ -72,4 +72,13 @@ test("J source numbers remove zero-padding only on display and shared matching r
   assert.equal(jSharedMatchingResponse(question,directions,"j-grammar-c",["one","two"]),false);
   assert.equal(jSharedMatchingResponse(question,directions,"j-grammar-b",null),false);
   assert.equal(jSharedMatchingResponse({...question,options:["one"]},directions,"j-grammar-b",["one","two"]),false);
+});
+
+test("A's pattern and translation or single-underline C/O response require precise directions",()=>{
+  assert.equal(jPatternTranslation("英文の文型を答え、和訳しなさい。"),true);
+  assert.equal(jPatternTranslation("下線部の英文の文型を答え、和訳しなさい。"),true);
+  assert.equal(jPatternTranslation("英文を和訳しなさい。"),false);
+  assert.equal(jComplementResponse("英文の下線部が補語ならC、目的語ならOと答えなさい。",1),true);
+  assert.equal(jComplementResponse("英文の下線部が補語ならC、目的語ならOと答えなさい。",2),false);
+  assert.equal(jComplementResponse("下線部の誤りを選びなさい。",1),false);
 });

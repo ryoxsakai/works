@@ -58,9 +58,17 @@ function sample(test, series = basicKey) {
       {no:23,sourceLabel:"4",kind:"fill",stem:'[blank mode="bracket" label="A" /] [ref type="blank" mode="bracket"]A[/ref]\n[blank mode="underline" size="full" /]',options:[],answerLabel:null,answer:"sample",explanation:'記入式。'},
       {no:24,sourceLabel:"5",kind:"choice",stem:"Select.",options:["A long synthetic sentence with many different words that should occupy a line.","Second option.","Third option.","Fourth option."],answerLabel:1,answer:"first",explanation:"例。"},
     ]}] : [];
-    const roles = test==="17" && series==="j-grammar-a" ? [{position:5,label:"8",directions:"英文の下線部が S、V、M のいずれであるか答えなさい。",questions:[
-      {no:25,sourceLabel:"1",kind:"fill",stem:"[[u1:A sample]] [[u2:works]] [[u3:today]].",options:[],answerLabel:null,answer:"① S / ② V / ③ M",explanation:"文型判別。"},
-    ]}] : [];
+    const roles = test==="17" && series==="j-grammar-a" ? [
+      {position:5,label:"8",directions:"英文の下線部が S、V、M のいずれであるか答えなさい。",questions:[
+        {no:25,sourceLabel:"1",kind:"fill",stem:"[[u1:A sample]] [[u2:works]] [[u3:today]].",options:[],answerLabel:null,answer:"① S / ② V / ③ M",explanation:"文型判別。"},
+      ]},
+      {position:6,label:"9",directions:"下線部の英文の文型を答え、和訳しなさい。",questions:[
+        {no:26,sourceLabel:"1-a",kind:"fill",stem:"[[u:A sample works successfully today.]]",options:[],answerLabel:null,answer:"第1文型。例文。",explanation:"文型と訳。"},
+      ]},
+      {position:7,label:"10",directions:"英文の下線部が補語ならC、目的語ならOと答えなさい。",questions:[
+        {no:27,sourceLabel:"1",kind:"fill",stem:"A sample is [[u:ready]].",options:[],answerLabel:null,answer:"C",explanation:"補語。"},
+      ]},
+    ] : [];
     const matching = test==="17" && series==="j-grammar-b" ? [{position:4,label:"8",directions:"次の各英文の文型と同じ文型のものを選びなさい。",sharedOptions:["one example","another example"],sharedOptionLabels:["a","b"],sharedOptionsPlacement:"after",questions:[
       {no:25,sourceLabel:"01",kind:"fill",stem:"A sample works.",options:[],answerLabel:null,answer:"a",explanation:"対応。"},
       {no:26,sourceLabel:"02",kind:"fill",stem:"A second sample works.",options:[],answerLabel:null,answer:"b",explanation:"対応。"},
@@ -529,7 +537,7 @@ try {
       await verify('17',true,series);
       await expect(page.locator('.sheet-title').first()).toContainText('17 前置詞');
       if (!jsamples[series]?.length) {
-        const extraRoles=series==='j-grammar-a'?1:0;
+        const extraRoles=series==='j-grammar-a'?3:0;
         const extraMatching=series==='j-grammar-b'?2:0;
         const extraFive=series==='j-grammar-c'?2:0;
         const extra=extraRoles+extraMatching+extraFive;
@@ -553,10 +561,18 @@ try {
           await expect(last.locator('.g-choices > span')).toHaveText(['a. A long synthetic sentence with many different words that should occupy a line.','b. Second option.','c. Third option.','d. Fourth option.']);
         }
         if (extraRoles) {
-          const roleRow=page.locator('.fixed-question').last();
+          const roleRow=page.locator('.fixed-question').filter({has:page.locator('.j-role-responses')});
           await expect(roleRow.locator('.j-role-response')).toHaveText(['①( )','②( )','③( )']);
           await expect(roleRow.locator('.g-line')).toHaveCount(0);
-          await expect(page.locator('.g-answer').last()).toHaveText('① S / ② V / ③ M');
+          await expect(page.locator('.g-answer').nth((await page.locator('.g-answer').count())-3)).toHaveText('① S / ② V / ③ M');
+          const pattern=page.locator('.fixed-question').filter({has:page.locator('.j-pattern-translation-response')});
+          await expect(pattern).toHaveCount(1);
+          await expect(pattern.locator('.j-pattern-response')).toHaveText('第 ( ) 文型');
+          await expect(pattern.locator('.j-translation-response')).toHaveText('「 」');
+          await expect(pattern.locator('.g-line')).toHaveCount(0);
+          await expect(page.locator('.fixed-question').last().locator('.j-source-response')).toHaveText('( )');
+          await expect(page.locator('.fixed-question').last().locator('.g-line')).toHaveCount(0);
+          await expect(page.locator('.g-answer').last()).toHaveText('C');
         } else await expect(page.locator('.j-role-responses')).toHaveCount(0);
         if(extraMatching) {
           const matchingRows=page.locator('.fixed-question').filter({has:page.locator('.j-source-response')});

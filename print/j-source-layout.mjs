@@ -114,3 +114,15 @@ export function jDefaultOptionLabels(question, series) {
   return series === "j-grammar-c" && question.kind === "choice" &&
     [4,5].includes(question.options.length) ? Array.from({length:question.options.length},(_,i)=>String.fromCharCode(97+i)) : null;
 }
+
+// Other explicit A-pattern instructions have dedicated answer shapes in the
+// original. Match the whole task phrase, not merely "文型" or "和訳".
+export function jPatternTranslation(directions) {
+  const d=String(directions ?? "").normalize("NFKC").replace(/\s+/g,"");
+  return /(?:下線部の)?英文の文型を答え[、,]和訳しなさい/u.test(d);
+}
+
+export function jComplementResponse(directions, underlineCount) {
+  const d=String(directions ?? "").normalize("NFKC").replace(/\s+/g,"");
+  return underlineCount===1 && /英文の下線部が補語ならC[、,]目的語ならOと答えなさい/u.test(d);
+}

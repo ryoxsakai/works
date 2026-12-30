@@ -831,6 +831,29 @@
 }
 .sheet-j-source .j-role-response { display: inline-flex; align-items: baseline; white-space: nowrap; }
 .sheet-j-source .j-role-response .works-markup-blank-entry { min-inline-size: 2.3em; }
+.sheet-j-source .j-pattern-translation-content {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5mm 3mm;
+}
+.sheet-j-source .j-pattern-translation-content .g-question { flex: 1 1 62mm; }
+.sheet-j-source .j-pattern-translation-response {
+  display: inline-flex;
+  flex: 0 1 70mm;
+  justify-content: flex-end;
+  gap: 1mm;
+  white-space: nowrap;
+  align-items: baseline;
+  margin-inline-start: auto;
+}
+.sheet-j-source .j-pattern-response .works-markup-blank-entry { min-inline-size: 2.3em; }
+.sheet-j-source .j-translation-response {
+  display: inline-flex;
+  flex: 1 1 32mm;
+  align-items: baseline;
+}
+.sheet-j-source .j-translation-space { flex: 1 1 15mm; min-inline-size: 15mm; }
 .sheet-j-source .j-source-choices > span {
   box-sizing: border-box;
   min-width: 0;
