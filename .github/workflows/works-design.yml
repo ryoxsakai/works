@@ -43,6 +43,7 @@ on:
       - 'worker/test/print-api.test.mjs'
       - 'worker/test/test-print.browser.mjs'
       - 'worker/test/grammar2-print.browser.mjs'
+      - 'worker/test/works-print-markup.test.mjs'
       - 'worker/test/medical-unit20-figure.browser.mjs'
       - 'worker/test/print-sampled-sets*.mjs'
 
@@ -116,7 +117,7 @@ jobs:
       - name: Check test printing and additive D1 seed
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: |
-          node --test worker/test/print-api.test.mjs
+          node --test worker/test/print-api.test.mjs worker/test/works-print-markup.test.mjs
           node worker/test/test-print.browser.mjs
           node worker/test/grammar2-print.browser.mjs
           node worker/test/medical-unit20-figure.browser.mjs

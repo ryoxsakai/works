@@ -6,6 +6,8 @@ import { buildSampledSets, grammarUnitBatches, grammarUnitLabel } from "./sample
 import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR_1000_KEY, MEDICAL_GRAMMAR_1000_TITLE, usesGrammar1000Format, fixedGrammarUnitLabels } from "../shared/print-grammar-j.mjs?v=medical-unit-series-1";
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
+import { renderPrintMarkup, renderWordBank } from "./markup.mjs?v=source-style-1";
+import { jOrderParts, jInlineChoices, jChoiceColumns, jInlineChoiceParts, jRoleResponseLabels, jPrintedNo, jSharedMatchingResponse, jDefaultOptionLabels, jPatternTranslation, jComplementResponse } from "./j-source-layout.mjs?v=1";
 import { WORD2_BOOKS, WORD2_QUESTION_COUNT, expandWord2Spacing, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=word2-test-names-1";
 import { WORD2_SCOPE_BOOK, WORD2_SCOPE_FOLDER, WORD2_SCOPE_FILE, WORD2_SCOPE_MAX_BYTES, validateWord2Scope, word2ScopeLayout, mountWord2Scope } from "./word2-scope.mjs?v=4";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
@@ -82,7 +84,7 @@ function loadState() {
     word1: { seed: newSeed(), book: "", scopes: {}, scopePaper: "A4", scopeHead: true, scopeDerived: true, scope: "range", sections: null, from: "", to: "", count: 50, setLayout: "combined", direction: "spell", order: "seq", withAnswer: true },
     word2: { book: "target-head", selections: {}, withAnswer: true, scopePaper: "A4", scopeBold: true },
     grammar1: { seed: newSeed(), book: "", units: null, count: 20, setLayout: "combined", order: "seq", paper: "A4", withAnswer: true },
-    grammar2: { series: DEFAULT_GRAMMAR_SERIES, selections: {}, paper: "A4", withAnswer: true },
+    grammar2: { series: DEFAULT_GRAMMAR_SERIES, selections: {}, paper: "A4", withAnswer: true, jBLayout: "combined" },
     grammar3: { series: "rapid", selections: {}, withAnswer: true },
     reading1: { series: "high-cloze", selections: {}, paper: "A4", withAnswer: true, showTitle: true },
   };
@@ -846,31 +848,33 @@ function kanizsaFigure() {
   return figure;
 }
 
-function formatQuestionText(text, numberUnderlines, grammar1000 = false, writingBlanks = false) {
-  if (grammar1000) {
-    // Legacy single-line underline markup from this series. The common
-    // formatter escapes the text before introducing any markup.
-    text = text.replace(/(?<!_)__([^_\n]+)__(?!_)/g, (_, body) => '[[u:' + body + ']]');
-  }
-  const initials = grammar1000 ? /[（(](?:[ \t\u3000]+([a-zA-Z])[ \t\u3000]*|([a-zA-Z])[ \t\u3000]+)[)）]/g : /$^/g;
+function formatQuestionText(text, numberUnderlines, grammar1000 = false, writingBlanks = false, jSource = false) {
+  text = String(text ?? "");
+  const initials = grammar1000 || jSource ? /[（(](?:[ \t\u3000]+([a-zA-Z])[ \t\u3000]*|([a-zA-Z])[ \t\u3000]+)[)）]/g : /$^/g;
   let k = 0;
   const writing = /([（(])([ \t\u3000]*|[ \t\u3000]+[A-Za-z][ \t\u3000]*|[A-Za-z][ \t\u3000]+)([）)])/g;
   const single = writingBlanks && Array.from(text.matchAll(writing)).length === 1;
   const blankSize = single ? writingBlanks === "sentence" ? " is-sentence" : " is-wide" : "";
-  const safe = escapeHtml(text)
-    .replace(/\[u\]([\s\S]*?)\[\/u\]|\[\[u(10|[1-9a-j])?:([\s\S]*?)\]\]/g, (_, original, number, marked) => {
-      const alpha = number && /^[a-j]$/.test(number);
-      const idx = number && !alpha ? Number(number) - 1 : k;
-      const label = (number || (original !== undefined && numberUnderlines))
-        ? `<span class="u-no">${alpha ? `(${number})` : choiceLabel(idx)}</span>` : "";
-      k++;
-      return `<span class="u-seg">${label}<u>${original ?? marked}</u></span>`;
-    })
-  const blanks = writingBlanks ? safe.replace(writing, (_, open, content, close) =>
-    `<span class="g-blank j-a-inline-blank${blankSize}">${open}<span class="j-a-writing-space">${content.trim() || "&nbsp;"}</span>${close}</span>`)
-    : safe.replace(/\([ \t]*\)/g, '<span class="g-blank">(　　)</span>')
-      .replace(initials, (_, leading, trailing) => '<span class="g-blank g-initial-blank">( ' + (leading ?? trailing) + '\u3000)</span>');
-  return blanks.replace(/\n/g, "<br>");
+  return renderPrintMarkup(text, {plain: part => {
+    if (grammar1000) {
+      // Legacy single-line underline markup in this series.
+      part = part.replace(/(?<!_)__([^_\n]+)__(?!_)/g, (_, body) => '[[u:' + body + ']]');
+    }
+    const safe = escapeHtml(part)
+      .replace(/\[u\]([\s\S]*?)\[\/u\]|\[\[u(10|[1-9a-j])?:([\s\S]*?)\]\]/g, (_, original, number, marked) => {
+        const alpha = number && /^[a-j]$/.test(number);
+        const idx = number && !alpha ? Number(number) - 1 : k;
+        const label = (number || (original !== undefined && numberUnderlines))
+          ? `<span class="u-no">${alpha ? `(${number})` : choiceLabel(idx)}</span>` : "";
+        k++;
+        return `<span class="u-seg">${label}<u>${original ?? marked}</u></span>`;
+      });
+    const blanks = writingBlanks ? safe.replace(writing, (_, open, content, close) =>
+      `<span class="g-blank j-a-inline-blank${blankSize}">${open}<span class="j-a-writing-space">${content.trim() || "&nbsp;"}</span>${close}</span>`)
+      : safe.replace(/\([ \t]*\)/g, '<span class="g-blank">(　　)</span>')
+        .replace(initials, (_, leading, trailing) => '<span class="g-blank g-initial-blank">( ' + (leading ?? trailing) + '\u3000)</span>');
+    return blanks.replace(/\n/g, "<br>");
+  }});
 }
 
 function choiceLabel(index) {
@@ -893,13 +897,14 @@ function buildGrammarItem(q, number) {
   if (q.type === "choice" && Array.isArray(q.choices)) {
     const longest = Math.max(...q.choices.map((c) => String(c).length));
     const list = h("div", `g-choices ${longest > 16 ? "is-long" : ""}`);
-    q.choices.forEach((c, i) => list.append(h("span", null, `${choiceLabel(i)} ${escapeHtml(c)}`)));
+    q.choices.forEach((c, i) => list.append(h("span", null, `${choiceLabel(i)} ${renderPrintMarkup(c)}`)));
     content.append(list);
   }
   if (q.type === "order" && Array.isArray(q.choices)) {
-    content.append(h("div", "g-words", `［ ${q.choices.map(escapeHtml).join(" ／ ")} ］`));
+    content.append(h("div", "g-words", `［ ${q.choices.map(c => renderPrintMarkup(c)).join(" ／ ")} ］`));
   }
-  if (q.type !== "choice") {
+  if (q.type !== "choice" && !content.querySelector(".works-markup-blank.mode-underline.size-full:not(.is-ref)") &&
+      !(q.type === "fill" && content.querySelector(".works-markup-blank:not(.is-ref)"))) {
     content.append(h("div", "g-line", q.type === "error" ? "記号（　　）　訂正" : ""));
   }
   item.append(content);
@@ -912,8 +917,8 @@ function buildGrammarAnswerItem(q, number) {
   const item = h("div", "g-item g-answer-item");
   item.append(h("div", "g-no", String(number)));
   const content = h("div", "g-content");
-  content.append(h("div", "g-answer", escapeHtml(grammarAnswerText(q))));
-  if (q.explanation) content.append(h("div", "g-expl", escapeHtml(q.explanation)));
+  content.append(h("div", "g-answer", renderPrintMarkup(grammarAnswerText(q))));
+  if (q.explanation) content.append(h("div", "g-expl", renderPrintMarkup(q.explanation)));
   item.append(content);
   return item;
 }
@@ -1064,6 +1069,7 @@ function initGrammar2Form() {
   if (!FIXED_GRAMMAR_SERIES.has(s.series)) s.series = DEFAULT_GRAMMAR_SERIES;
   if (s.paper !== "A3") s.paper = "A4";
   if (typeof s.withAnswer !== "boolean") s.withAnswer = true;
+  if (qrMode || s.jBLayout !== "original") s.jBLayout = "combined";
   els.grammar2Form.elements.series.replaceChildren(
     ...Array.from(FIXED_GRAMMAR_SERIES, ([id, parts]) => new Option(parts.join(" "), id)),
   );
@@ -1079,6 +1085,7 @@ function fixedGrammarChoices(series) {
 
 function refreshFixedTestPicker() {
   const s = state.grammar2;
+  els.grammar2Form.querySelector("[data-j-b-layout]").hidden = qrMode || s.series !== "j-grammar-b";
   els.grammar2Form.querySelector("#grammar2-test-label").textContent = fixedGrammarUnitLabels(s.series) ? "単元" : "テスト";
   renderFixedChecklist(els.grammar2Form, s, s.series, fixedGrammarChoices(s.series), "test");
 }
@@ -1138,25 +1145,45 @@ function fixedOptionLabel(index, labels) {
   return explicit ? /^[a-z]$/i.test(explicit) ? `(${explicit})` : explicit : choiceLabel(index);
 }
 
-function fixedChoices(options, labels, showDefaultLabels = true, grammar1000 = false) {
+function fixedChoices(options, labels, showDefaultLabels = true, grammar1000 = false, jSource = false, shared = false, series = "") {
   const choices = h("div", "g-choices");
-  if (options.some(choice => choice.length > 14)) choices.classList.add("is-long");
+  if (jSource) {
+    choices.classList.add("j-source-choices", "j-cols-" + jChoiceColumns(options, shared, series));
+  } else if (options.some(choice => choice.length > 14)) choices.classList.add("is-long");
   else if (options.length >= 5) choices.classList.add("has-many");
   options.forEach((choice, i) => {
-    const label = showDefaultLabels || labels ? escapeHtml(fixedOptionLabel(i, labels)) + " " : "";
+    let raw = showDefaultLabels || labels ? fixedOptionLabel(i, labels) : "";
+    // J-series uses a., b., c. for labelled choices; keep other explicit symbols.
+    if (jSource && /^[（(][a-z][）)]$/i.test(raw)) raw = raw[1] + ".";
+    const label = raw ? escapeHtml(raw) + " " : "";
     choices.append(h("span", null, label + formatQuestionText(choice, false, grammar1000)));
   });
   return choices;
 }
-function fixedPrintedNo(q) {
-  return h("div", q.sourceLabel ? "g-no fixed-source-no" : "g-no",
-    escapeHtml(q.sourceLabel ?? String(q.no).padStart(3, "0")));
+function fixedPrintedNo(q, series) {
+  const raw = q.sourceLabel;
+  const printed = raw != null && J_GRAMMAR_SERIES.has(series) ? jPrintedNo(raw) : raw;
+  const node = h("div", raw ? "g-no fixed-source-no" + (/^\d+(?:-[a-z])?$/.test(raw) ? " source-no-period" : "") : "g-no",
+    escapeHtml(printed ?? String(q.no).padStart(3, "0")));
+  if (raw != null) node.dataset.sourceLabel=raw;
+  return node;
 }
 
-function fixedQuestion(q, grammar1000, jWriting = false, directions = "", source = "") {
+function jOrderLine(parts, aSeries) {
+  const line = h("div", "g-line j-order-line" + (aSeries ? " j-a-order-line" : ""));
+  line.setAttribute("role", "img");
+  line.setAttribute("aria-label", "整序の解答欄");
+  if (parts.prefix) line.append(h("span", "j-order-fixed", escapeHtml(parts.prefix)));
+  line.append(h("span", "j-order-rule"));
+  if (parts.suffix) line.append(h("span", "j-order-fixed", escapeHtml(parts.suffix)));
+  return line;
+}
+
+function fixedQuestion(q, grammar1000, jWriting = false, directions = "", source = "", series = "", sharedOptions = null) {
+  const jSource = J_GRAMMAR_SERIES.has(series);
   const plainKind = q.kind === "order" ? "order" : q.kind === "choice" ? "choice" : "fill";
   const item = h("div", `g-item g-${plainKind} fixed-question`);
-  const no = fixedPrintedNo(q);
+  const no = fixedPrintedNo(q,series);
   if (grammar1000 && /^[A-E]$/.test(q.questionType ?? "")) {
     item.classList.add("fixed-question-tagged");
     const label = h("div", "fixed-question-label");
@@ -1170,34 +1197,79 @@ function fixedQuestion(q, grammar1000, jWriting = false, directions = "", source
   }
   const col = h("div", "g-content");
   const jFill = jWriting && q.kind === "fill";
-  const jOrder = jWriting && q.kind === "order";
+  const jOrder = jSource && q.kind === "order";
   const writing = jFill && (/関係代名詞を用いて.{0,8}文にしなさい|強調する文をつくりなさい/.test(directions) ? "sentence" : "word");
-  if (q.stem) col.append(h("div", "g-question", formatQuestionText(q.stem, q.kind.startsWith("error_"), grammar1000, writing)));
-  const inlineWriting = jFill && Boolean(col.querySelector(".j-a-inline-blank"));
-  if (inlineWriting || jOrder) item.classList.add("j-a-writing-row");
-  if (q.kind === "choice") {
-    if (q.options.length) {
-      const choices = fixedChoices(q.options, q.optionLabels, true, grammar1000);
-      if (q.combination) {
-        choices.classList.add("is-combination");
-        col.append(h("div", "fixed-combination-guide", "組み合わせを1つ選択（前の空所 / 後の空所）"));
-      }
-      col.append(choices);
-    }
-  } else if (q.kind === "order") {
-    if (q.options.length) col.append(h("div", "g-words", `［ ${q.options.map(escapeHtml).join(" ／ ")} ］`));
+  const order = jOrder ? jOrderParts(q.stem, q.options) : null;
+  const restoredInlineChoices = jInlineChoiceParts(q,directions,series);
+  const format = text => formatQuestionText(text, q.kind.startsWith("error_"), grammar1000, writing, jSource);
+  if (q.stem) {
+    if (order?.replace) {
+      const {before, after} = order.replace;
+      col.append(h("div", "g-question", format(before) +
+        renderWordBank(order.replace.items, {layout:"inline",separator:"slash",frame:"brackets"}) + format(after)));
+    } else if (restoredInlineChoices) {
+      col.append(h("div", "g-question", format(restoredInlineChoices.before) +
+        renderWordBank(q.options,{layout:"inline",separator:"slash",frame:"parentheses"}) + format(restoredInlineChoices.after)));
+    } else col.append(h("div", "g-question", format(q.stem)));
   }
-  if (jOrder) {
-    const line = h("div", "g-line j-a-order-line");
-    line.setAttribute("role", "img");
-    line.setAttribute("aria-label", "整序の解答欄");
-    col.append(line);
-  } else if ((q.kind === "fill" && !inlineWriting) || q.kind === "error_correction" || (q.kind === "order" && !q.options.length)) {
+  const inlineWriting = Boolean(q.kind === "fill" && (col.querySelector(".works-markup-blank:not(.is-ref)") ||
+    jSource && col.querySelector(".j-a-inline-blank,.g-blank:not(.is-ref)")));
+  const explicitLine = Boolean(col.querySelector(".works-markup-blank.mode-underline.size-full:not(.is-ref)"));
+  const sourceWriting = jWriting && q.kind === "fill" && !inlineWriting && !explicitLine;
+  const roleLabels = sourceWriting
+    ? jRoleResponseLabels(directions, [...col.querySelectorAll(".u-no,.works-markup-underlined-label")].map(label=>label.textContent))
+    : null;
+  if (roleLabels) {
+    const responses = h("div", "j-role-responses");
+    for (const label of roleLabels) responses.append(h("span","j-role-response",
+      escapeHtml(label) + renderPrintMarkup('[blank mode="parenthesis" /]')));
+    col.append(responses);
+  }
+  const patternTranslation = sourceWriting && !roleLabels && jPatternTranslation(directions);
+  if (patternTranslation) {
+    col.classList.add("j-pattern-translation-content");
+    const response = h("div","j-pattern-translation-response");
+    response.append(h("span","j-pattern-response","第 " + renderPrintMarkup('[blank mode="parenthesis" /]') + " 文型"),
+      h("span","j-translation-response",'「<span class="j-translation-space">&nbsp;</span>」'));
+    col.append(response);
+  }
+  const complementResponse = sourceWriting && !roleLabels && !patternTranslation &&
+    jComplementResponse(directions,col.querySelectorAll(".u-seg u,.works-markup-underlined u").length);
+  const inlineChoices = jSource && ["fill","choice"].includes(q.kind) && !q.options.length &&
+    !q.answerLabel && !q.answerLabels?.length && jInlineChoices(q.stem);
+  const sharedResponse = !inlineWriting && !explicitLine && !inlineChoices &&
+    !col.querySelector(".g-blank:not(.is-ref)") && jSharedMatchingResponse(q,directions,series,sharedOptions);
+  if (inlineWriting || jOrder || explicitLine || jSource) item.classList.add("j-a-writing-row");
+  if (q.kind === "choice" && q.options.length && !restoredInlineChoices) {
+    const labels = q.optionLabels || jDefaultOptionLabels(q,series);
+    const choices = fixedChoices(q.options, labels, true, grammar1000, jSource, false, series);
+    if (q.combination) {
+      choices.classList.add("is-combination");
+      col.append(h("div", "fixed-combination-guide", "組み合わせを1つ選択（前の空所 / 後の空所）"));
+    }
+    col.append(choices);
+  } else if (q.kind === "order" && q.options.length && !order?.bankMatches) {
+    if (jSource) col.append(h("div", "g-words", renderWordBank(q.options, {layout:"inline",separator:"slash",frame:"brackets"})));
+    else col.append(h("div", "g-words", `［ ${q.options.map(c => renderPrintMarkup(c)).join(" ／ ")} ］`));
+  }
+  if (jOrder && !explicitLine) {
+    col.append(jOrderLine(order,jWriting));
+  } else if (!explicitLine && !roleLabels && !sharedResponse && !patternTranslation && !complementResponse && ((q.kind === "fill" && !inlineWriting && !inlineChoices) || q.kind === "error_correction" || (!jOrder && q.kind === "order" && !q.options.length))) {
     col.append(h("div", "g-line", q.kind === "error_correction" ? "記号（　　）　訂正" : ""));
   }
   if (source) col.append(h("div", "fixed-question-source", "[" + escapeHtml(source) + "]"));
   item.append(col);
-  if (!inlineWriting && !jOrder) item.append(h("div", ["choice", "error_choice"].includes(q.kind) ? "g-box" : "g-spacer"));
+  // J source sheets have no detached answer box beside ordinary multiple-choice
+  // questions. Shared matching items retain a dedicated parenthesized response.
+  if (q.combination) {
+    item.classList.remove("j-a-writing-row");
+    item.append(h("div","g-box"));
+  } else if (sharedResponse || complementResponse || jSource && q.kind === "choice" && !q.options.length && q.answerLabel && !col.querySelector(".g-blank:not(.is-ref)")) {
+    item.classList.remove("j-a-writing-row");
+    item.append(h("span", "j-source-response", "(　　)"));
+  } else if (!jSource && !inlineWriting && !jOrder && !explicitLine) {
+    item.append(h("div", ["choice", "error_choice"].includes(q.kind) ? "g-box" : "g-spacer"));
+  }
   return item;
 }
 
@@ -1207,27 +1279,28 @@ function jGrammarAAnswer(answer) {
     .replace(/[、，,][ \t]*(?=[①-⑳]|[（(][a-z][）)])/gi, " / ");
 }
 
-function fixedAnswer(q, section, jWriting = false) {
+function fixedAnswer(q, section, jWriting = false, series = "") {
   const item = h("div", "g-item g-answer-item");
-  item.append(fixedPrintedNo(q));
+  item.append(fixedPrintedNo(q,series));
   const col = h("div", "g-content");
-  const inlineMarks = Array.from(q.stem.matchAll(/\[\[u([a-j]):/g), m => m[1]);
-  const labels = q.optionLabels || (q.options.length ? null : section.sharedOptionLabels) || (inlineMarks.length ? inlineMarks : null);
+  const inlineMarks = Array.from(q.stem.matchAll(/\[\[u([a-j]):|\[underlined\s+[^\]\n]*?label=(?:"|“)(?:\()?([a-j])(?:\))?(?:"|”)/g), m => m[1] || m[2]);
+  const labels = q.optionLabels || jDefaultOptionLabels(q,series) || (q.options.length ? null : section.sharedOptionLabels) || (inlineMarks.length ? inlineMarks : null);
   const indices = q.answerLabels || (Number.isInteger(q.answerLabel) && q.answerLabel > 0 ? [q.answerLabel] : []);
   const markers = indices.map(i => fixedOptionLabel(i - 1, labels));
-  const prefix = markers.length && !q.answer.startsWith(markers[0]) ? markers.join("・") + " " : "";
-  col.append(h("div", "g-answer", escapeHtml(prefix + (jWriting ? jGrammarAAnswer(q.answer) : q.answer))));
-  col.append(h("div", "g-expl fixed-explanation", escapeHtml(q.explanation)));
+  const prefix = !jInlineChoiceParts(q,section.directions,series) && markers.length && !q.answer.startsWith(markers[0]) ? markers.join("・") + " " : "";
+  col.append(h("div", "g-answer", renderPrintMarkup(prefix + (jWriting ? jGrammarAAnswer(q.answer) : q.answer))));
+  col.append(h("div", "g-expl fixed-explanation", renderPrintMarkup(q.explanation)));
   item.append(col);
   return item;
 }
 
-function paginateFixed(bundle, { paper, orientation, series, sheetText }, isAnswer) {
+function paginateFixed(bundle, { paper, orientation, series, sheetText, jBLayout }, isAnswer) {
   const [title, edition] = FIXED_GRAMMAR_SERIES.get(series);
   const subtitle = [edition, bundle.unitTitle || `Test ${bundle.test}`].filter(Boolean).join(" ");
   const columnCount = orientation === "landscape" ? 2 : 1;
   const grammar1000 = usesGrammar1000Format(series);
   const jWriting = series === "j-grammar-a";
+  const jSource = J_GRAMMAR_SERIES.has(series);
   let count = 0;
   let col = null;
   let cols = [];
@@ -1236,6 +1309,7 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText }, isAnsw
     if (idx >= cols.length) {
       const {sheet, body} = makeSheet(orientation, paper);
       if (jWriting) sheet.classList.add("sheet-j-grammar-a");
+      if (jSource) sheet.classList.add("sheet-j-source");
       body.classList.add("fixed-columns");
       cols = Array.from({ length: columnCount }, () => h("div", "fixed-column"));
       body.append(...cols);
@@ -1252,9 +1326,14 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText }, isAnsw
   const showMedicalSources = !isAnswer && series === MEDICAL_GRAMMAR_1000_KEY;
   const sectionHeading = (section, source) => {
     const heading = h("div", "fixed-section-title");
-    heading.append(h("strong", null, escapeHtml(section.label || `大問 ${section.position}`)));
+    const storedLabel = section.label || `大問 ${section.position}`;
+    const printedLabel = ["j-grammar-a","j-grammar-b"].includes(series) ? storedLabel.replace(/^大問\s+(\d{1,2})$/u,"$1") : storedLabel;
+    const sourceNo = jSource && /^(\d{1,2})(?=$|[.．\s\[（(])/.exec(printedLabel);
+    if (sourceNo && !isAnswer) heading.classList.add("j-source-numbered-heading");
+    heading.append(h("strong", null, sourceNo ? '<span class="j-source-section-number">' + sourceNo[1] + '</span>' +
+      escapeHtml(printedLabel.slice(sourceNo[1].length)) : escapeHtml(printedLabel)));
     if (source) heading.append(h("span", "fixed-section-source", "[" + escapeHtml(source) + "]"));
-    if (!isAnswer) heading.append(h("p", null, escapeHtml(section.directions)));
+    if (!isAnswer) heading.append(h("p", null, renderPrintMarkup(section.directions)));
     if (!isAnswer && section.context)
       heading.append(h("div", "fixed-section-context", formatQuestionText(section.context, false, grammar1000)
         .replace(/\[(\d{3,4})\]/g, '<span class="fixed-numbered-blank">[$1]</span>')));
@@ -1267,7 +1346,7 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText }, isAnsw
     return heading;
   };
   const sharedBank = (section) => {
-    const choices = fixedChoices(section.sharedOptions, section.sharedOptionLabels, !bundle.unitTitle, grammar1000);
+    const choices = fixedChoices(section.sharedOptions, section.sharedOptionLabels, !bundle.unitTitle, grammar1000, jSource, true, series);
     choices.classList.add("fixed-shared-options");
     return choices;
   };
@@ -1278,10 +1357,10 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText }, isAnsw
     const sectionSource = /^Exercise(?: [12])?$/.test(sec.label) && sources[0] &&
       sources.every(source => source === sources[0]) ? sources[0] : "";
     for (const [i, sourceQuestion] of sec.questions.entries()) {
-      const question = combineJGrammarBChoices(series, sourceQuestion);
+      const question = jBLayout === "original" ? sourceQuestion : combineJGrammarBChoices(series, sourceQuestion);
       const source = sectionSource ? "" : sources[i] ?? "";
-      const row = isAnswer ? fixedAnswer(question, sec, jWriting)
-        : fixedQuestion(question, grammar1000, jWriting, sec.directions, source);
+      const row = isAnswer ? fixedAnswer(question, sec, jWriting, series)
+        : fixedQuestion(question, grammar1000, jWriting, sec.directions, source, series, sec.sharedOptions);
       const bankAfter = !isAnswer && i === sec.questions.length - 1 &&
         sec.sharedOptionsPlacement === "after" && sec.sharedOptions?.length ? sharedBank(sec) : null;
       if (!col) nextColumn();
@@ -1332,7 +1411,7 @@ async function renderGrammar2(isCurrent) {
   const orientation = paper === "A3" ? "landscape" : "portrait";
   const title = FIXED_GRAMMAR_SERIES.get(series)[0];
   const sets = bundles.map(bundle => ({
-    bundle, layout: { paper, orientation, series, sheetText: getSheetText(["grammar2", series, bundle.test], title) }
+    bundle, layout: { paper, orientation, series, jBLayout:qrMode ? "combined" : s.jBLayout, sheetText: getSheetText(["grammar2", series, bundle.test], title) }
   }));
   setPageOrientation(orientation, paper);
   els.preview.replaceChildren();

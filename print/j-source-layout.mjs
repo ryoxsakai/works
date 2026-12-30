@@ -1,0 +1,128 @@
+// Pure display policy for the J originals. No mutation or regrading of the
+// stored question, choices, source number, answer index or answer text.
+const splitSlash = body => body.split(/\s+[\/／]\s+/).map(x => x.trim());
+const legacyBank = /\[([^\[\]\n]+)\]|［([^［］\n]+)］|\(([^()\n]+)\)|（([^（）\n]+)）/g;
+
+export function jInlineChoices(stem) {
+  if (/\[word-bank\s+[^\]\n]*frame=(?:"parentheses"|“parentheses”)[^\]\n]*\]/.test(stem)) return true;
+  return [...stem.matchAll(/\(([^()\n]+)\)|（([^（）\n]+)）/g)]
+    .some(m => {
+      const items = splitSlash(m[1] ?? m[2]);
+      return items.length >= 2 && items.every(Boolean);
+    });
+}
+
+export function jChoiceColumns(options, shared = false, series = "") {
+  if (!options.length) return 1;
+  const max = Math.max(...options.map(s => String(s).replace(/\[[^\]]*\]/g,"").length));
+  if (shared) return max > 45 ? 1 : series === "j-grammar-c" && options.length === 5 && max <= 16 ? 3 : Math.min(2,options.length);
+  if (max > 46) return 1;
+  if (max > 16) return Math.min(2, options.length);
+  if (options.length > 4) return series === "j-grammar-c" ? 3 : 2;
+  return options.length === 3 ? 3 : Math.min(4,options.length);
+}
+
+// Recover only visible, unambiguous English fragments before/after an inline
+// bank. Never derive anything from the answer or reorder a single option.
+function englishPrefix(before) {
+  let line = before.trimEnd().split(/\r?\n/).at(-1) || "";
+  const jpEnd = Math.max(line.lastIndexOf("。"),line.lastIndexOf("？"),line.lastIndexOf("！"),line.lastIndexOf("」"));
+  if (jpEnd >= 0) line = line.slice(jpEnd+1);
+  line = line.trim();
+  return /[A-Za-z]/.test(line) && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\[\]<>【】]/u.test(line) ? line : "";
+}
+function englishSuffix(after) {
+  let line = after.split(/\r?\n/)[0].trim();
+  line = line.split(/[【〈《]|\[(?=[^\]]*[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/u)[0].trimEnd();
+  return line && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\[\]<>【】]/u.test(line) ? line : "";
+}
+
+export function jOrderParts(stem, options) {
+  const none = {prefix:"", suffix:"", replace:null, bankMatches:false};
+  // An explicit word-bank is already formatted. Use its exact surrounding
+  // surface text if it is the only bank; if it differs from the separate
+  // options, preserve both instead of silently hiding conflicting source data.
+  const explicit = [...stem.matchAll(/\[word-bank(?:\s+[^\]\r\n]*)?\]([\s\S]*?)\[\/word-bank\]/g)];
+  if (explicit.length === 1) {
+    const m = explicit[0];
+    const body = m[1].trim();
+    const items = /\n/.test(body) ? body.split(/\r?\n/).map(s=>s.trim()).filter(Boolean) : splitSlash(body);
+    return {prefix:englishPrefix(stem.slice(0,m.index)),suffix:englishSuffix(stem.slice(m.index+m[0].length)),
+      replace:null,bankMatches:options.length>0 && JSON.stringify(items)===JSON.stringify(options)};
+  }
+  if (explicit.length > 1) return none;
+  const banks = [...stem.matchAll(legacyBank)].map(m => ({m,items:splitSlash(m[1]??m[2]??m[3]??m[4])}))
+    .filter(x=>x.items.length>1 && x.items.every(Boolean));
+  if (banks.length === 1) {
+    const {m,items} = banks[0];
+    const before=stem.slice(0,m.index), after=stem.slice(m.index+m[0].length);
+    const matches = !options.length || JSON.stringify(items)===JSON.stringify(options);
+    // Bracketed slash lists are already the source style. Keep arbitrary
+    // authored text verbatim unless it is exactly the single inline bank.
+    return {prefix:englishPrefix(before),suffix:englishSuffix(after),
+      replace:matches ? {before,after,items} : null,bankMatches:matches};
+  }
+  if (banks.length || !options.length || options.some(option=>!option.trim())) return none;
+  const missing = [...stem.matchAll(/[（(][ \t\u3000]*[）)]/g)];
+  if (missing.length !== 1) return none;
+  const m=missing[0], before=stem.slice(0,m.index), after=stem.slice(m.index+m[0].length);
+  return {prefix:englishPrefix(before),suffix:englishSuffix(after),replace:{before,after,items:options},bankMatches:true};
+}
+
+// A/B's single inline select can be restored from a separately stored options
+// array only when the direction itself explicitly calls for selecting inside
+// parentheses. Never apply to C, to multiple blanks, or to a shared/labelled bank.
+export function jInlineChoiceParts(question, directions, series) {
+  if (!["j-grammar-a","j-grammar-b"].includes(series) || question.kind !== "choice" ||
+      question.combination || question.optionLabels?.length ||
+      ![2,3].includes(question.options.length) || question.options.some(option=>!option.trim()) ||
+      !/(?:[（(][ \t\u3000]*[）)]|括弧)\s*内(?:から|の)[^。\n]{0,50}(?:選び|選択)/u.test(directions || "") ||
+      jInlineChoices(question.stem)) return null;
+  const fields = [...question.stem.matchAll(/[（(][ \t\u3000]*[）)]/g)];
+  if (fields.length !== 1 || /\[blank(?=[\s/\]])/.test(question.stem)) return null;
+  const field = fields[0];
+  return {before:question.stem.slice(0,field.index),after:question.stem.slice(field.index+field[0].length)};
+}
+
+// A chapter may ask the learner to identify the grammatical role of each
+// already numbered underline. The source prints a separate response blank for
+// every such label. Only recognize that explicit direction and actual labels;
+// never assume the number of blanks or derive labels from the correct answers.
+export function jRoleResponseLabels(directions, labels) {
+  const normalized = String(directions ?? "").normalize("NFKC").replace(/\s+/g,"");
+  if (!/下線部が[SVOCM](?:[、,・][SVOCM]){1,4}のいずれ(?:か)?であるか答えなさい/u.test(normalized) ||
+      labels.length < 2 || labels.length > 10 ||
+      !labels.every(label=>/^[①-⑩]$/.test(label)) ||
+      new Set(labels).size !== labels.length) return null;
+  return labels;
+}
+
+export function jPrintedNo(label) {
+  return /^0+\d+$/.test(label) && Number.isSafeInteger(Number(label)) ? String(Number(label)) : label;
+}
+
+export function jSharedMatchingResponse(question, directions, series, sharedOptions) {
+  // B's original matching grid has one response parenthesis on each question,
+  // separate from the shared bank below. Require the actual shared-bank metadata.
+  return series === "j-grammar-b" && ["fill","choice"].includes(question.kind) &&
+    !question.options.length && Array.isArray(sharedOptions) && sharedOptions.length >= 2 &&
+    /同じ文型のものを選びなさい/u.test(String(directions ?? "").replace(/\s+/g,""));
+}
+
+// Used only if the source-format fields do not already declare labels.
+export function jDefaultOptionLabels(question, series) {
+  return series === "j-grammar-c" && question.kind === "choice" &&
+    [4,5].includes(question.options.length) ? Array.from({length:question.options.length},(_,i)=>String.fromCharCode(97+i)) : null;
+}
+
+// Other explicit A-pattern instructions have dedicated answer shapes in the
+// original. Match the whole task phrase, not merely "文型" or "和訳".
+export function jPatternTranslation(directions) {
+  const d=String(directions ?? "").normalize("NFKC").replace(/\s+/g,"");
+  return /(?:下線部の)?英文の文型を答え[、,]和訳しなさい/u.test(d);
+}
+
+export function jComplementResponse(directions, underlineCount) {
+  const d=String(directions ?? "").normalize("NFKC").replace(/\s+/g,"");
+  return underlineCount===1 && /英文の下線部が補語ならC[、,]目的語ならOと答えなさい/u.test(d);
+}

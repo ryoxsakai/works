@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&amp;display=swap" />
   <link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-9396673" />
   <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
-  <link rel="stylesheet" href="/print/print.css?v=word1-balanced-rows-20261221" />
+  <link rel="stylesheet" href="/print/print.css?v=test-markup-20261230" />
   <link rel="stylesheet" href="/print/grammar3.css?v=3" />
   <link rel="stylesheet" href="/print/qr/qr.css?v=b5p-1" />
   <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
@@ -209,6 +209,13 @@
           <div class="field field-actions">
             <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答・解説も印刷</label>
           </div>
+          <label class="field field-full" data-j-b-layout hidden>
+            <span>B問題の選択形式</span>
+            <select name="jBLayout">
+              <option value="combined">組み合わせ9択（従来）</option>
+              <option value="original">原本どおり（個別選択）</option>
+            </select>
+          </label>
           <fieldset class="field field-full">
             <legend><span id="grammar2-test-label">テスト</span> <button type="button" class="works-heading-action" data-fixed-toggle>すべて選択／解除</button></legend>
             <div class="unit-checklist fixed-test-checklist" data-fixed-choices></div>
@@ -308,7 +315,7 @@
     <a id="qr-open-answer" href="/print/?qr=1" target="_blank" rel="noopener" hidden>解答・解説プレビュー</a>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=print-qr-2" data-service-app="/print/app.js?v=managed-private-packets-20261224"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=print-qr-2" data-service-app="/print/app.js?v=test-markup-20261230"></script>
 </body>
 </html>
 
