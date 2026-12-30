@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {renderPrintMarkup,renderWordBank,escapePrintText,renderAnswerMarkup} from "../../print/markup.mjs";
-import {jInlineChoices,jChoiceColumns,jOrderParts,jInlineChoiceParts,jRoleResponseLabels,jPrintedNo,jSharedMatchingResponse,jDefaultOptionLabels,jPatternTranslation,jComplementResponse,jBankSlotPrompt} from "../../print/j-source-layout.mjs";
+import {jInlineChoices,jChoiceColumns,jOrderParts,jInlineChoiceParts,jRoleResponseLabels,jPrintedNo,jSharedMatchingResponse,jDefaultOptionLabels,jPatternTranslation,jComplementResponse,jBankSlotPrompt,jCorrectionResponse} from "../../print/j-source-layout.mjs";
 
 test("common explicit markup is allow-listed, labels are source-compatible, text is escaped", () => {
   const html=renderPrintMarkup('[bold]A < B[/bold] [underlined label="a" label-shape="parenthesis" style="double"]word[/underlined] [blank mode="parenthesis" label="A" /] [blank mode="underline" label="2" label-position="before-subscript" /] [ref type="blank" mode="bracket"]A[/ref] [circled label="2" /] [subscript]S[/subscript]');
@@ -143,4 +143,18 @@ test("J C fill-in word bank retains order kind without a second answer line",()=
  for(const stem of [q.stem.replace("空所に［ ］内の語（句）を入れて英文を完成させなさい","並べかえなさい"),q.stem.replace("( ) ( )","( )"),q.stem.replace("[one / two]","one / two"),q.stem.replace("[one / two]","[one]")]) assert.equal(jBankSlotPrompt({...q,stem},"j-grammar-c"),false);
  assert.equal(jBankSlotPrompt(q,"j-grammar-a"),false);
  assert.equal(jBankSlotPrompt({...q,options:["one","two"]},"j-grammar-c"),false);
+});
+
+test("J original correction response is restricted to the verified source instructions",()=>{
+ const q={kind:"error_correction",no:1,options:[]};
+ const select="〔第1文型②〕下線部のうち誤っているものを選んで正しく直しなさい。誤りがなければ○と答えなさい。";
+ const check="次の英文の下線部が正しければ○を、間違っていれば正しい答えを書きなさい。";
+ assert.deepEqual(jCorrectionResponse(q,select,"j-grammar-a","01",["(a)","(b)","(c)"]),{labels:[]});
+ for(const [series,unit] of [["j-grammar-a","02"],["j-grammar-a","03"],["j-grammar-b","02"]]) assert.deepEqual(jCorrectionResponse(q,check,series,unit,[]),{labels:[]});
+ assert.deepEqual(jCorrectionResponse({...q,no:50},check,"j-grammar-a","02",["(a)","(b)","(c)"]),{labels:["(a)","(b)","(c)"]});
+ assert.equal(jCorrectionResponse({...q,no:50},check,"j-grammar-a","02",["(a)","(b)"]),null);
+ assert.equal(jCorrectionResponse(q,check,"j-grammar-c","02",[]),null);
+ assert.equal(jCorrectionResponse(q,check,"j-grammar-a","08",[]),null);
+ assert.equal(jCorrectionResponse(q,"誤りを訂正しなさい","j-grammar-a","02",[]),null);
+ assert.equal(jCorrectionResponse({...q,options:["x","y"]},check,"j-grammar-a","02",[]),null);
 });

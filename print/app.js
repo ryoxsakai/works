@@ -7,7 +7,7 @@ import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
 import { renderPrintMarkup, renderWordBank, renderAnswerMarkup } from "./markup.mjs?v=source-style-2";
-import { jOrderParts, jInlineChoices, jChoiceColumns, jInlineChoiceParts, jRoleResponseLabels, jPrintedNo, jSharedMatchingResponse, jDefaultOptionLabels, jPatternTranslation, jComplementResponse, jBankSlotPrompt } from "./j-source-layout.mjs?v=4";
+import { jOrderParts, jInlineChoices, jChoiceColumns, jInlineChoiceParts, jRoleResponseLabels, jPrintedNo, jSharedMatchingResponse, jDefaultOptionLabels, jPatternTranslation, jComplementResponse, jBankSlotPrompt, jCorrectionResponse } from "./j-source-layout.mjs?v=5";
 import { WORD2_BOOKS, WORD2_QUESTION_COUNT, expandWord2Spacing, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=word2-test-names-1";
 import { WORD2_SCOPE_BOOK, WORD2_SCOPE_FOLDER, WORD2_SCOPE_FILE, WORD2_SCOPE_MAX_BYTES, validateWord2Scope, word2ScopeLayout, mountWord2Scope } from "./word2-scope.mjs?v=4";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
@@ -1217,6 +1217,16 @@ function fixedQuestion(q, grammar1000, jWriting = false, directions = "", source
     jSource && col.querySelector(".j-a-inline-blank,.g-blank:not(.is-ref)")));
   const explicitLine = Boolean(col.querySelector(".works-markup-blank.mode-underline.size-full:not(.is-ref)"));
   const sourceWriting = jWriting && q.kind === "fill" && !inlineWriting && !explicitLine;
+  const correction = !explicitLine && !col.querySelector(".works-markup-blank:not(.is-ref),.g-blank") &&
+    jCorrectionResponse(q,directions,series,unit,[...col.querySelectorAll(".u-no,.works-markup-underlined-label")].map(label=>label.textContent));
+  if (correction) {
+    col.classList.add("j-correction-content");
+    const response=h("div","j-correction-response"+(correction.labels.length ? " is-multiple" : ""));
+    for(const label of correction.labels.length ? correction.labels : [""]) {
+      response.append(h("span","j-correction-response-item", escapeHtml(label) + renderPrintMarkup('[blank mode="parenthesis" size="wide" /]')));
+    }
+    col.append(response);
+  }
   const roleLabels = sourceWriting
     ? jRoleResponseLabels(directions, [...col.querySelectorAll(".u-no,.works-markup-underlined-label")].map(label=>label.textContent))
     : null;
@@ -1255,7 +1265,7 @@ function fixedQuestion(q, grammar1000, jWriting = false, directions = "", source
   }
   if (jOrder && !explicitLine && !bankSlotPrompt) {
     col.append(jOrderLine(order,jWriting));
-  } else if (!explicitLine && !roleLabels && !sharedResponse && !patternTranslation && !complementResponse && ((q.kind === "fill" && !inlineWriting && !inlineChoices) || q.kind === "error_correction" || (!jOrder && q.kind === "order" && !q.options.length))) {
+  } else if (!explicitLine && !correction && !roleLabels && !sharedResponse && !patternTranslation && !complementResponse && ((q.kind === "fill" && !inlineWriting && !inlineChoices) || q.kind === "error_correction" || (!jOrder && q.kind === "order" && !q.options.length))) {
     col.append(h("div", "g-line", q.kind === "error_correction" ? "記号（　　）　訂正" : ""));
   }
   if (source) col.append(h("div", "fixed-question-source", "[" + escapeHtml(source) + "]"));

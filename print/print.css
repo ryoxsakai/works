@@ -1230,3 +1230,26 @@ strong.w2-scope-term { font-weight: 800; }
 .sheet-portrait.sheet-reading-interpretation[data-reading-answer="true"] .reading-interpretation-question {
   padding-block: 1.8mm;
 }
+
+/* Source-specific J A/B correction response: wide parentheses remain together
+   and can move below long question text without crowding the source number. */
+.sheet-j-source .j-correction-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5mm 3mm;
+}
+.sheet-j-source .j-correction-content > .g-question {
+  flex: 1 1 58mm;
+  min-width: 0;
+}
+.sheet-j-source .j-correction-response {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5mm 2mm;
+  justify-content: end;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+.sheet-j-source .j-correction-response.is-multiple { flex: 1 0 100%; }
+.sheet-j-source .j-correction-response-item { display: inline-flex; white-space: nowrap; align-items: baseline; gap: 0.5mm; }

@@ -92,8 +92,17 @@ function sample(test, series = basicKey) {
         {no:31,sourceLabel:"205",kind:"choice",stem:"A synthetic learner ( ) today.",options:["reads","read"],answerLabel:2,answer:"read",explanation:"共有語群。"},
       ]},
     ] : [];
+    const corrections = test==="02" && series!=="j-grammar-c" ? [
+      {position:9,label:"11",directions:"次の英文の下線部が正しければ○を、間違っていれば正しい答えを書きなさい。",questions:[
+        {no:49,sourceLabel:"601",kind:"error_correction",stem:"A synthetic sentence with a fairly long passage [[u:has a mistake]] before the final phrase.",options:[],answerLabel:null,answer:"has no mistake",explanation:"訂正。"},
+        ...(series==="j-grammar-a"?[{no:50,sourceLabel:"602",kind:"error_correction",stem:"[[ua:First]] [[ub:second]] [[uc:third]].",options:[],answerLabel:null,answer:"a. first / b. second / c. third",explanation:"複数の訂正。"}]:[]),
+      ]},
+      {position:10,label:"12",directions:"別の誤り訂正形式",questions:[
+        {no:51,sourceLabel:"603",kind:"error_correction",stem:"A different [[u:sample]].",options:[],answerLabel:null,answer:"sample",explanation:"従来形式。"},
+      ]},
+    ] : [];
     return jsamples[series]?.find(x=>x.test===test) ?? {
-      version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3+combinations.length+writing.length+(writing.length?1:0)+markup.flatMap(x=>x.questions).length+roles.length+matching.flatMap(x=>x.questions).length+fiveChoices.flatMap(x=>x.questions).length+genericChoices.flatMap(x=>x.questions).length,
+      version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3+combinations.length+writing.length+(writing.length?1:0)+markup.flatMap(x=>x.questions).length+roles.length+matching.flatMap(x=>x.questions).length+fiveChoices.flatMap(x=>x.questions).length+genericChoices.flatMap(x=>x.questions).length+corrections.flatMap(x=>x.questions).length,
       sections:[
         {position:1,directions:"共通語群",sharedOptions:["foo","bar"],sharedOptionLabels:["a","b"],sharedOptionsPlacement:"after",questions:[
           {no:1,sourceLabel:"1",kind:"choice",stem:"Choose ( ).",options:[],answerLabel:2,answer:"bar",explanation:"根拠。"}
@@ -107,7 +116,7 @@ function sample(test, series = basicKey) {
           {no:8,sourceLabel:"1",kind:"fill",stem:"It ( ).",options:[],answerLabel:null,
             answer:"was the door that she opened earlier this morning",explanation:"強調。"}
         ]}]:[]),
-        ...markup,...roles,...matching,...fiveChoices,...genericChoices,
+        ...markup,...roles,...matching,...fiveChoices,...genericChoices,...corrections,
       ],
     };
   }
@@ -642,6 +651,34 @@ try {
             const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path:`${paperOut}/${series}-markup-${size}.pdf`})).toString('latin1');
             await page.emulateMedia({media:'screen'});
             assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,count);
+          }
+        }
+      }
+      if (!jsamples[series]?.length && series!=="j-grammar-c") {
+        await chooseOne('02');
+        await verify('02',true,series);
+        const single=page.locator('.fixed-question').filter({has:page.locator('.g-no[data-source-label="601"]')});
+        const unchanged=page.locator('.fixed-question').filter({has:page.locator('.g-no[data-source-label="603"]')});
+        await expect(single.locator('.j-correction-response .works-markup-blank.size-wide')).toHaveCount(1);
+        await expect(single.locator('.g-line')).toHaveCount(0);
+        await expect(unchanged.locator('.g-line')).toContainText('訂正');
+        if(series==="j-grammar-a") {
+          const triple=page.locator('.fixed-question').filter({has:page.locator('.g-no[data-source-label="602"]')});
+          await expect(triple.locator('.j-correction-response.is-multiple .works-markup-blank')).toHaveCount(3);
+          await expect(triple.locator('.j-correction-response-item')).toHaveText(['(a)( )','(b)( )','(c)( )']);
+          await expect(triple.locator('.g-line')).toHaveCount(0);
+          await expect(page.locator('.g-answer-item').filter({has:page.locator('.g-no[data-source-label="602"]')}).locator('.g-answer')).toHaveText('a. first / b. second / c. third');
+        }
+        if(width===1280&&paperOut) {
+          for(const size of ['A4','A3']) {
+            await paper.selectOption(size);
+            await verify('02',true,series);
+            assert.ok(await single.locator('.j-correction-response').evaluate(el=>el.getBoundingClientRect().right<=el.closest('.g-content').getBoundingClientRect().right+1));
+            await page.emulateMedia({media:'print'});
+            const pages=await page.locator('.sheet-frame').count();
+            const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path:paperOut+'/'+series+'-correction-'+size+'.pdf'})).toString('latin1');
+            await page.emulateMedia({media:'screen'});
+            assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,pages);
           }
         }
       }
