@@ -77,6 +77,7 @@ function sample(test, series = basicKey) {
       {position:4,label:"9",directions:"共通語群",sharedOptions:["one","two","three","four","five"],sharedOptionLabels:["a","b","c","d","e"],sharedOptionsPlacement:"after",questions:[
         {no:25,sourceLabel:"20-1",kind:"choice",stem:"Use ( ).",options:[],answerLabel:2,answer:"two",explanation:"共有語群。"}]},
       {position:5,label:"10",directions:"各空所に適切なものを選びなさい。",questions:[
+        {no:27,sourceLabel:"21",kind:"order",stem:"〈空所に［ ］内の語（句）を入れて英文を完成させなさい〉\nA ( ) ( ) sample.\n[one / two]",options:[],answerLabel:null,answer:"one two",explanation:"空所補充。"},
         {no:26,sourceLabel:"22-A",kind:"choice",stem:"A sample ( ).",options:["one","two","three","four","five"],answerLabel:5,answer:"[[u:five]]",explanation:"五択。"}]},
     ] : [];
     const genericChoices = test==="17" && series==="j-grammar-b" ? [
@@ -551,7 +552,7 @@ try {
       if (!jsamples[series]?.length) {
         const extraRoles=series==='j-grammar-a'?3:0;
         const extraMatching=series==='j-grammar-b'?2:0;
-        const extraFive=series==='j-grammar-c'?2:0;
+        const extraFive=series==='j-grammar-c'?3:0;
         const extraGeneric=series==='j-grammar-b'?6:0;
         const extra=extraRoles+extraMatching+extraFive+extraGeneric;
         const last=page.locator('.fixed-question').nth((await page.locator('.fixed-question').count())-1-extra);
@@ -618,6 +619,11 @@ try {
           await expect(answerRow('206').locator('.g-answer')).toHaveText('maybe');
         }
         if(extraFive) {
+          const slotRow=page.locator('.fixed-question').filter({has:page.locator('.g-no[data-source-label="21"]')});
+          await expect(slotRow.locator('.g-blank')).toHaveCount(2);
+          await expect(slotRow.locator('.works-markup-bank')).toHaveText('[ one / two ]');
+          await expect(slotRow.locator('.j-order-line')).toHaveCount(0);
+          await expect(page.locator('.fixed-question .j-order-line').first()).toBeVisible();
           await expect(page.locator('.fixed-question').last().locator('.g-no')).toHaveText('22-A');
           await expect(page.locator('.fixed-question').last().locator('.g-choices')).toHaveClass(/j-cols-3/);
           await expect(page.locator('.fixed-question').last().locator('.g-choices > span')).toHaveText(['a. one','b. two','c. three','d. four','e. five']);
