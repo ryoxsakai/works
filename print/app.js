@@ -7,7 +7,7 @@ import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
 import { renderPrintMarkup, renderWordBank } from "./markup.mjs?v=source-style-1";
-import { jOrderParts, jInlineChoices, jChoiceColumns, jInlineChoiceParts, jRoleResponseLabels, jPrintedNo, jSharedMatchingResponse } from "./j-source-layout.mjs?v=1";
+import { jOrderParts, jInlineChoices, jChoiceColumns, jInlineChoiceParts, jRoleResponseLabels, jPrintedNo, jSharedMatchingResponse, jDefaultOptionLabels } from "./j-source-layout.mjs?v=1";
 import { WORD2_BOOKS, WORD2_QUESTION_COUNT, expandWord2Spacing, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=word2-test-names-1";
 import { WORD2_SCOPE_BOOK, WORD2_SCOPE_FOLDER, WORD2_SCOPE_FILE, WORD2_SCOPE_MAX_BYTES, validateWord2Scope, word2ScopeLayout, mountWord2Scope } from "./word2-scope.mjs?v=4";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
@@ -1145,10 +1145,10 @@ function fixedOptionLabel(index, labels) {
   return explicit ? /^[a-z]$/i.test(explicit) ? `(${explicit})` : explicit : choiceLabel(index);
 }
 
-function fixedChoices(options, labels, showDefaultLabels = true, grammar1000 = false, jSource = false, shared = false) {
+function fixedChoices(options, labels, showDefaultLabels = true, grammar1000 = false, jSource = false, shared = false, series = "") {
   const choices = h("div", "g-choices");
   if (jSource) {
-    choices.classList.add("j-source-choices", "j-cols-" + jChoiceColumns(options, shared));
+    choices.classList.add("j-source-choices", "j-cols-" + jChoiceColumns(options, shared, series));
   } else if (options.some(choice => choice.length > 14)) choices.classList.add("is-long");
   else if (options.length >= 5) choices.classList.add("has-many");
   options.forEach((choice, i) => {
@@ -1230,8 +1230,8 @@ function fixedQuestion(q, grammar1000, jWriting = false, directions = "", source
     !col.querySelector(".g-blank:not(.is-ref)") && jSharedMatchingResponse(q,directions,series,sharedOptions);
   if (inlineWriting || jOrder || explicitLine || jSource) item.classList.add("j-a-writing-row");
   if (q.kind === "choice" && q.options.length && !restoredInlineChoices) {
-    const labels = q.optionLabels || (series === "j-grammar-c" && q.options.length === 4 ? ["a","b","c","d"] : null);
-    const choices = fixedChoices(q.options, labels, true, grammar1000, jSource);
+    const labels = q.optionLabels || jDefaultOptionLabels(q,series);
+    const choices = fixedChoices(q.options, labels, true, grammar1000, jSource, false, series);
     if (q.combination) {
       choices.classList.add("is-combination");
       col.append(h("div", "fixed-combination-guide", "組み合わせを1つ選択（前の空所 / 後の空所）"));
@@ -1273,7 +1273,7 @@ function fixedAnswer(q, section, jWriting = false, series = "") {
   item.append(fixedPrintedNo(q,series));
   const col = h("div", "g-content");
   const inlineMarks = Array.from(q.stem.matchAll(/\[\[u([a-j]):|\[underlined\s+[^\]\n]*?label=(?:"|“)(?:\()?([a-j])(?:\))?(?:"|”)/g), m => m[1] || m[2]);
-  const labels = q.optionLabels || (series === "j-grammar-c" && q.kind === "choice" && q.options.length === 4 ? ["a","b","c","d"] : null) || (q.options.length ? null : section.sharedOptionLabels) || (inlineMarks.length ? inlineMarks : null);
+  const labels = q.optionLabels || jDefaultOptionLabels(q,series) || (q.options.length ? null : section.sharedOptionLabels) || (inlineMarks.length ? inlineMarks : null);
   const indices = q.answerLabels || (Number.isInteger(q.answerLabel) && q.answerLabel > 0 ? [q.answerLabel] : []);
   const markers = indices.map(i => fixedOptionLabel(i - 1, labels));
   const prefix = !jInlineChoiceParts(q,section.directions,series) && markers.length && !q.answer.startsWith(markers[0]) ? markers.join("・") + " " : "";
@@ -1334,7 +1334,7 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText, jBLayout
     return heading;
   };
   const sharedBank = (section) => {
-    const choices = fixedChoices(section.sharedOptions, section.sharedOptionLabels, !bundle.unitTitle, grammar1000, jSource, true);
+    const choices = fixedChoices(section.sharedOptions, section.sharedOptionLabels, !bundle.unitTitle, grammar1000, jSource, true, series);
     choices.classList.add("fixed-shared-options");
     return choices;
   };

@@ -12,12 +12,13 @@ export function jInlineChoices(stem) {
     });
 }
 
-export function jChoiceColumns(options, shared = false) {
+export function jChoiceColumns(options, shared = false, series = "") {
   if (!options.length) return 1;
   const max = Math.max(...options.map(s => String(s).replace(/\[[^\]]*\]/g,"").length));
-  if (shared) return max > 45 ? 1 : Math.min(2,options.length);
+  if (shared) return max > 45 ? 1 : series === "j-grammar-c" && options.length === 5 && max <= 16 ? 3 : Math.min(2,options.length);
   if (max > 46) return 1;
-  if (max > 16 || options.length > 4) return Math.min(2, options.length);
+  if (max > 16) return Math.min(2, options.length);
+  if (options.length > 4) return series === "j-grammar-c" ? 3 : 2;
   return options.length === 3 ? 3 : Math.min(4,options.length);
 }
 
@@ -106,4 +107,10 @@ export function jSharedMatchingResponse(question, directions, series, sharedOpti
   return series === "j-grammar-b" && ["fill","choice"].includes(question.kind) &&
     !question.options.length && Array.isArray(sharedOptions) && sharedOptions.length >= 2 &&
     /同じ文型のものを選びなさい/u.test(String(directions ?? "").replace(/\s+/g,""));
+}
+
+// Used only if the source-format fields do not already declare labels.
+export function jDefaultOptionLabels(question, series) {
+  return series === "j-grammar-c" && question.kind === "choice" &&
+    [4,5].includes(question.options.length) ? Array.from({length:question.options.length},(_,i)=>String.fromCharCode(97+i)) : null;
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {renderPrintMarkup,renderWordBank,escapePrintText} from "../../print/markup.mjs";
-import {jInlineChoices,jChoiceColumns,jOrderParts,jInlineChoiceParts,jRoleResponseLabels,jPrintedNo,jSharedMatchingResponse} from "../../print/j-source-layout.mjs";
+import {jInlineChoices,jChoiceColumns,jOrderParts,jInlineChoiceParts,jRoleResponseLabels,jPrintedNo,jSharedMatchingResponse,jDefaultOptionLabels} from "../../print/j-source-layout.mjs";
 
 test("common explicit markup is allow-listed, labels are source-compatible, text is escaped", () => {
   const html=renderPrintMarkup('[bold]A < B[/bold] [underlined label="a" label-shape="parenthesis" style="double"]word[/underlined] [blank mode="parenthesis" label="A" /] [blank mode="underline" label="2" label-position="before-subscript" /] [ref type="blank" mode="bracket"]A[/ref] [circled label="2" /] [subscript]S[/subscript]');
@@ -35,6 +35,9 @@ test("J layout preserves explicit answers and never invents order bank or multip
   assert.equal(jChoiceColumns(["long ".repeat(5),"short"],false),2);
   assert.equal(jChoiceColumns(["A synthetic sentence with sufficient length to occupy a line by itself.","small"],false),1);
   assert.equal(jChoiceColumns(["one","two","three","four"],true),2);
+  assert.equal(jChoiceColumns(["one","two","three","four","five"],true,"j-grammar-c"),3);
+  assert.equal(jChoiceColumns(["one","two","three","four","five"],false,"j-grammar-c"),3);
+  assert.deepEqual(jDefaultOptionLabels({kind:"choice",options:["one","two","three","four","five"]},"j-grammar-c"),["a","b","c","d","e"]);
   assert.deepEqual(jOrderParts("日本文。We [ did / it ] yesterday.",[]),{
     prefix:"We",suffix:"yesterday.",replace:{before:"日本文。We ",after:" yesterday.",items:["did","it"]},bankMatches:true});
   assert.deepEqual(jOrderParts("She ( ).",["opened","it"]),{

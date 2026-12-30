@@ -65,8 +65,14 @@ function sample(test, series = basicKey) {
       {no:25,sourceLabel:"01",kind:"fill",stem:"A sample works.",options:[],answerLabel:null,answer:"a",explanation:"対応。"},
       {no:26,sourceLabel:"02",kind:"fill",stem:"A second sample works.",options:[],answerLabel:null,answer:"b",explanation:"対応。"},
     ]}] : [];
+    const fiveChoices = test==="17" && series==="j-grammar-c" ? [
+      {position:4,label:"9",directions:"共通語群",sharedOptions:["one","two","three","four","five"],sharedOptionLabels:["a","b","c","d","e"],sharedOptionsPlacement:"after",questions:[
+        {no:25,sourceLabel:"20-1",kind:"choice",stem:"Use ( ).",options:[],answerLabel:2,answer:"two",explanation:"共有語群。"}]},
+      {position:5,label:"10",directions:"各空所に適切なものを選びなさい。",questions:[
+        {no:26,sourceLabel:"22-A",kind:"choice",stem:"A sample ( ).",options:["one","two","three","four","five"],answerLabel:5,answer:"five",explanation:"五択。"}]},
+    ] : [];
     return jsamples[series]?.find(x=>x.test===test) ?? {
-      version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3+combinations.length+writing.length+(writing.length?1:0)+markup.flatMap(x=>x.questions).length+roles.length+matching.flatMap(x=>x.questions).length,
+      version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3+combinations.length+writing.length+(writing.length?1:0)+markup.flatMap(x=>x.questions).length+roles.length+matching.flatMap(x=>x.questions).length+fiveChoices.flatMap(x=>x.questions).length,
       sections:[
         {position:1,directions:"共通語群",sharedOptions:["foo","bar"],sharedOptionLabels:["a","b"],sharedOptionsPlacement:"after",questions:[
           {no:1,sourceLabel:"1",kind:"choice",stem:"Choose ( ).",options:[],answerLabel:2,answer:"bar",explanation:"根拠。"}
@@ -80,7 +86,7 @@ function sample(test, series = basicKey) {
           {no:8,sourceLabel:"1",kind:"fill",stem:"It ( ).",options:[],answerLabel:null,
             answer:"was the door that she opened earlier this morning",explanation:"強調。"}
         ]}]:[]),
-        ...markup,...roles,...matching,
+        ...markup,...roles,...matching,...fiveChoices,
       ],
     };
   }
@@ -522,7 +528,8 @@ try {
       if (!jsamples[series]?.length) {
         const extraRoles=series==='j-grammar-a'?1:0;
         const extraMatching=series==='j-grammar-b'?2:0;
-        const extra=extraRoles+extraMatching;
+        const extraFive=series==='j-grammar-c'?2:0;
+        const extra=extraRoles+extraMatching+extraFive;
         const last=page.locator('.fixed-question').nth((await page.locator('.fixed-question').count())-1-extra);
         const firstNew=page.locator('.fixed-question').nth((await page.locator('.fixed-question').count())-5-extra);
         await expect(page.locator('.j-source-section-number').first()).toHaveText('7');
@@ -554,6 +561,14 @@ try {
           await expect(matchingRows.locator('.g-no').first()).toHaveAttribute('data-source-label','01');
           await expect(matchingRows.locator('.g-line')).toHaveCount(0);
           await expect(page.locator('.fixed-shared-options').last().locator('span')).toHaveText(['a. one example','b. another example']);
+        }
+        if(extraFive) {
+          await expect(page.locator('.fixed-question').last().locator('.g-no')).toHaveText('22-A');
+          await expect(page.locator('.fixed-question').last().locator('.g-choices')).toHaveClass(/j-cols-3/);
+          await expect(page.locator('.fixed-question').last().locator('.g-choices > span')).toHaveText(['a. one','b. two','c. three','d. four','e. five']);
+          await expect(page.locator('.fixed-shared-options').last()).toHaveClass(/j-cols-3/);
+          await expect(page.locator('.fixed-shared-options').last().locator('span')).toHaveText(['a. one','b. two','c. three','d. four','e. five']);
+          await expect(page.locator('.g-answer').last()).toHaveText('(e) five');
         }
         assert.ok(await page.locator('.fixed-question').evaluateAll(rows=>rows.every(e=>getComputedStyle(e).borderBottomStyle==='none')));
         if(width===1280&&paperOut) {
