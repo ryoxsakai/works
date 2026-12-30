@@ -382,13 +382,8 @@ html body .works-header #auth.works-account.has-photo::before { flex: 0 0 32px; 
   stroke: currentColor; stroke-width: var(--works-icon-fill-edge); stroke-linejoin: round;
 }
 .works-service-bar { display: none; }
-@media screen and (max-width: 730px) {
-  body.works-shell::after { content: ""; display: block; height: calc(68px + env(safe-area-inset-bottom)); }
-  body.works-shell .todo-page .row-menu[open] > div,
-  body.works-shell .todo-page #notice:not(:empty),
-  body.works-shell.tutor-bootstrap .record-save-toasts {
-    bottom: calc(148px + env(safe-area-inset-bottom));
-  }
+@media screen {
+  body.works-shell::after { content: ""; display: block; height: calc(76px + env(safe-area-inset-bottom)); }
   nav.works-service-bar {
     position: fixed;
     z-index: 36;
@@ -415,10 +410,35 @@ html body .works-header #auth.works-account.has-photo::before { flex: 0 0 32px; 
   }
   .works-service-bar .works-app-icon { opacity: .78; }
   .works-service-bar a[aria-current] .works-app-icon { opacity: 1; box-shadow: inset 0 0 0 1.5px currentColor; }
-  body.works-shell :is(.todo-page .bottom-tabs, .memo-page .memo-menu, .memo-menu) { bottom: calc(72px + env(safe-area-inset-bottom)); }
   .works-service-bar a[aria-current] svg { stroke-width: 2.4; }
   .works-service-bar a:focus-visible { outline: 2px solid var(--works-accent); outline-offset: -2px; }
-  body:has(.works-navigation[open], dialog[open]) .works-service-bar { display: none; }
+  body:has(dialog[open]) .works-service-bar { display: none; }
+}
+/* The desktop sidebar remains available. Center the same bar in the work area,
+ * not across the sidebar; reserve room below the scrollable content. */
+@media screen and (min-width: 1024px) {
+  body.works-shell nav.works-service-bar {
+    left: calc(50% + var(--works-sidebar-w, 240px) / 2);
+  }
+}
+@media screen and (min-width: 731px) {
+  html:has(body.works-shell) { scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  body.works-shell .todo-page #notice:not(:empty),
+  body.works-shell.tutor-bootstrap .record-save-toasts {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+}
+@media screen and (max-width: 1023px) {
+  body:has(.works-navigation[open]) .works-service-bar { display: none; }
+}
+@media screen and (max-width: 730px) {
+  body.works-shell::after { height: calc(68px + env(safe-area-inset-bottom)); }
+  body.works-shell .todo-page .row-menu[open] > div,
+  body.works-shell .todo-page #notice:not(:empty),
+  body.works-shell.tutor-bootstrap .record-save-toasts {
+    bottom: calc(148px + env(safe-area-inset-bottom));
+  }
+  body.works-shell :is(.todo-page .bottom-tabs, .memo-page .memo-menu, .memo-menu) { bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
 
 @media screen and (max-width: 640px) {
