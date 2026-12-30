@@ -41,9 +41,9 @@ function qrSvg(raw,mode="Alphanumeric") {
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+(n+8)+' '+(n+8)+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path fill="#000" d="'+d.join("")+'"/></svg>';
 }
 
-// QR CSS uses grayscale filters; Chromium can rasterize the rendered text.
-// Verify actual page dimensions, text bounds when extractable, and rasterized
-// ink bounds for *every* page. Do not claim text extraction for raster pages.
+// QR sheets use grayscale paper colors while preserving vector text and rules.
+// Bitmap figures may still rasterize; independently check ink bounds on every
+// page and text bounds when extractable. Do not claim extraction for image-only pages.
 function rasterCheck(file,dir,pages) {
   execFileSync("pdftoppm",["-r","72","-gray",file,path.join(dir,"raster")],{stdio:"ignore"});
   const files=fs.readdirSync(dir).filter(n=>/^raster-\d+\.pgm$/.test(n));

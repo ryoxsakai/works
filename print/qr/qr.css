@@ -6,7 +6,11 @@
 .works-qr-controls .qr-controls-row label { display:grid; gap:3px; }
 .works-qr-controls select { min-height:38px; }
 .works-qr-controls #qr-state { font-size:.85rem; }
-.works-qr-page #preview .sheet { filter:grayscale(1); }
+/* Keep text, rules and vector artwork vector in the actual PDF.
+   All paper colors are neutral except --answer; #4a4a4a is the grayscale
+   luminance of the normal red (#c62828). Only bitmap figures may need a filter. */
+.works-qr-page #preview .sheet { --answer: #4a4a4a; }
+.works-qr-page #preview .sheet img { filter:grayscale(1); }
 .works-qr-page .print-form [data-sections-toggle],
 .works-qr-page .print-form [data-units-toggle],
 .works-qr-page .print-form [data-fixed-toggle],
