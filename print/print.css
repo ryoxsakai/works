@@ -700,6 +700,167 @@
 .fixed-shared-options { margin-top: 1.4mm; }
 .fixed-explanation { white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* Shared print markup (opt-in; legacy source text remains supported). */
+.works-markup-underlined-label,
+.works-markup-blank-label {
+  font-family: inherit;
+  font-size: 0.72em;
+  font-weight: normal;
+  vertical-align: sub;
+  margin-inline-end: 0.12em;
+  white-space: nowrap;
+}
+.works-markup-underlined u { text-underline-offset: 0.12em; }
+.works-markup-double { text-decoration-style: double; }
+.works-markup-wavy { text-decoration-style: wavy; }
+.works-markup-label-box { border: 0.1em solid currentColor; padding-inline: 0.1em; }
+.works-markup-blank {
+  display: inline-flex;
+  align-items: baseline;
+  vertical-align: baseline;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  white-space: nowrap;
+  margin-inline: 0.1em;
+}
+.works-markup-blank-entry {
+  display: inline-block;
+  box-sizing: border-box;
+  min-inline-size: 3.7em;
+  padding-inline: 0.35em;
+  text-align: center;
+  line-height: 1.15;
+}
+.works-markup-blank-entry.is-hint { text-align: start; }
+.works-markup-blank.mode-boxed .works-markup-blank-entry {
+  border: 0.25mm solid currentColor;
+  padding-block: 0.15em;
+}
+.works-markup-blank.mode-underline .works-markup-blank-entry {
+  border-bottom: 0.25mm solid currentColor;
+  min-block-size: 1.25em;
+  align-self: stretch;
+}
+.works-markup-blank.size-wide .works-markup-blank-entry { min-inline-size: 7em; }
+.works-markup-blank.size-full { inline-size: 100%; margin-inline: 0; }
+.works-markup-blank.size-full .works-markup-blank-entry {
+  flex: 1;
+  min-inline-size: 0;
+}
+.works-markup-bank.is-inline { display: inline; }
+.works-markup-bank.is-inline .works-markup-bank-item { display: inline-block; max-inline-size: 100%; }
+.works-markup-bank.is-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, max(27mm, var(--works-bank-min,27mm))),1fr));
+  gap: 0.5mm 3mm;
+  margin-block: 0.7mm;
+}
+.works-markup-bank.is-grid.cols-1 { --works-bank-min: calc((100% - 0mm) / 1); }
+.works-markup-bank.is-grid.cols-2 { --works-bank-min: calc((100% - 3mm) / 2); }
+.works-markup-bank.is-grid.cols-3 { --works-bank-min: calc((100% - 6mm) / 3); }
+.works-markup-bank.is-grid.cols-4 { --works-bank-min: calc((100% - 9mm) / 4); }
+.works-markup-bank.is-grid.cols-5 { --works-bank-min: calc((100% - 12mm) / 5); }
+.works-markup-bank.frame-box { border: 0.25mm solid currentColor; padding: 1mm; }
+.works-markup-bank-item { overflow-wrap: anywhere; }
+.works-markup-choice, .works-markup-ref { white-space: nowrap; }
+
+/* J-series only: source-style dotted small-question numbers, source option
+   columns and handwritten lines; keep Works' standard header/paper/font. */
+.sheet-j-source .fixed-question {
+  grid-template-columns: 12mm minmax(0,1fr) 12mm;
+  border-bottom: none;
+  padding-block: 1mm;
+}
+.sheet-j-source.sheet-a3 .fixed-question { padding-block: 1.6mm; }
+.sheet-j-source .fixed-question .g-no {
+  position: relative;
+  text-align: start;
+  padding-inline-start: 3mm;
+  font-weight: normal;
+  white-space: nowrap;
+}
+.sheet-j-source .fixed-question .g-no::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 0.42em;
+  inline-size: 1.8mm;
+  block-size: 1.8mm;
+  border: 0.15mm solid #999;
+  background: linear-gradient(135deg,transparent 48%,#bbb 48%,#bbb 52%,transparent 52%);
+}
+.sheet-j-source .fixed-question .g-no::after { content: ""; }
+.sheet-j-source .fixed-question .g-no.source-no-period::after { content: "."; }
+.sheet-j-source .fixed-section-title {
+  border-bottom: none;
+  padding-block: 2.5mm 1mm;
+  margin-top: 1mm;
+}
+.sheet-j-source .j-source-numbered-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5mm 1mm;
+}
+.sheet-j-source .j-source-numbered-heading > p { flex: 1 1 30mm; margin: 0; }
+.sheet-j-source .j-source-numbered-heading > :is(.fixed-section-context,.fixed-shared-options) { flex: 1 0 100%; }
+.sheet-j-source .fixed-section-title .j-source-section-number {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 3.4mm;
+  height: 3.4mm;
+  border: 0.22mm solid currentColor;
+  margin-inline-end: 0.5mm;
+  line-height: 1;
+}
+.sheet-j-source .fixed-question .u-no {
+  font-size: 0.72em;
+  vertical-align: sub;
+  margin-inline-end: 0.12em;
+}
+.sheet-j-source .fixed-question .u-seg u { text-underline-offset: 0.12em; }
+.sheet-j-source .j-source-response { align-self: baseline; justify-self: end; white-space: nowrap; }
+.sheet-j-source .j-source-choices { gap: 0.35mm 3mm; }
+.sheet-j-source .fixed-shared-options { padding-inline-start: 14mm; }
+.sheet-j-source .j-role-responses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5mm 2mm;
+  margin-block: 0.7mm 0.3mm;
+}
+.sheet-j-source .j-role-response { display: inline-flex; align-items: baseline; white-space: nowrap; }
+.sheet-j-source .j-role-response .works-markup-blank-entry { min-inline-size: 2.3em; }
+.sheet-j-source .j-source-choices > span {
+  box-sizing: border-box;
+  min-width: 0;
+  padding-inline-start: 1.4em;
+  text-indent: -1.4em;
+  overflow-wrap: anywhere;
+}
+.sheet-j-source .j-source-choices.j-cols-1 { grid-template-columns: minmax(0,1fr); }
+.sheet-j-source .j-source-choices.j-cols-2 { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.sheet-j-source .j-source-choices.j-cols-3 { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.sheet-j-source .j-source-choices.j-cols-4 { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.sheet-j-source .j-source-choices.is-combination { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.sheet-j-source .j-order-line {
+  display: flex;
+  gap: 0.3em;
+  align-items: baseline;
+  height: 6.5mm;
+  border-bottom: none;
+  color: inherit;
+  font-size: inherit;
+}
+.sheet-j-source .j-order-line .j-order-rule {
+  flex: 1 1 2em;
+  min-inline-size: 2em;
+  height: 5.5mm;
+  border-bottom: 0.25mm solid var(--ink);
+}
+.sheet-j-source .j-order-line .j-order-fixed { flex: 0 1 auto; overflow-wrap: anywhere; }
+.sheet-j-source .fixed-question .g-line:not(.j-order-line) { height: 6.5mm; }
+
 /* ===== 印刷時: 紙面だけを実寸で出す ===== */
 
 @media print {

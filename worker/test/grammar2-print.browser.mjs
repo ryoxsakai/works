@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 import { createFixture } from './next-lesson-fixture.mjs';
+import { jPrintedNo } from '../../print/j-source-layout.mjs';
 import { J_GRAMMAR_SERIES, J_GRAMMAR_UNITS, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, GRAMMAR_1000_UNITS } from '../../shared/print-grammar-j.mjs';
 
 const real = process.env.GRAMMAR2_FIXTURES
@@ -50,8 +51,22 @@ function sample(test, series = basicKey) {
     const combinations = series === 'j-grammar-b'
       ? [{no:4,sourceLabel:"3",kind:"fill",stem:"Use (a / b / c) and (x / y / z).",options:[],
           answerLabel:null,answer:"b; z",explanation:"組み合わせの根拠。"}] : [];
+    const markup = test==="17" ? [{position:writing.length?4:3,label:"7",directions:"（　）内から適切なものを選びなさい。",questions:[
+      {no:20,sourceLabel:"1",kind:"choice",stem:"Use ( ) now.",options:["one","two"],answerLabel:2,answer:"two",explanation:"適切な語。"},
+      {no:21,sourceLabel:"2",kind:"fill",stem:'[underlined label="a" label-shape="parenthesis"]Write[/underlined] [blank mode="parenthesis" hint="b" size="wide" /]. [bold]Note[/bold].',options:[],answerLabel:null,answer:"blue",explanation:"記入式。"},
+      {no:22,sourceLabel:"3",kind:"order",stem:'日本文。We [word-bank layout="inline" frame="brackets" separator="slash"]saw / a bird[/word-bank] yesterday.',options:[],answerLabel:null,answer:"saw a bird",explanation:'整序。'},
+      {no:23,sourceLabel:"4",kind:"fill",stem:'[blank mode="bracket" label="A" /] [ref type="blank" mode="bracket"]A[/ref]\n[blank mode="underline" size="full" /]',options:[],answerLabel:null,answer:"sample",explanation:'記入式。'},
+      {no:24,sourceLabel:"5",kind:"choice",stem:"Select.",options:["A long synthetic sentence with many different words that should occupy a line.","Second option.","Third option.","Fourth option."],answerLabel:1,answer:"first",explanation:"例。"},
+    ]}] : [];
+    const roles = test==="17" && series==="j-grammar-a" ? [{position:5,label:"8",directions:"英文の下線部が S、V、M のいずれであるか答えなさい。",questions:[
+      {no:25,sourceLabel:"1",kind:"fill",stem:"[[u1:A sample]] [[u2:works]] [[u3:today]].",options:[],answerLabel:null,answer:"① S / ② V / ③ M",explanation:"文型判別。"},
+    ]}] : [];
+    const matching = test==="17" && series==="j-grammar-b" ? [{position:4,label:"8",directions:"次の各英文の文型と同じ文型のものを選びなさい。",sharedOptions:["one example","another example"],sharedOptionLabels:["a","b"],sharedOptionsPlacement:"after",questions:[
+      {no:25,sourceLabel:"01",kind:"fill",stem:"A sample works.",options:[],answerLabel:null,answer:"a",explanation:"対応。"},
+      {no:26,sourceLabel:"02",kind:"fill",stem:"A second sample works.",options:[],answerLabel:null,answer:"b",explanation:"対応。"},
+    ]}] : [];
     return jsamples[series]?.find(x=>x.test===test) ?? {
-      version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3+combinations.length+writing.length+(writing.length?1:0),
+      version:2,title:J_GRAMMAR_SERIES.get(series),unitTitle:J_GRAMMAR_UNITS.get(test),test,count:3+combinations.length+writing.length+(writing.length?1:0)+markup.flatMap(x=>x.questions).length+roles.length+matching.flatMap(x=>x.questions).length,
       sections:[
         {position:1,directions:"共通語群",sharedOptions:["foo","bar"],sharedOptionLabels:["a","b"],sharedOptionsPlacement:"after",questions:[
           {no:1,sourceLabel:"1",kind:"choice",stem:"Choose ( ).",options:[],answerLabel:2,answer:"bar",explanation:"根拠。"}
@@ -65,6 +80,7 @@ function sample(test, series = basicKey) {
           {no:8,sourceLabel:"1",kind:"fill",stem:"It ( ).",options:[],answerLabel:null,
             answer:"was the door that she opened earlier this morning",explanation:"強調。"}
         ]}]:[]),
+        ...markup,...roles,...matching,
       ],
     };
   }
@@ -165,7 +181,7 @@ try {
     const answer=page.getByRole('checkbox',{name:'解答・解説も印刷'});
     const print=page.getByRole('button',{name:'印刷',exact:true});
     const numbers=page.locator('.fixed-question .g-no');
-    const ids=(no,series)=>sample(no,series).sections.flatMap(s=>s.questions).map(q=>q.sourceLabel ?? String(q.no).padStart(3,'0'));
+    const ids=(no,series)=>sample(no,series).sections.flatMap(s=>s.questions).map(q=>q.sourceLabel != null && J_GRAMMAR_SERIES.has(series) ? jPrintedNo(q.sourceLabel) : q.sourceLabel ?? String(q.no).padStart(3,'0'));
     async function verify(no, withAnswer, series=basicKey) {
       await expect(print).toBeEnabled();
       await expect(page.locator('.preview-meta')).not.toContainText(/枚/);
@@ -436,7 +452,8 @@ try {
           await expect(fill.locator('.j-a-writing-space').nth(1)).toHaveText('b');
           await expect(fill.locator('.g-line')).toHaveCount(0);
           await expect(page.locator('.fixed-question').nth(4).locator('.j-a-inline-blank.is-wide')).toHaveCount(1);
-          await expect(page.locator('.fixed-question').nth(5).locator('.g-words + .j-a-order-line')).toHaveCount(1);
+          await expect(page.locator('.fixed-question').nth(5).locator('.g-question .works-markup-bank')).toHaveText('[ the / door / opened ]');
+          await expect(page.locator('.fixed-question').nth(5).locator('.j-a-order-line .j-order-fixed')).toHaveText(['She','.']);
           const sentence = page.locator('.j-a-inline-blank.is-sentence .j-a-writing-space');
           await expect(sentence).toHaveCount(1);
           assert.ok(await sentence.evaluate(e=>e.offsetWidth>400));
@@ -447,7 +464,7 @@ try {
         await expect(page.locator('.j-a-writing-space,.j-a-order-line')).toHaveCount(0);
       }
       if (!jsamples[series]?.length) {
-        await expect(page.locator('.fixed-shared-options span')).toHaveText(['(a) foo','(b) bar']);
+        await expect(page.locator('.fixed-shared-options span')).toHaveText(['a. foo','b. bar']);
         assert.equal(await page.locator('.fixed-shared-options').evaluate(e=>e.previousElementSibling.querySelector('.g-no').textContent),'1');
         await expect(page.locator('.fixed-question .u-no')).toHaveText(['(a)','(b)']);
         const combinations = series === 'j-grammar-b';
@@ -460,6 +477,30 @@ try {
           ]);
           await expect(combined.locator('.g-box')).toHaveCount(1);
           await expect(combined.locator('.g-question')).not.toContainText('a / b / c');
+          await expect(page.locator('.g-answer').last()).toHaveText('⑥ b / z');
+          const layout=page.getByRole('combobox',{name:'B問題の選択形式'});
+          await expect(layout).toHaveValue('combined');
+          await layout.selectOption('original');
+          await expect(page.locator('.g-choices.is-combination')).toHaveCount(0);
+          await expect(page.locator('.fixed-question').last().locator('.g-question')).toHaveText('Use (a / b / c) and (x / y / z).');
+          await expect(page.locator('.fixed-question').last().locator('.g-line,.g-box')).toHaveCount(0);
+          await expect(page.locator('.g-answer').last()).toHaveText('b; z');
+          await page.reload();
+          await expect(layout).toHaveValue('original');
+          await verify('01',true,series);
+          await expect(page.locator('.g-choices.is-combination')).toHaveCount(0);
+          if (width===1280 && paperOut) {
+            for (const size of ['A4','A3']) {
+              await paper.selectOption(size);
+              await verify('01',true,series);
+              await page.emulateMedia({media:'print'});
+              const pages=await page.locator('.sheet-frame').count();
+              const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path:`${paperOut}/j-grammar-b-original-${size}.pdf`})).toString('latin1');
+              await page.emulateMedia({media:'screen'});
+              assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,pages);
+            }
+          }
+          await layout.selectOption('combined');
           await expect(page.locator('.g-answer').last()).toHaveText('⑥ b / z');
         }
       } else if(width===1280 && series!=='j-grammar-a') {
@@ -478,6 +519,55 @@ try {
       await chooseOne('17');
       await verify('17',true,series);
       await expect(page.locator('.sheet-title').first()).toContainText('17 前置詞');
+      if (!jsamples[series]?.length) {
+        const extraRoles=series==='j-grammar-a'?1:0;
+        const extraMatching=series==='j-grammar-b'?2:0;
+        const extra=extraRoles+extraMatching;
+        const last=page.locator('.fixed-question').nth((await page.locator('.fixed-question').count())-1-extra);
+        const firstNew=page.locator('.fixed-question').nth((await page.locator('.fixed-question').count())-5-extra);
+        await expect(page.locator('.j-source-section-number').first()).toHaveText('7');
+        await expect(page.locator('.works-markup-underlined > u')).toHaveText('Write');
+        await expect(page.locator('.works-markup-underlined-label')).toHaveText('(ａ)');
+        await expect(page.locator('.works-markup-blank-entry.is-hint')).toHaveText('b');
+        await expect(page.locator('.works-markup-blank.is-ref')).toHaveCount(1);
+        await expect(page.locator('.works-markup-blank.mode-underline.size-full')).toHaveCount(1);
+        await expect(page.locator('.fixed-question .j-order-line .j-order-fixed').filter({hasText:'yesterday.'})).toHaveCount(1);
+        await expect(last.locator('.j-source-choices')).toHaveClass(/j-cols-1/);
+        if(series!=='j-grammar-c') {
+          await expect(firstNew.locator('.works-markup-bank')).toHaveText('( one / two )');
+          await expect(firstNew.locator('.g-choices,.g-box')).toHaveCount(0);
+          await expect(page.locator('.g-answer').nth((await page.locator('.g-answer').count())-5-extra)).toHaveText('two');
+        } else {
+          await expect(firstNew.locator('.g-choices')).toHaveCount(1);
+          await expect(last.locator('.g-choices > span')).toHaveText(['a. A long synthetic sentence with many different words that should occupy a line.','b. Second option.','c. Third option.','d. Fourth option.']);
+        }
+        if (extraRoles) {
+          const roleRow=page.locator('.fixed-question').last();
+          await expect(roleRow.locator('.j-role-response')).toHaveText(['①( )','②( )','③( )']);
+          await expect(roleRow.locator('.g-line')).toHaveCount(0);
+          await expect(page.locator('.g-answer').last()).toHaveText('① S / ② V / ③ M');
+        } else await expect(page.locator('.j-role-responses')).toHaveCount(0);
+        if(extraMatching) {
+          const matchingRows=page.locator('.fixed-question').filter({has:page.locator('.j-source-response')});
+          await expect(matchingRows).toHaveCount(2);
+          await expect(matchingRows.locator('.g-no')).toHaveText(['1','2']);
+          await expect(matchingRows.locator('.g-no').first()).toHaveAttribute('data-source-label','01');
+          await expect(matchingRows.locator('.g-line')).toHaveCount(0);
+          await expect(page.locator('.fixed-shared-options').last().locator('span')).toHaveText(['a. one example','b. another example']);
+        }
+        assert.ok(await page.locator('.fixed-question').evaluateAll(rows=>rows.every(e=>getComputedStyle(e).borderBottomStyle==='none')));
+        if(width===1280&&paperOut) {
+          for(const size of ['A4','A3']) {
+            await paper.selectOption(size);
+            await verify('17',true,series);
+            await page.emulateMedia({media:'print'});
+            const count=await page.locator('.sheet-frame').count();
+            const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,path:`${paperOut}/${series}-markup-${size}.pdf`})).toString('latin1');
+            await page.emulateMedia({media:'screen'});
+            assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,count);
+          }
+        }
+      }
       await chooseOne('01');
     }
     await seriesSelect.selectOption(GRAMMAR_1000_KEY);
@@ -545,6 +635,17 @@ try {
     await expect(print).toBeDisabled();
     await expect(numbers).toHaveCount(0);
     assert.deepEqual(errors,[]);
+    if(width===1280 && !jsamples['j-grammar-b']?.length) {
+      const legacyJob='WTEST1:G2:J-GRAMMAR-B:01:A4P:S:1:A4P:BW:-';
+      // An old QR has no B-layout field and must still render the combined
+      // exercise even if the same browser previously selected original.
+      await page.goto(f.base+'/print/?qr=1#job='+encodeURIComponent(legacyJob));
+      await expect(page.locator('.g-choices.is-combination')).toHaveCount(1);
+      await expect(page.locator('.g-answer').last()).toHaveText('⑥ b / z');
+      await expect(page.locator('[data-j-b-layout]')).toBeHidden();
+      await expect(page.locator('body')).toHaveAttribute('data-works-qr-ready','true');
+      assert.deepEqual(errors,[]);
+    }
     await page.close();
   }
 } finally {
