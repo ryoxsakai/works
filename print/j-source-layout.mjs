@@ -166,3 +166,21 @@ export function jBankSlotPrompt(question, series) {
   const body = lines.slice(1,-1).join("\n").normalize("NFKC");
   return [...body.matchAll(/\([ \t]*\)/g)].length >= 2 && /[A-Za-z]/.test(body);
 }
+
+// Original A/B correction tables have a handwritten parenthesis on the right,
+// not an additional generic "symbol/correction" answer line. Keep the special
+// three labelled slots in A02 separate from the single-response instructions.
+export function jCorrectionResponse(question,directions,series,unit,labels) {
+  if (question.kind !== "error_correction" || question.options.length) return null;
+  const d=String(directions ?? "").normalize("NFKC").replace(/\s+/g,"");
+  const first=series==="j-grammar-a" && /^0?1$/.test(String(unit)) &&
+    d.endsWith("下線部のうち誤っているものを選んで正しく直しなさい。誤りがなければ○と答えなさい。");
+  const check=(series==="j-grammar-a" && /^0?[23]$/.test(String(unit)) || series==="j-grammar-b" && /^0?2$/.test(String(unit))) &&
+    d.endsWith("次の英文の下線部が正しければ○を、間違っていれば正しい答えを書きなさい。");
+  if (!first && !check) return null;
+  if (series==="j-grammar-a" && /^0?2$/.test(String(unit)) && question.no===50) {
+    return labels.length===3 && labels.every((label,i)=>label==="("+String.fromCharCode(97+i)+")")
+      ? {labels} : null;
+  }
+  return {labels:[]};
+}
