@@ -552,7 +552,7 @@ try {
         const extraRoles=series==='j-grammar-a'?3:0;
         const extraMatching=series==='j-grammar-b'?2:0;
         const extraFive=series==='j-grammar-c'?2:0;
-        const extraGeneric=series==='j-grammar-b'?5:0;
+        const extraGeneric=series==='j-grammar-b'?6:0;
         const extra=extraRoles+extraMatching+extraFive+extraGeneric;
         const last=page.locator('.fixed-question').nth((await page.locator('.fixed-question').count())-1-extra);
         const firstNew=page.locator('.fixed-question').nth((await page.locator('.fixed-question').count())-5-extra);
