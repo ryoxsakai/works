@@ -151,3 +151,18 @@ export function jComplementResponse(directions, underlineCount) {
   const d=String(directions ?? "").normalize("NFKC").replace(/\s+/g,"");
   return underlineCount===1 && /英文の下線部が補語ならC[、,]目的語ならOと答えなさい/u.test(d);
 }
+
+// Some original C prompts ask learners to fill existing slots from a separate
+// bracketed word bank. The stored order kind preserves grading, but a second
+// detached full-width answer line is not present in the source.
+export function jBankSlotPrompt(question, series) {
+  if (series !== "j-grammar-c" || question.kind !== "order" || question.options.length) return false;
+  const lines = question.stem.trim().split(/\r?\n/);
+  if (lines.length < 3) return false;
+  const direction = lines[0].normalize("NFKC").replace(/\s+/g, "");
+  if (!/^〈空所に\[\]内の語\(句\)を入れて英文を完成させなさい(?:。ただし[1-9]語不要)?。?〉$/u.test(direction)) return false;
+  const bank = lines.at(-1).normalize("NFKC").match(/^\[([^\[\]]+)\]$/u);
+  if (!bank || splitSlash(bank[1]).filter(Boolean).length < 2) return false;
+  const body = lines.slice(1,-1).join("\n").normalize("NFKC");
+  return [...body.matchAll(/\([ \t]*\)/g)].length >= 2 && /[A-Za-z]/.test(body);
+}

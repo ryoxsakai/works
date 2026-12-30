@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {renderPrintMarkup,renderWordBank,escapePrintText,renderAnswerMarkup} from "../../print/markup.mjs";
-import {jInlineChoices,jChoiceColumns,jOrderParts,jInlineChoiceParts,jRoleResponseLabels,jPrintedNo,jSharedMatchingResponse,jDefaultOptionLabels,jPatternTranslation,jComplementResponse} from "../../print/j-source-layout.mjs";
+import {jInlineChoices,jChoiceColumns,jOrderParts,jInlineChoiceParts,jRoleResponseLabels,jPrintedNo,jSharedMatchingResponse,jDefaultOptionLabels,jPatternTranslation,jComplementResponse,jBankSlotPrompt} from "../../print/j-source-layout.mjs";
 
 test("common explicit markup is allow-listed, labels are source-compatible, text is escaped", () => {
   const html=renderPrintMarkup('[bold]A < B[/bold] [underlined label="a" label-shape="parenthesis" style="double"]word[/underlined] [blank mode="parenthesis" label="A" /] [blank mode="underline" label="2" label-position="before-subscript" /] [ref type="blank" mode="bracket"]A[/ref] [circled label="2" /] [subscript]S[/subscript]');
@@ -134,4 +134,13 @@ test("J B dialogue choices require a quote-bounded reply",()=>{
   for (const stem of ['“Do you agree?” ( ).','“Do you agree?” “Well! ( ).','Select a sentence. ( )','“Do you agree?” “( ) ( ).”']) {
     assert.equal(jInlineChoiceParts({...q,stem},d,series,{unit:"13"}),null,stem);
   }
+});
+
+test("J C fill-in word bank retains order kind without a second answer line",()=>{
+ const q={kind:"order",options:[],stem:"〈空所に［ ］内の語（句）を入れて英文を完成させなさい〉\n合成例。\nA ( ) ( ) sample.\n[one / two]",answer:"one two"};
+ assert.equal(jBankSlotPrompt(q,"j-grammar-c"),true);
+ assert.equal(jBankSlotPrompt({...q,stem:q.stem.replace("なさい〉","なさい。ただし1語不要〉")},"j-grammar-c"),true);
+ for(const stem of [q.stem.replace("空所に［ ］内の語（句）を入れて英文を完成させなさい","並べかえなさい"),q.stem.replace("( ) ( )","( )"),q.stem.replace("[one / two]","one / two"),q.stem.replace("[one / two]","[one]")]) assert.equal(jBankSlotPrompt({...q,stem},"j-grammar-c"),false);
+ assert.equal(jBankSlotPrompt(q,"j-grammar-a"),false);
+ assert.equal(jBankSlotPrompt({...q,options:["one","two"]},"j-grammar-c"),false);
 });

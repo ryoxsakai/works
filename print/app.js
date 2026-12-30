@@ -7,7 +7,7 @@ import { J_GRAMMAR_SERIES, GRAMMAR_1000_KEY, GRAMMAR_1000_TITLE, MEDICAL_GRAMMAR
 import { medicalGrammarSource } from "./medical-grammar-sources.mjs?v=1";
 import { combineJGrammarBChoices } from "./j-combination.mjs?v=1";
 import { renderPrintMarkup, renderWordBank, renderAnswerMarkup } from "./markup.mjs?v=source-style-2";
-import { jOrderParts, jInlineChoices, jChoiceColumns, jInlineChoiceParts, jRoleResponseLabels, jPrintedNo, jSharedMatchingResponse, jDefaultOptionLabels, jPatternTranslation, jComplementResponse } from "./j-source-layout.mjs?v=3";
+import { jOrderParts, jInlineChoices, jChoiceColumns, jInlineChoiceParts, jRoleResponseLabels, jPrintedNo, jSharedMatchingResponse, jDefaultOptionLabels, jPatternTranslation, jComplementResponse, jBankSlotPrompt } from "./j-source-layout.mjs?v=4";
 import { WORD2_BOOKS, WORD2_QUESTION_COUNT, expandWord2Spacing, fillWord2Sheet, word2MaxScore, word2Ranges } from "./word2.mjs?v=word2-test-names-1";
 import { WORD2_SCOPE_BOOK, WORD2_SCOPE_FOLDER, WORD2_SCOPE_FILE, WORD2_SCOPE_MAX_BYTES, validateWord2Scope, word2ScopeLayout, mountWord2Scope } from "./word2-scope.mjs?v=4";
 import { connectResidentPrint, printCurrentSheets } from "./host-print.mjs?v=resident-print-1";
@@ -1200,6 +1200,7 @@ function fixedQuestion(q, grammar1000, jWriting = false, directions = "", source
   const jOrder = jSource && q.kind === "order";
   const writing = jFill && (/関係代名詞を用いて.{0,8}文にしなさい|強調する文をつくりなさい/.test(directions) ? "sentence" : "word");
   const order = jOrder ? jOrderParts(q.stem, q.options) : null;
+  const bankSlotPrompt = jBankSlotPrompt(q,series);
   const restoredInlineChoices = jInlineChoiceParts(q,directions,series,{unit,sharedOptions});
   const format = text => formatQuestionText(text, q.kind.startsWith("error_"), grammar1000, writing, jSource);
   if (q.stem) {
@@ -1252,7 +1253,7 @@ function fixedQuestion(q, grammar1000, jWriting = false, directions = "", source
     if (jSource) col.append(h("div", "g-words", renderWordBank(q.options, {layout:"inline",separator:"slash",frame:"brackets"})));
     else col.append(h("div", "g-words", `［ ${q.options.map(c => renderPrintMarkup(c)).join(" ／ ")} ］`));
   }
-  if (jOrder && !explicitLine) {
+  if (jOrder && !explicitLine && !bankSlotPrompt) {
     col.append(jOrderLine(order,jWriting));
   } else if (!explicitLine && !roleLabels && !sharedResponse && !patternTranslation && !complementResponse && ((q.kind === "fill" && !inlineWriting && !inlineChoices) || q.kind === "error_correction" || (!jOrder && q.kind === "order" && !q.options.length))) {
     col.append(h("div", "g-line", q.kind === "error_correction" ? "記号（　　）　訂正" : ""));
