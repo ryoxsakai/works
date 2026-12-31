@@ -396,9 +396,9 @@ test('Showa original Grammar II prediction rounds 01–10 are owner-only and cou
   db.exec(fixedSql);
   const key='showa-grammar-prediction';
   for(let round=1;round<=10;round++) {
-    db.prepare('INSERT INTO fixed_grammar_tests(id,series_key,series_title,test_no,expected_questions,ready) VALUES(?,?,?,?,15,1)').run(round,key,'昭和医科文法予想問題演習',round);
+    db.prepare('INSERT INTO fixed_grammar_tests(id,series_key,series_title,test_no,expected_questions,ready) VALUES(?,?,?,?,20,1)').run(round,key,'昭和医科文法予想問題演習',round);
     db.prepare('INSERT INTO fixed_grammar_sections(id,test_id,position,directions) VALUES(?,?,1,?)').run(round,round,'適切なものを選びなさい。');
-    for(let no=1;no<=15;no++)db.prepare('INSERT INTO fixed_grammar_questions(test_id,section_id,position,source_no,kind,stem,options,answer_label,answer_text,explanation) VALUES(?,?,?,?,?,?,?,?,?,?)').run(round,round,no,no,'choice',`Synthetic question ${no} ( ).`,JSON.stringify(['one','two','three','four']),2,'two','合成テストの和訳。\n解説。');
+    for(let no=1;no<=20;no++)db.prepare('INSERT INTO fixed_grammar_questions(test_id,section_id,position,source_no,kind,stem,options,answer_label,answer_text,explanation) VALUES(?,?,?,?,?,?,?,?,?,?)').run(round,round,no,no,'choice',`Synthetic question ${no} ( ).`,JSON.stringify(['one','two','three','four']),2,'two','合成テストの和訳。\n解説。');
   }
   const route=n=>`grammar2/${key}/text/${n}`;
   assert.equal((await request(route('01'),{auth:null})).status,401);
@@ -407,14 +407,14 @@ test('Showa original Grammar II prediction rounds 01–10 are owner-only and cou
   for(let round=1;round<=10;round++){
     const no=String(round).padStart(2,'0');
     const result=await request(route(no));assert.equal(result.status,200);
-    const payload=await result.json();assert.equal(payload.test,no);assert.equal(payload.count,15);
-    assert.deepEqual(payload.sections[0].questions.map(q=>q.no),Array.from({length:15},(_,i)=>i+1));
+    const payload=await result.json();assert.equal(payload.test,no);assert.equal(payload.count,20);
+    assert.deepEqual(payload.sections[0].questions.map(q=>q.no),Array.from({length:20},(_,i)=>i+1));
     assert.ok(payload.sections[0].questions.every(q=>q.options[q.answerLabel-1]===q.answer));
   }
   assert.equal((await request(route('11'))).status,404);
   db.prepare('UPDATE fixed_grammar_tests SET ready=0 WHERE test_no=1').run();
   assert.equal((await request(route('01'))).status,503);
-  db.prepare('DELETE FROM fixed_grammar_questions WHERE test_id=2 AND source_no=15').run();
+  db.prepare('DELETE FROM fixed_grammar_questions WHERE test_id=2 AND source_no=20').run();
   assert.equal((await request(route('02'))).status,503);
   db.close();
 });

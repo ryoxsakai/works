@@ -1152,7 +1152,7 @@ function fixedChoices(options, labels, showDefaultLabels = true, grammar1000 = f
   const choices = h("div", "g-choices");
   if (jSource) {
     choices.classList.add("j-source-choices", "j-cols-" + jChoiceColumns(options, shared, series));
-  } else if (options.some(choice => choice.length > 14)) choices.classList.add("is-long");
+  } else if (options.some(choice => choice.length > (series === SHOWA_GRAMMAR_KEY ? 22 : 14))) choices.classList.add("is-long");
   else if (options.length >= 5) choices.classList.add("has-many");
   options.forEach((choice, i) => {
     let raw = showDefaultLabels || labels ? fixedOptionLabel(i, labels) : "";
@@ -1303,7 +1303,8 @@ function fixedAnswer(q, section, jWriting = false, series = "", unit = "") {
   const markers = indices.map(i => fixedOptionLabel(i - 1, labels));
   const prefix = !jInlineChoiceParts(q,section.directions,series,{unit,sharedOptions:section.sharedOptions}) && markers.length && !q.answer.startsWith(markers[0]) ? markers.join("・") + " " : "";
   col.append(h("div", "g-answer", renderAnswerMarkup(prefix + (jWriting ? jGrammarAAnswer(q.answer) : q.answer),{grammar1000:usesGrammar1000Format(series)})));
-  col.append(h("div", "g-expl fixed-explanation", renderAnswerMarkup(jCompactBExplanation(q.explanation, series),{grammar1000:usesGrammar1000Format(series)})));
+  const explanation = series === SHOWA_GRAMMAR_KEY ? q.explanation.replace(/\s*\n\s*/g, " ") : jCompactBExplanation(q.explanation, series);
+  col.append(h("div", "g-expl fixed-explanation", renderAnswerMarkup(explanation,{grammar1000:usesGrammar1000Format(series)})));
   item.append(col);
   return item;
 }

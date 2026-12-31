@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {chromium,expect} from '@playwright/test';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const key='showa-grammar-prediction', title='昭和医科文法予想問題演習';
-const fixture=process.env.SHOWA_GRAMMAR_FIXTURES?JSON.parse(await fs.readFile(process.env.SHOWA_GRAMMAR_FIXTURES,'utf8')):Array.from({length:10},(_,i)=>({version:2,title,test:String(i+1).padStart(2,'0'),count:15,sections:[{position:1,directions:'適切なものを選びなさい。',questions:Array.from({length:15},(_,j)=>({no:j+1,kind:'choice',stem:`Synthetic example ${i+1}: item ${j+1} ( ).`,options:['one','two','three','four'],answerLabel:j%4+1,answer:['one','two','three','four'][j%4],explanation:'合成問題の和訳。\n合成解説。'}))}]}));
+const fixture=process.env.SHOWA_GRAMMAR_FIXTURES?JSON.parse(await fs.readFile(process.env.SHOWA_GRAMMAR_FIXTURES,'utf8')):Array.from({length:10},(_,i)=>({version:2,title,test:String(i+1).padStart(2,'0'),count:20,sections:[{position:1,directions:'適切なものを選びなさい。',questions:Array.from({length:20},(_,j)=>({no:j+1,kind:'choice',stem:`Synthetic example ${i+1}: item ${j+1} ( ).`,options:['one','two','three','four'],answerLabel:j%4+1,answer:['one','two','three','four'][j%4],explanation:'合成問題の和訳。\n合成解説。'}))}]}));
 const out=process.env.SHOWA_PRINT_DIR;
 if(out)await fs.mkdir(out,{recursive:true});
 const base='https://works-showa-print.test';
@@ -33,7 +33,7 @@ try{
  const checklist=page.locator('[data-mode-panel="grammar2"] [data-fixed-choices]');
  const paper=page.getByRole('combobox',{name:'用紙',exact:true}),answer=page.getByRole('checkbox',{name:'解答・解説も印刷'});
  await expect(checklist.locator('input')).toHaveCount(10);
- const nums=Array.from({length:15},(_,i)=>String(i+1));
+ const nums=Array.from({length:20},(_,i)=>String(i+1));
  let count=0,pages=0;
  for(const size of ['A4','A3']){
   await paper.selectOption(size);
@@ -45,7 +45,7 @@ try{
    await expect(preview.locator('.sheet-title p').first()).toHaveText('第'+Number(test)+'回');
    await expect(preview.locator('.fixed-question .g-no')).toHaveText(nums);
    await expect(preview.locator('.g-answer-item .g-no')).toHaveText(nums);
-   await expect(preview.locator('.fixed-question .g-blank')).toHaveCount(15);
+   await expect(preview.locator('.fixed-question .g-blank')).toHaveCount(20);
    const actualAnswers=await preview.locator('.g-answer-item .g-answer').allTextContents();
    bundle.sections[0].questions.forEach((q,i)=>{assert.ok(actualAnswers[i].includes(q.answer),`${test}/${q.no} answer content`);assert.ok(actualAnswers[i].startsWith('①②③④'[q.answerLabel-1]),`${test}/${q.no} answer label`);});
    assert.ok(await preview.locator('.fixed-column').evaluateAll(cs=>cs.every(c=>c.scrollHeight<=c.clientHeight+1&&c.scrollWidth<=c.clientWidth+1)),'no clipping');
@@ -54,6 +54,6 @@ try{
    console.log('PASS',size,test,pg,'sheets');
   }
  }
- await answer.uncheck();await expect(page.locator('#preview .g-answer-item')).toHaveCount(0);await expect(page.locator('#preview .fixed-question')).toHaveCount(15);
+ await answer.uncheck();await expect(page.locator('#preview .g-answer-item')).toHaveCount(0);await expect(page.locator('#preview .fixed-question')).toHaveCount(20);
  assert.deepEqual(errors,[]);console.log(`Passed ${count} round/paper combinations, ${pages} sheets, all answers and no overflow.`);
 }finally{await browser.close();}
