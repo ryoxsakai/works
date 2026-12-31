@@ -94,7 +94,9 @@ jobs:
           TEST_START_PROGRESS=1 TEST_WINTER_AUTO=1 node worker/test/quick-winter-link.browser.mjs
       - name: Verify student lesson progress printing
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: node worker/test/curriculum-term-scope.browser.mjs
+        run: |
+          TEST_VIEWPORT_WIDTH=390 node worker/test/curriculum-term-scope.browser.mjs
+          TEST_VIEWPORT_WIDTH=1280 node worker/test/curriculum-term-scope.browser.mjs
       - name: Verify A4/A3 student chart in direct and mobile app-shell routes
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: |
