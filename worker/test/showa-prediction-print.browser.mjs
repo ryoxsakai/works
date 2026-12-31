@@ -69,7 +69,10 @@ try{
  await output.selectOption('paired');
  await expect.poll(async()=>uniqueRuns(await sequence())).toEqual([['第1回',false],['第1回',true],['第2回',false],['第2回',true]]);
  assert.equal((await sequence()).length,groupedPages.length);
- const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true})).toString('latin1');
+ await expect(page.getByRole('button',{name:'印刷',exact:true})).toBeEnabled();
+ await page.emulateMedia({media:'print'});
+ const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true,...(out?{path:path.join(out,'showa-paired-A3.pdf')}:{})})).toString('latin1');
+ await page.emulateMedia({media:'screen'});
  assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,groupedPages.length);
  await question.uncheck();
  await expect(preview.locator('.fixed-question')).toHaveCount(0);
