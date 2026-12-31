@@ -1,7 +1,7 @@
 import { usesGrammar1000Format, fixedGrammarUnitLabels } from "../../shared/print-grammar-j.mjs";
 
 // Browser session gating is applied by the parent /api/print router.
-const ordinarySeries = new Set(["random-review-basic", "random-review-advanced"]);
+const ordinarySeries = new Set(["random-review-basic", "random-review-advanced", "showa-grammar-prediction"]);
 const contextualSeries = new Set(["grammar-final-standard", "grammar-final-advanced"]);
 
 export function isTextGrammarSeries(key, number) {

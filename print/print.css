@@ -631,6 +631,25 @@
 .sheet-landscape .fixed-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .fixed-column { min-height: 0; min-width: 0; }
 .fixed-column .g-item { padding-block: 1.25mm; }
+/* 15-question Showa prediction tests: use the original font size and reduce
+ * whitespace only on A4; normal pagination remains the fallback. */
+.sheet-showa-prediction.sheet-portrait .fixed-column .g-item {
+  padding-block: 0.55mm;
+  line-height: 1.30;
+  gap: 0 1.5mm;
+}
+.sheet-showa-prediction.sheet-portrait .fixed-question {
+  grid-template-columns: 7mm minmax(0, 1fr) 9mm;
+}
+.sheet-showa-prediction.sheet-portrait .fixed-column .g-answer-item {
+  grid-template-columns: 7mm minmax(0, 1fr);
+  padding-block: 0.28mm;
+  line-height: 1.24;
+}
+.sheet-showa-prediction.sheet-portrait .fixed-explanation { line-height: 1.30; }
+.sheet-showa-prediction.sheet-portrait .g-choices { margin-top: 0.25mm; }
+.sheet-showa-prediction.sheet-portrait .fixed-section-title { padding-block: 0.7mm 0.5mm; }
+
 /* Grammar II only: A3 leaves room for a little more writing and reading space. */
 .sheet-a3 .fixed-column .g-item { padding-block: 1.9mm; }
 .sheet-a3 .fixed-column .g-question,
