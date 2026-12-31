@@ -167,6 +167,12 @@ try {
   }
   await checkRange(wordPool.map(row=>row.no),"115語");
   assert.deepEqual(await words(),wordPages);
+  await word.locator('[name="outputOrder"]').selectOption('paired');
+  await expect(meta).toContainText('1セットずつ');
+  assert.deepEqual(await words(),[wordPages[0],wordPages[2],wordPages[1],wordPages[3]]);
+  await word.locator('[name="outputOrder"]').selectOption('grouped');
+  await expect(meta).not.toContainText('1セットずつ');
+  assert.deepEqual(await words(),wordPages);
   const initial=wordPages[0].prompts;
   await word.getByRole("button",{name:"選び直す"}).click();
   await expect.poll(async()=> (await words())[0].prompts.join(",")).not.toBe(initial.join(","));
@@ -237,6 +243,12 @@ try {
     const answers=await sheets.nth(i+2).locator(".g-answer").allTextContents();
     assert.deepEqual(answers.map(s=>s.match(/解答-\d+-\d+/)[0].slice(3)),ids);
   }
+  const grammarPages = await sheets.evaluateAll(ss=>ss.map(sheet=>sheet.querySelector('.sheet-body').innerText));
+  await grammar.locator('[name="outputOrder"]').selectOption('paired');
+  await expect(meta).toContainText('1セットずつ');
+  assert.deepEqual(await sheets.evaluateAll(ss=>ss.map(sheet=>sheet.querySelector('.sheet-body').innerText)),[grammarPages[0],grammarPages[2],grammarPages[1],grammarPages[3]]);
+  await grammar.locator('[name="outputOrder"]').selectOption('grouped');
+  await expect(meta).not.toContainText('1セットずつ');
   await setHeaderText("文法Ⅰ一括", "サンプル生徒");
   await printPdf({pages:4,size:a4tall});
   await grammar.locator('[name="paper"]').selectOption("A3");

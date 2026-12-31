@@ -46,6 +46,8 @@ on:
       - 'worker/test/test-print.browser.mjs'
       - 'worker/test/grammar2-print.browser.mjs'
       - 'worker/test/showa-prediction-print.browser.mjs'
+      - 'worker/test/print-output-plan.test.mjs'
+      - 'worker/test/grammar3-print-output.browser.mjs'
       - 'worker/test/works-print-markup.test.mjs'
       - 'worker/test/medical-unit20-figure.browser.mjs'
       - 'worker/test/print-sampled-sets*.mjs'
@@ -135,6 +137,8 @@ jobs:
           node worker/test/test-print.browser.mjs
           node worker/test/grammar2-print.browser.mjs
           node worker/test/showa-prediction-print.browser.mjs
+          node worker/test/grammar3-print-output.browser.mjs
+          node --test worker/test/print-output-plan.test.mjs
           node worker/test/medical-unit20-figure.browser.mjs
           node --test worker/test/print-sampled-sets.test.mjs
           node worker/test/print-sampled-sets.browser.mjs

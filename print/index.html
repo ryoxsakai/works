@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@300;400;500;700;800&amp;display=swap" />
   <link rel="stylesheet" href="/shared/works-design.css?v=shared-controls-9396673" />
   <link rel="stylesheet" href="/shared/ui/button-states.css?v=1" />
-  <link rel="stylesheet" href="/print/print.css?v=showa-grammar-prediction-r2-20261231" />
+  <link rel="stylesheet" href="/print/print.css?v=print-output-order-20261231" />
   <link rel="stylesheet" href="/print/grammar3.css?v=3" />
   <link rel="stylesheet" href="/print/qr/qr.css?v=vector-bw-1" />
   <!-- 用紙の向きは出題数に応じてapp.jsが書き換える -->
@@ -119,6 +119,13 @@
             </fieldset>
             <div class="field field-actions">
               <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答も印刷</label>
+              <label class="print-output-order" data-print-output-order hidden>
+                <span>印刷順</span>
+                <select name="outputOrder">
+                  <option value="grouped">全問題 → 全解答</option>
+                  <option value="paired">1セットずつ（問題→解答）</option>
+                </select>
+              </label>
               <button type="button" class="works-heading-action reshuffle-btn">選び直す</button>
             </div>
           </div>
@@ -160,6 +167,13 @@
           </fieldset>
           <div class="field field-actions">
             <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答も印刷</label>
+            <label class="print-output-order" data-print-output-order hidden>
+              <span>印刷順</span>
+              <select name="outputOrder">
+                <option value="grouped">全問題 → 全解答</option>
+                <option value="paired">1セットずつ（問題→解答）</option>
+              </select>
+            </label>
             <button type="button" class="works-heading-action reshuffle-btn">選び直す</button>
           </div>
           <fieldset class="field field-full">
@@ -179,7 +193,15 @@
             <label class="print-answer-toggle"><input type="checkbox" name="scopeBold" checked /> 出題語句を太字</label>
           </div>
           <div class="field field-actions" data-word2-test-answers>
-            <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答・解説をつける</label>
+            <label class="print-answer-toggle" data-print-question-toggle><input type="checkbox" name="withQuestion" checked /> 問題を印刷</label>
+            <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答・解説を印刷</label>
+            <label class="print-output-order" data-print-output-order hidden>
+              <span>印刷順</span>
+              <select name="outputOrder">
+                <option value="grouped">全問題 → 全解答</option>
+                <option value="paired">1セットずつ（問題→解答）</option>
+              </select>
+            </label>
           </div>
           <fieldset class="field field-full" data-word2-test-ranges>
             <legend>出題範囲 <button type="button" class="works-heading-action" data-fixed-toggle>すべて選択／解除</button></legend>
@@ -207,7 +229,15 @@
             </select>
           </label>
           <div class="field field-actions">
-            <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答・解説も印刷</label>
+            <label class="print-answer-toggle" data-print-question-toggle><input type="checkbox" name="withQuestion" checked /> 問題を印刷</label>
+            <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答・解説を印刷</label>
+            <label class="print-output-order" data-print-output-order hidden>
+              <span>印刷順</span>
+              <select name="outputOrder">
+                <option value="grouped">全問題 → 全解答</option>
+                <option value="paired">1セットずつ（問題→解答）</option>
+              </select>
+            </label>
           </div>
           <label class="field field-full" data-j-b-layout hidden>
             <span>B問題の選択形式</span>
@@ -229,7 +259,15 @@
           <label class="field field-wide"><span>教材</span><select name="series"></select></label>
           <div class="field"><span>用紙</span><span>A4縦</span></div>
           <div class="field field-actions">
-            <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答も印刷</label>
+            <label class="print-answer-toggle" data-print-question-toggle><input type="checkbox" name="withQuestion" checked /> 問題を印刷</label>
+            <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答を印刷</label>
+            <label class="print-output-order" data-print-output-order hidden>
+              <span>印刷順</span>
+              <select name="outputOrder">
+                <option value="grouped">全問題 → 全解答</option>
+                <option value="paired">1セットずつ（問題→解答）</option>
+              </select>
+            </label>
           </div>
           <fieldset class="field field-full">
             <legend>単元 <button type="button" class="works-heading-action" data-fixed-toggle>すべて選択／解除</button></legend>
@@ -245,7 +283,15 @@
           <label class="field"><span>用紙</span><select name="paper"><option value="A4">A4縦</option><option value="A3">A3横</option></select></label>
           <div class="field field-actions">
             <label class="print-answer-toggle"><input type="checkbox" name="showTitle" checked /> 本文タイトルを印刷</label>
-            <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答・解説も印刷</label>
+            <label class="print-answer-toggle" data-print-question-toggle><input type="checkbox" name="withQuestion" checked /> 問題を印刷</label>
+            <label class="print-answer-toggle"><input type="checkbox" name="withAnswer" checked /> 解答・解説を印刷</label>
+            <label class="print-output-order" data-print-output-order hidden>
+              <span>印刷順</span>
+              <select name="outputOrder">
+                <option value="grouped">全問題 → 全解答</option>
+                <option value="paired">1セットずつ（問題→解答）</option>
+              </select>
+            </label>
           </div>
           <fieldset class="field field-full">
             <legend>テスト <button type="button" class="works-heading-action" data-fixed-toggle>すべて選択／解除</button></legend>
@@ -315,7 +361,7 @@
     <a id="qr-open-answer" href="/print/?qr=1" target="_blank" rel="noopener" hidden>解答・解説プレビュー</a>
   </dialog>
 
-  <script type="module" src="/shared/service-entry.mjs?v=print-qr-2" data-service-app="/print/app.js?v=showa-grammar-prediction-r2-20261231"></script>
+  <script type="module" src="/shared/service-entry.mjs?v=print-qr-2" data-service-app="/print/app.js?v=print-output-order-20261231"></script>
 </body>
 </html>
 

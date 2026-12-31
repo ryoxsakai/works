@@ -31,7 +31,7 @@ try{
  const mode=page.locator('[data-mode="grammar2"]'); await expect(mode).toBeEnabled();await mode.click();
  const series=page.getByRole('combobox',{name:'教材',exact:true});await series.selectOption(key);
  const checklist=page.locator('[data-mode-panel="grammar2"] [data-fixed-choices]');
- const paper=page.getByRole('combobox',{name:'用紙',exact:true}),answer=page.getByRole('checkbox',{name:'解答・解説も印刷'});
+ const paper=page.getByRole('combobox',{name:'用紙',exact:true}),answer=page.getByRole('checkbox',{name:'解答・解説を印刷'});
  await expect(checklist.locator('input')).toHaveCount(10);
  const nums=Array.from({length:20},(_,i)=>String(i+1));
  let count=0,pages=0;
@@ -54,6 +54,38 @@ try{
    console.log('PASS',size,test,pg,'sheets');
   }
  }
- await answer.uncheck();await expect(page.locator('#preview .g-answer-item')).toHaveCount(0);await expect(page.locator('#preview .fixed-question')).toHaveCount(20);
+ // Two fixed rounds: all pages of each part stay together in both orders.
+ for(const b of await checklist.locator('input:checked').all())await b.uncheck();
+ await checklist.locator('input[value="01"]').check();
+ await checklist.locator('input[value="02"]').check();
+ const output=page.locator('[data-mode-panel="grammar2"] select[name="outputOrder"]');
+ const question=page.getByRole('checkbox',{name:'問題を印刷'});
+ const preview=page.locator('#preview');
+ const sequence=()=>preview.locator('.sheet').evaluateAll(sheets=>sheets.map(sheet=>[sheet.querySelector('.sheet-title p').textContent,Boolean(sheet.querySelector('.answer-badge'))]));
+ const uniqueRuns=list=>list.filter((part,i)=>i===0||JSON.stringify(part)!==JSON.stringify(list[i-1]));
+ const expectedGrouped=[['第1回',false],['第2回',false],['第1回',true],['第2回',true]];
+ await expect.poll(async()=>uniqueRuns(await sequence())).toEqual(expectedGrouped);
+ const groupedPages=await sequence();
+ await output.selectOption('paired');
+ await expect.poll(async()=>uniqueRuns(await sequence())).toEqual([['第1回',false],['第1回',true],['第2回',false],['第2回',true]]);
+ assert.equal((await sequence()).length,groupedPages.length);
+ const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true})).toString('latin1');
+ assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,groupedPages.length);
+ await question.uncheck();
+ await expect(preview.locator('.fixed-question')).toHaveCount(0);
+ await expect(preview.locator('.g-answer-item')).toHaveCount(40);
+ await expect(output).toBeHidden();
+ await page.reload();
+ await expect(question).not.toBeChecked();
+ await expect(answer).toBeChecked();
+ await expect(preview.locator('.g-answer-item')).toHaveCount(40);
+ await answer.uncheck(); // last selected part switches to questions automatically.
+ await expect(question).toBeChecked();
+ await expect(preview.locator('.g-answer-item')).toHaveCount(0);
+ await expect(preview.locator('.fixed-question')).toHaveCount(40);
+ await answer.check();
+ await expect(output).toHaveValue('paired');
+ await expect.poll(async()=>uniqueRuns(await sequence())).toEqual([['第1回',false],['第1回',true],['第2回',false],['第2回',true]]);
+
  assert.deepEqual(errors,[]);console.log(`Passed ${count} round/paper combinations, ${pages} sheets, all answers and no overflow.`);
 }finally{await browser.close();}

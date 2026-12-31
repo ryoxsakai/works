@@ -117,6 +117,21 @@
   block-size: 1rem;
   margin: 0;
 }
+.print-form .print-output-order {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  min-inline-size: 0;
+}
+.print-output-order > span {
+  color: var(--muted);
+  font-weight: 600;
+}
+.print-output-order select {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
 .fixed-test-checklist {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
 }

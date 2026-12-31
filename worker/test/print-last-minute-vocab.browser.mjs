@@ -120,10 +120,10 @@ try {
     const pdf=Buffer.from(await page.pdf({preferCSSPageSize:true})).toString("latin1");
     assert.equal([...pdf.matchAll(/\/Type \/Page\b/g)].length,4);
     assert.match(pdf,/\/MediaBox \[0 0 59[0-9](?:\.\d+)? 84[0-9](?:\.\d+)?\]/);
-    await form.getByRole("checkbox",{name:"解答・解説をつける"}).uncheck();
+    await form.getByRole("checkbox",{name:"解答・解説を印刷"}).uncheck();
     await expect(sheets).toHaveCount(2);
     await book.selectOption("target-head");
-    await form.getByRole("checkbox",{name:"解答・解説をつける"}).check();
+    await form.getByRole("checkbox",{name:"解答・解説を印刷"}).check();
     await expect(sheets).toHaveCount(2);
     await expect(sheets.nth(1).locator(".w2-choice-gloss-label")).toHaveCount(16);
     assert.ok(await hasPairedQuestionSpacing(sheets.first()), "regular Word II follows the same question spacing");
