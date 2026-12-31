@@ -34,11 +34,14 @@ const SHEET_TEXT_KEY = "works_print_sheet_text";
 const ROWS_PER_COLUMN = 25;
 const WORD_MAX = 100;
 const GRAMMAR_MAX = 100;
+const SHOWA_GRAMMAR_KEY = "showa-grammar-prediction";
+const showaRoundLabel = value => `第${Number(value)}回`;
 const FIXED_GRAMMAR_SERIES = new Map([
   ["random-review-basic", ["ランダム総点検", "基礎編"]],
   ["random-review-advanced", ["ランダム総点検", "難関大編"]],
   ["grammar-final-standard", ["英文法ファイナル", "標準編"]],
   ["grammar-final-advanced", ["英文法ファイナル", "難関大編"]],
+  [SHOWA_GRAMMAR_KEY, ["昭和医科文法予想問題演習"]],
   ...Array.from(J_GRAMMAR_SERIES, ([key, label]) => [key, label.split(" ")]),
   [GRAMMAR_1000_KEY, [GRAMMAR_1000_TITLE]],
 ]);
@@ -1080,7 +1083,7 @@ function initGrammar2Form() {
 function fixedGrammarChoices(series) {
   const units=fixedGrammarUnitLabels(series);
   if (series===MEDICAL_GRAMMAR_1000_KEY) return new Map([...units].filter(([no])=>medicalReady.has(no)));
-  return units || new Map(FIXED_TESTS.map(no => [no, `Test ${no}`]));
+  return units || new Map(FIXED_TESTS.map(no => [no, series === SHOWA_GRAMMAR_KEY ? showaRoundLabel(no) : `Test ${no}`]));
 }
 
 function refreshFixedTestPicker() {
@@ -1164,7 +1167,7 @@ function fixedPrintedNo(q, series) {
   const raw = q.sourceLabel;
   const printed = raw != null && J_GRAMMAR_SERIES.has(series) ? jPrintedNo(raw) : raw;
   const node = h("div", raw ? "g-no fixed-source-no" + (/^\d+(?:-[a-z])?$/.test(raw) ? " source-no-period" : "") : "g-no",
-    escapeHtml(printed ?? String(q.no).padStart(3, "0")));
+    escapeHtml(printed ?? (series === SHOWA_GRAMMAR_KEY ? String(q.no) : String(q.no).padStart(3, "0"))));
   if (raw != null) node.dataset.sourceLabel=raw;
   return node;
 }
@@ -1307,7 +1310,7 @@ function fixedAnswer(q, section, jWriting = false, series = "", unit = "") {
 
 function paginateFixed(bundle, { paper, orientation, series, sheetText, jBLayout }, isAnswer) {
   const [title, edition] = FIXED_GRAMMAR_SERIES.get(series);
-  const subtitle = [edition, bundle.unitTitle || `Test ${bundle.test}`].filter(Boolean).join(" ");
+  const subtitle = [edition, bundle.unitTitle || (series === SHOWA_GRAMMAR_KEY ? showaRoundLabel(bundle.test) : `Test ${bundle.test}`)].filter(Boolean).join(" ");
   const columnCount = orientation === "landscape" ? 2 : 1;
   const grammar1000 = usesGrammar1000Format(series);
   const jWriting = series === "j-grammar-a";
@@ -1321,6 +1324,7 @@ function paginateFixed(bundle, { paper, orientation, series, sheetText, jBLayout
       const {sheet, body} = makeSheet(orientation, paper);
       if (jWriting) sheet.classList.add("sheet-j-grammar-a");
       if (jSource) sheet.classList.add("sheet-j-source");
+      if (series === SHOWA_GRAMMAR_KEY) sheet.classList.add("sheet-showa-prediction");
       body.classList.add("fixed-columns");
       cols = Array.from({ length: columnCount }, () => h("div", "fixed-column"));
       body.append(...cols);
