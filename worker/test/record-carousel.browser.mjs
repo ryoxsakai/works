@@ -1,7 +1,10 @@
 import {chromium,expect} from '@playwright/test';import assert from 'node:assert/strict';import {mkdir} from 'node:fs/promises';import {createFixture} from './next-lesson-fixture.mjs';
 const f=await createFixture(),browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE||undefined}),ctx=await browser.newContext({viewport:{width:390,height:900},hasTouch:true,isMobile:true});
 const out=new URL('../test-artifacts/record-carousel/',import.meta.url);await mkdir(out,{recursive:true});
-const errors=[];try{const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));await p.route('**/*',r=>new URL(r.request().url()).origin===f.base?r.continue():r.abort());await p.goto(f.base+'/tutor/');
+const errors=[];try{const p=await ctx.newPage();
+// The first-card navigation scenario starts before today's first synthetic lesson.
+await p.clock.setFixedTime(new Date(f.today+'T08:00:00+09:00'));
+p.on('pageerror',e=>errors.push(e.message));await p.route('**/*',r=>new URL(r.request().url()).origin===f.base?r.continue():r.abort());await p.goto(f.base+'/tutor/');
 const root=p.locator('#record-tbody'),prev=p.getByRole('button',{name:'前の授業カード',exact:true}),next=p.getByRole('button',{name:'次の授業カード',exact:true});
 const turn=key=>p.locator('#record-tbody tr.active').evaluate((row,key)=>row.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true})),key);
 await expect(root).toHaveClass(/carousel-inner/);await expect(p.locator('.record-carousel-controls span')).toHaveText('1 / 4件');await expect(prev).toBeHidden();
@@ -22,6 +25,8 @@ assert.equal(await p.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest
 await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+box.width-95,y}]});
 for(let i=1;i<=12;i++){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:box.x+box.width-95-(box.width-110)*i/12,y}]});await p.waitForTimeout(20);}
 await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await expect(p.locator('.record-carousel-controls span')).toHaveText('2 / 4件');
+// The active index changes before native snap animation settles; wait for the settled card before the next key.
+await expect.poll(()=>root.locator('tr.active').evaluate(row=>Math.abs(row.getBoundingClientRect().left-row.parentElement.getBoundingClientRect().left))).toBeLessThan(4);
 await turn('ArrowRight');await expect(p.locator('.record-carousel-controls span')).toHaveText('3 / 4件');await turn('ArrowRight');await expect(p.locator('.record-carousel-controls span')).toHaveText('4 / 4件');await expect(next).toBeHidden();assert.equal(await root.locator('.carousel-item').count(),4);assert.equal(await root.locator('[data-event-id=a]').count(),1);
 // Changing media rebuilds the carousel in a matchMedia change listener.
 await p.evaluate(()=>{window.fixtureReducedMotionReady=new Promise(resolve=>{

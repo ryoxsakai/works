@@ -101,7 +101,14 @@ try {
       const total = await ui.locator('#record-tbody tr[data-record-card]').count();
       for (let i=0;i<total && await current.getAttribute("data-event-id") !== "other";i++) {
         const before = await current.getAttribute("data-card-key");
-        await current.evaluate(el => el.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowRight",bubbles:true})));
+        // Initial selection follows the next lesson and can be any card at CI run time.
+        const cards=ui.locator('#record-tbody tr[data-record-card]');
+        const ids=await cards.evaluateAll(rows=>rows.map(row=>row.dataset.eventId));
+        const index=ids.indexOf(await current.getAttribute("data-event-id"));
+        const destination=ids.indexOf("other");
+        assert.ok(index>=0 && destination>=0);
+        const key=index<destination?"ArrowRight":"ArrowLeft";
+        await current.evaluate((el,key) => el.dispatchEvent(new KeyboardEvent("keydown", {key,bubbles:true})),key);
         await expect(current).not.toHaveAttribute("data-card-key", before);
       }
     }
