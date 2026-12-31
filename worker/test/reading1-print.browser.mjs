@@ -226,6 +226,17 @@ try {
         assert.deepEqual([...new Set(info.map(e=>`${e.key}:${e.round}`))],
           [false,true].flatMap(k=>Array.from({length:10},(_,i)=>`${k}:${i+1}`)));
       }
+      const output=form.locator('[name="outputOrder"]'), questions=form.locator('[name="withQuestion"]');
+      const parts=()=>service.locator('#preview .sheet-reading').evaluateAll(els=>els.map(sheet=>sheet.dataset.readingAnswer+':'+sheet.dataset.readingRound));
+      const runs=async()=> (await parts()).filter((x,i,a)=>i===0||x!==a[i-1]);
+      await output.selectOption('paired');
+      await expect.poll(runs).toEqual(Array.from({length:10},(_,i)=>['false:'+(i+1),'true:'+(i+1)]).flat());
+      await questions.uncheck();
+      await expect(questionSheets).toHaveCount(0);
+      await expect(answerSheets.locator('.reading-rationale')).toHaveCount(READING_SERIES.get(series).count*10);
+      await questions.check();
+      await output.selectOption('grouped');
+      await expect.poll(runs).toEqual([false,true].flatMap(k=>Array.from({length:10},(_,i)=>k+':'+(i+1))));
       await form.getByRole('button',{name:'すべて選択／解除'}).click();
       await expect(print).toBeDisabled();
       await form.getByLabel('第1回',{exact:true}).check();
@@ -241,7 +252,7 @@ try {
       }
     }
     await form.getByLabel('本文タイトルを印刷').uncheck();
-    await form.getByLabel('解答・解説も印刷').uncheck();
+    await form.getByLabel('解答・解説を印刷').uncheck();
     await expect(print).toBeEnabled();
     await expect(visibleTitles).toHaveCount(0);
     await expect(answerSheets).toHaveCount(0);
@@ -254,7 +265,7 @@ try {
     await page.reload();
     await expect(form).toBeVisible();
     await expect(form.getByLabel('本文タイトルを印刷')).not.toBeChecked();
-    await expect(form.getByLabel('解答・解説も印刷')).not.toBeChecked();
+    await expect(form.getByLabel('解答・解説を印刷')).not.toBeChecked();
     assert.deepEqual(errors,[]);
     for (const series of editions.keys()) {
       assert.ok(downloaded.has(lexical.has(series) ? "lex-"+series : "ex-"+series) && !downloaded.has(series));

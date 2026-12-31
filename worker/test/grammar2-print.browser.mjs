@@ -223,7 +223,7 @@ try {
     };
     const entries=checklist.locator('label');
     const paper=page.getByRole('combobox',{name:'用紙',exact:true});
-    const answer=page.getByRole('checkbox',{name:'解答・解説も印刷'});
+    const answer=page.getByRole('checkbox',{name:'解答・解説を印刷'});
     const print=page.getByRole('button',{name:'印刷',exact:true});
     const numbers=page.locator('.fixed-question .g-no');
     const ids=(no,series)=>sample(no,series).sections.flatMap(s=>s.questions).map(q=>q.sourceLabel != null && J_GRAMMAR_SERIES.has(series) ? jPrintedNo(q.sourceLabel) : q.sourceLabel ?? String(q.no).padStart(3,'0'));

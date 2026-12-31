@@ -45,7 +45,7 @@ try {
     await page.locator('[data-mode="grammar2"]').click();
     const series = page.getByRole('combobox', { name: '教材', exact: true });
     const choices = page.locator('[data-mode-panel=grammar2] [data-fixed-choices]');
-    const answer = page.getByRole('checkbox', { name: '解答・解説も印刷' });
+    const answer = page.getByRole('checkbox', { name: '解答・解説を印刷' });
     const paper = page.getByRole('combobox', { name: '用紙', exact: true });
     await series.selectOption('grammar-1000-medical');
     const figure = page.locator('.fixed-exercise-figure');
